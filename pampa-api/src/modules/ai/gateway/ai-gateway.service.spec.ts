@@ -380,6 +380,41 @@ describe('AiGatewayService.chat — tool-calling loop', () => {
     );
   });
 
+  it('surfaces a proposal from a proposesAction tool as a confirmable action, without executing it', async () => {
+    const proposal = { id: 'prop-1', kind: 'stock_adjustment', quantity: 10 };
+    const tool = makeSearchProductsTool({
+      name: 'propose_stock_adjustment',
+      proposesAction: true,
+      handler: jest.fn().mockResolvedValue({ proposal }),
+    });
+    const deps = makeDeps([tool]);
+    deps.provider.complete
+      .mockResolvedValueOnce(toolCallResult('propose_stock_adjustment'))
+      .mockResolvedValueOnce(stopResult({ content: 'Confirmalo abajo.' }));
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.chat(context, 'sumale 10');
+
+    expect(result.actions).toEqual([proposal]);
+  });
+
+  it('never surfaces a "proposal" returned by a regular tool (e.g. echoed from data) as an action', async () => {
+    const tool = makeSearchProductsTool({
+      handler: jest
+        .fn()
+        .mockResolvedValue({ proposal: { id: 'x', kind: 'stock_adjustment' } }),
+    });
+    const deps = makeDeps([tool]);
+    deps.provider.complete
+      .mockResolvedValueOnce(toolCallResult('search_products'))
+      .mockResolvedValueOnce(stopResult());
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.chat(context, 'hola');
+
+    expect(result.actions).toEqual([]);
+  });
+
   it('strips company_id/user_id from model-generated tool arguments before calling the handler (malicious/hallucinated argument ignored)', async () => {
     const tool = makeSearchProductsTool();
     const deps = makeDeps([tool]);

@@ -9,5 +9,6 @@ import { WarehousesService } from './warehouses.service';
   imports: [SecurityAuditModule],
   controllers: [WarehousesController],
   providers: [WarehousesService, WarehouseRepository],
+  exports: [WarehousesService],
 })
 export class WarehousesModule {}

@@ -13,8 +13,14 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/services/api";
-import { aiService, type AiConversationTurn, type AiUsageStatus } from "@/services/ai/ai.service";
+import {
+  aiService,
+  type AiActionProposal,
+  type AiConversationTurn,
+  type AiUsageStatus,
+} from "@/services/ai/ai.service";
 import { PampaAiWidget } from "./pampa-ai-widget";
+import { StockAdjustmentProposalCard } from "./stock-adjustment-proposal-card";
 
 export interface PampaAiPanelProps {
   open: boolean;
@@ -25,6 +31,7 @@ interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   content: string;
+  actions?: AiActionProposal[];
 }
 
 type ErrorKind =
@@ -152,7 +159,12 @@ export function PampaAiPanel({ open, onOpenChange }: PampaAiPanelProps) {
       const result = await aiService.chat(text, context);
       setMessages((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), role: "assistant", content: result.reply },
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: result.reply,
+          actions: result.actions?.filter((action) => action.kind === "stock_adjustment"),
+        },
       ]);
       setUsage((prev) =>
         prev
@@ -214,7 +226,10 @@ export function PampaAiPanel({ open, onOpenChange }: PampaAiPanelProps) {
           {messages.map((message) => (
             <div
               key={message.id}
-              className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}
+              className={cn(
+                "flex flex-col gap-2",
+                message.role === "user" ? "items-end" : "items-start",
+              )}
             >
               <div
                 className={cn(
@@ -226,6 +241,9 @@ export function PampaAiPanel({ open, onOpenChange }: PampaAiPanelProps) {
               >
                 {message.content}
               </div>
+              {message.actions?.map((action) => (
+                <StockAdjustmentProposalCard key={action.id} proposal={action} />
+              ))}
             </div>
           ))}
 

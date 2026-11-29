@@ -212,6 +212,21 @@ La IA nunca toca Prisma ni ejecuta SQL: cada tool delega en un service/repositor
 | `get_customer_balance_summary` | `clients.read` | `AiToolsRepository.customerBalanceSummary` — usa `client.current_balance`, un campo real y activamente mantenido (`PaymentRepository.recalculateClientBalance` lo recalcula en cada mutación de pago), no un cálculo inventado para esta tool |
 | `get_business_overview` | `sales.read` | `AnalyticsRepository.dashboard()` — el mismo agregado que usa el dashboard de PAMPA |
 
+## Acciones propuestas con confirmación (Sprint IA-03)
+
+PAMPA IA sigue sin escribir en el ERP. Lo que puede hacer ahora es **preparar** una acción para que el usuario la confirme:
+
+| Tool | Permiso requerido | Qué hace |
+|---|---|---|
+| `propose_stock_adjustment` | `stock.adjust` | Resuelve producto (SKU/código/nombre exacto, o único resultado), variante (obligatoria si el producto tiene), depósito (el nombrado, o el principal/único) y la cantidad actual, y traduce `add / remove / set` a un `ADJUSTMENT_IN / ADJUSTMENT_OUT`. Devuelve `{ proposal }`. Si algo es ambiguo devuelve un error con las opciones para que el modelo pregunte, en vez de elegir. |
+
+Flujo:
+
+1. La tool es `readOnly: true` (solo lee) y declara `proposesAction: true`.
+2. `AiGatewayService.chat()` toma el `proposal` **solo** de tools con `proposesAction` y lo devuelve en `actions[]`. Un `proposal` que aparezca en la salida de otra tool (por ejemplo, eco de datos) se ignora.
+3. El panel muestra cada acción como una tarjeta **Confirmar / Cancelar** (`stock-adjustment-proposal-card.tsx`).
+4. "Confirmar" llama al endpoint normal `POST /stock/adjustments` con la sesión del usuario, así que el backend vuelve a validar el RBAC, el tenant y que el stock no quede negativo. El motivo lleva el sufijo `(propuesto por PAMPA IA)`, que queda en `stock_movement.observations`.
+
 `get_sales_summary` y `get_top_selling_products` aceptan `period` (`today | yesterday | last_7_days | last_30_days | this_month | custom`) resuelto por `tools/period.util.ts`, que valida agresivamente el caso `custom` (rango máximo 366 días, fechas bien formadas, `from <= to`) porque esos argumentos vienen del modelo, no de un usuario tipeando en un formulario.
 
 ## System prompt

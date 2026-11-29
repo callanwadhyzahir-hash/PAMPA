@@ -83,6 +83,7 @@ export const stockService = {
   },
   adjust(input: {
     productId: string;
+    variantId?: string;
     warehouseId: string;
     movementType:
       | 'INITIAL'

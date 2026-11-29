@@ -18,6 +18,13 @@ export interface AiTool<TArgs = Record<string, unknown>> {
   /** An existing RBAC permission code (see rbac.definitions.ts) — never invented ad hoc for AI. */
   permission: string;
   readOnly: true;
+  /**
+   * The tool returns `{ proposal }` — an action the user must confirm in the
+   * chat UI (see AiGatewayService.chat's `actions`). The tool itself still
+   * never writes; the frontend executes a confirmed proposal through the
+   * regular, RBAC-protected endpoint with the user's own session.
+   */
+  proposesAction?: true;
   /** Defaults to AiConfigService.toolTimeoutMs when omitted. */
   timeoutMs?: number;
   handler: (args: TArgs, context: SecurityContext) => Promise<unknown>;

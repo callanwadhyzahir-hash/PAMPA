@@ -6,6 +6,7 @@ import { SecurityAuditModule } from '../auth/audit/security-audit.module';
 import { RateLimitService } from '../auth/rate-limit/rate-limit.service';
 import { ProductsModule } from '../catalog/products/products.module';
 import { StockModule } from '../inventory/stock/stock.module';
+import { WarehousesModule } from '../inventory/warehouses/warehouses.module';
 import { AiAdminController } from './admin/ai-admin.controller';
 import { AiAdminService } from './admin/ai-admin.service';
 import { AiConfigService } from './ai.config';
@@ -39,6 +40,7 @@ import { AiUsageRepository } from './usage/ai-usage.repository';
     SecurityAuditModule,
     ProductsModule,
     StockModule,
+    WarehousesModule,
     AnalyticsModule,
   ],
   controllers: [AiController, AiAdminController],

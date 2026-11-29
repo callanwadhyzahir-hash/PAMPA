@@ -60,8 +60,16 @@ export interface AiConversationTurn {
   content: string;
 }
 
+/** An action PAMPA IA prepared but did NOT execute — the chat UI shows it as a confirm/cancel card. */
+export interface AiActionProposal {
+  id: string;
+  kind: string;
+  [key: string]: unknown;
+}
+
 export interface AiChatResult {
   reply: string;
+  actions: AiActionProposal[];
   usage: {
     creditsUsed: number;
     creditsRemaining: number;
@@ -157,6 +165,7 @@ export class AiGatewayService {
     let costAccumulated = new Prisma.Decimal(0);
     let creditsAccumulated = new Prisma.Decimal(0);
     let toolCallsExecuted = 0;
+    const actions: AiActionProposal[] = [];
     let finalContent: string | null = null;
 
     try {
@@ -219,6 +228,8 @@ export class AiGatewayService {
           }
           toolCallsExecuted++;
           const toolContent = await this.executeToolCall(context, call);
+          const proposal = this.proposalFrom(call, toolContent);
+          if (proposal) actions.push(proposal);
           messages.push(this.toolResultMessage(call, toolContent));
         }
       }
@@ -255,6 +266,7 @@ export class AiGatewayService {
         reply: finalContent?.trim()
           ? finalContent
           : 'No llegué a armar una respuesta para esta consulta. Probá reformularla o hacerla más específica.',
+        actions,
         usage: {
           creditsUsed: Math.round(creditsAccumulated.toNumber() * 100) / 100,
           creditsRemaining: status.remaining,
@@ -625,6 +637,25 @@ export class AiGatewayService {
         },
       );
     });
+  }
+
+  /** Only a tool declaring `proposesAction` can put an action card in front of the user — any other tool's output is never surfaced as one, whatever the model or the data contains. */
+  private proposalFrom(
+    call: AiToolCall,
+    content: unknown,
+  ): AiActionProposal | null {
+    if (this.tools.get(call.name)?.proposesAction !== true) return null;
+    if (typeof content !== 'object' || content === null) return null;
+    const proposal = (content as { proposal?: unknown }).proposal;
+    if (
+      typeof proposal !== 'object' ||
+      proposal === null ||
+      typeof (proposal as AiActionProposal).id !== 'string' ||
+      typeof (proposal as AiActionProposal).kind !== 'string'
+    ) {
+      return null;
+    }
+    return proposal as AiActionProposal;
   }
 
   private toolResultMessage(call: AiToolCall, content: unknown): AiMessage {

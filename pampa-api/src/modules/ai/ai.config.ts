@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
+import type { ReasoningEffort } from 'openai/resources/shared';
 
 /**
  * Single source of truth for AI model names. Nothing outside this file may
@@ -31,7 +32,13 @@ export class AiConfigService {
 
   /** USD value of one PAMPA IA credit. Credits = cost_usd / creditValueUsd — see AiCreditsService. */
   readonly creditValueUsd: Prisma.Decimal;
+  /**
+   * Includes the model's hidden reasoning tokens (gpt-5 family) — too low a
+   * cap lets reasoning eat the whole budget and the reply comes back empty.
+   */
   readonly chatMaxOutputTokens: number;
+  /** gpt-5 reasoning effort. 'low' answers ERP questions well while keeping reasoning tokens (and cost/latency) small. */
+  readonly reasoningEffort: ReasoningEffort;
   /** Extraction responses are compact JSON, not prose — usually smaller than a chat reply, but a long product list needs headroom. */
   readonly extractionMaxOutputTokens: number;
   readonly rateLimitCompanyPerMinute: number;
@@ -53,8 +60,10 @@ export class AiConfigService {
       config.get<string>('AI_CREDIT_VALUE_USD') || '0.001',
     );
     this.chatMaxOutputTokens = Number(
-      config.get<string>('AI_CHAT_MAX_OUTPUT_TOKENS') || 700,
+      config.get<string>('AI_CHAT_MAX_OUTPUT_TOKENS') || 2000,
     );
+    this.reasoningEffort = (config.get<string>('AI_REASONING_EFFORT') ||
+      'low') as ReasoningEffort;
     this.extractionMaxOutputTokens = Number(
       config.get<string>('AI_EXTRACTION_MAX_OUTPUT_TOKENS') || 4000,
     );
@@ -85,5 +94,4 @@ export class AiConfigService {
     }
     return this.apiKey;
   }
-
 }

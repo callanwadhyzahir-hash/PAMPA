@@ -184,6 +184,11 @@ export class AiGatewayService {
           result.finishReason !== 'tool_calls' ||
           result.toolCalls.length === 0
         ) {
+          if (!result.content?.trim()) {
+            this.logger.warn(
+              `PAMPA IA returned an empty reply (finishReason=${result.finishReason}, outputTokens=${result.usage.outputTokens})`,
+            );
+          }
           finalContent = result.content;
           break;
         }
@@ -247,7 +252,9 @@ export class AiGatewayService {
 
       const status = await this.subscriptions.getUsageStatus(context.companyId);
       return {
-        reply: finalContent ?? '',
+        reply: finalContent?.trim()
+          ? finalContent
+          : 'No llegué a armar una respuesta para esta consulta. Probá reformularla o hacerla más específica.',
         usage: {
           creditsUsed: Math.round(creditsAccumulated.toNumber() * 100) / 100,
           creditsRemaining: status.remaining,

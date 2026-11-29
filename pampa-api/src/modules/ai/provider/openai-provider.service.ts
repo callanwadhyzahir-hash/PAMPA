@@ -51,6 +51,7 @@ export class OpenAiProvider implements AiProvider {
         model: this.config.generalModel,
         messages: request.messages.map(toOpenAiMessage),
         max_completion_tokens: request.maxOutputTokens,
+        reasoning_effort: this.config.reasoningEffort,
         ...(request.tools?.length
           ? { tools: request.tools.map(toOpenAiTool), tool_choice: 'auto' }
           : {}),

@@ -59,4 +59,32 @@ describe('AiPricingService', () => {
 
     expect(estimate.toFixed(10)).toBe(exact.toFixed(10));
   });
+
+  it('bills a dated snapshot returned by the provider at its alias price', () => {
+    const base = {
+      provider: 'openai',
+      inputTokens: 1000,
+      cachedInputTokens: 0,
+      outputTokens: 500,
+    };
+    const alias = service.calculate({ ...base, model: 'gpt-5-mini' });
+    const snapshot = service.calculate({
+      ...base,
+      model: 'gpt-5-mini-2025-08-07',
+    });
+
+    expect(snapshot.toFixed(10)).toBe(alias.toFixed(10));
+  });
+
+  it('does not treat a different model sharing a prefix as the alias', () => {
+    expect(() =>
+      service.calculate({
+        provider: 'openai',
+        model: 'gpt-5-mini-pro',
+        inputTokens: 1,
+        cachedInputTokens: 0,
+        outputTokens: 1,
+      }),
+    ).toThrow();
+  });
 });

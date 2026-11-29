@@ -74,7 +74,7 @@ export class AiPricingService {
     const candidates = AI_PRICING_TABLE.filter(
       (entry) =>
         entry.provider === provider &&
-        entry.model === model &&
+        matchesModel(entry.model, model) &&
         new Date(entry.effectiveFrom).getTime() <= atTime,
     );
     if (candidates.length === 0) {
@@ -86,4 +86,17 @@ export class AiPricingService {
       entry.effectiveFrom > latest.effectiveFrom ? entry : latest,
     );
   }
+}
+
+/**
+ * Providers echo back a dated snapshot of the requested alias (OpenAI
+ * returns e.g. "gpt-5-mini-2025-08-07" for a "gpt-5-mini" request), and a
+ * snapshot is billed at its alias' price — so "<alias>-YYYY-MM-DD" matches
+ * the alias' entry. Anything else must match exactly.
+ */
+function matchesModel(entryModel: string, model: string): boolean {
+  if (entryModel === model) return true;
+  return new RegExp(
+    `^${entryModel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-\\d{4}-\\d{2}-\\d{2}$`,
+  ).test(model);
 }

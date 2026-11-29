@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { RateLimitService } from '../../auth/rate-limit/rate-limit.service';
@@ -97,6 +97,8 @@ function sanitizeToolArguments(
  */
 @Injectable()
 export class AiGatewayService {
+  private readonly logger = new Logger(AiGatewayService.name);
+
   constructor(
     private readonly config: AiConfigService,
     private readonly subscriptions: AiSubscriptionService,
@@ -291,6 +293,11 @@ export class AiGatewayService {
         eventType: 'AI_PROVIDER_ERROR',
         result: 'FAILURE',
       });
+      if (!(error instanceof AiDomainError)) {
+        this.logger.error(
+          `Unexpected PAMPA IA failure: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       throw error instanceof AiDomainError ? error : new AiProviderError();
     }
   }
@@ -433,6 +440,11 @@ export class AiGatewayService {
         result: 'FAILURE',
         metadata: { operation: 'stock_extraction', provider: provider.name },
       });
+      if (!(error instanceof AiDomainError)) {
+        this.logger.error(
+          `Unexpected PAMPA IA failure: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
       throw error instanceof AiDomainError ? error : new AiProviderError();
     }
   }

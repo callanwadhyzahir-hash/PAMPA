@@ -20,11 +20,11 @@ describe('parseExtractionResponse', () => {
           },
         ],
       }),
-      'gemini',
+      'openai',
     );
 
     expect(result).toEqual({
-      provider: 'gemini',
+      provider: 'openai',
       products: [
         {
           name: 'Remera Nike Negra',
@@ -85,8 +85,8 @@ describe('parseExtractionResponse', () => {
   });
 
   it('returns an empty product list for {"products":[]} without throwing', () => {
-    expect(parseExtractionResponse('{"products":[]}', 'gemini')).toEqual({
-      provider: 'gemini',
+    expect(parseExtractionResponse('{"products":[]}', 'openai')).toEqual({
+      provider: 'openai',
       products: [],
     });
   });

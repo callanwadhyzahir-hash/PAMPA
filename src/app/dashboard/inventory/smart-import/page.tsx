@@ -330,7 +330,7 @@ export default function SmartImportPage() {
               <div className="flex items-center justify-between">
                 <p className="text-sm text-muted-foreground">
                   {items.length} producto{items.length === 1 ? '' : 's'} detectado{items.length === 1 ? '' : 's'}
-                  {provider ? ` con ${provider === 'gemini' ? 'Gemini' : 'OpenAI'}` : ''}. Revisá y corregí antes de confirmar.
+                  {provider ? ' con PAMPA IA' : ''}. Revisá y corregí antes de confirmar.
                 </p>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setItems(null)}>
                   Descartar

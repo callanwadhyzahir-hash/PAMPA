@@ -14,7 +14,6 @@ import {
 } from '../ai.errors';
 import { AiCreditsService } from '../credits/ai-credits.service';
 import { AiPricingService } from '../pricing/ai-pricing.service';
-import { GeminiProvider } from '../provider/gemini-provider.service';
 import { OpenAiProvider } from '../provider/openai-provider.service';
 import type { AiToolCall } from '../provider/ai-tool.interface';
 import type {
@@ -42,7 +41,7 @@ const RATE_LIMIT_WINDOW_MS = 60_000;
 const CHARS_PER_TOKEN_ESTIMATE = 3;
 /** Conservative per-round input-token budget for tool results appended to the transcript, since a request may execute tools across multiple rounds — see estimateWorstCase(). Tool outputs are minimized (see docs/pampa-ai-architecture.md §Contexto) so this comfortably bounds them. */
 const TOOL_RESULT_TOKEN_BUDGET_PER_ROUND = 400;
-/** Worst-case input-token reservation for one image in an extraction request — both Gemini and OpenAI charge a few hundred to ~1500 tokens per image depending on resolution; this is a deliberately generous upper bound for the pre-call quota hold, never for billing (the real cost comes from the provider's actual usage). */
+/** Worst-case input-token reservation for one image in an extraction request — OpenAI charges a few hundred to ~1500 tokens per image depending on resolution; this is a deliberately generous upper bound for the pre-call quota hold, never for billing (the real cost comes from the provider's actual usage). */
 const EXTRACTION_IMAGE_TOKEN_ESTIMATE = 1500;
 /** Argument keys a tool handler must never see, even if the model produced them — security context always comes from the authenticated request, never from model-generated arguments (see docs/pampa-ai-architecture.md §Seguridad). */
 const FORBIDDEN_TOOL_ARG_KEYS = [
@@ -108,40 +107,15 @@ export class AiGatewayService {
     private readonly rateLimit: RateLimitService,
     private readonly audit: SecurityAuditService,
     private readonly tools: AiToolRegistry,
-    /**
-     * Every call picks between these two itself, per the company's plan —
-     * see selectProviderForPlan(). Neither is a fixed "default"; nothing
-     * else in this class holds a single ambient AiProvider.
-     */
-    private readonly openAiProvider: OpenAiProvider,
-    private readonly geminiProvider: GeminiProvider,
+    private readonly provider: OpenAiProvider,
   ) {}
 
   /**
-   * Commercial routing, not resilience: AI_FREE companies run on Gemini
-   * (free tier), every paying plan runs on OpenAI. Deliberately no
-   * cross-plan fallback on failure — a Free company's request never
-   * silently spends real OpenAI money, and a Pro company's request never
-   * silently downgrades to the free provider. A provider outage fails the
-   * request (AiProviderError, "try again shortly"), it does not switch
-   * plans.
+   * PAMPA IA runs on a single provider (OpenAI) for every plan — plans only
+   * differ in quota/credits, never in model or provider.
    */
-  private selectProviderForPlan(
-    planCode: string | null | undefined,
-  ): AiProvider {
-    return planCode === 'AI_FREE' ? this.geminiProvider : this.openAiProvider;
-  }
-
-  private isProviderConfigured(provider: AiProvider): boolean {
-    return provider === this.geminiProvider
-      ? this.config.geminiConfigured
-      : this.config.configured;
-  }
-
-  private modelFor(provider: AiProvider): string {
-    return provider === this.geminiProvider
-      ? this.config.geminiModel
-      : this.config.generalModel;
+  private modelFor(): string {
+    return this.config.generalModel;
   }
 
   async chat(
@@ -149,11 +123,9 @@ export class AiGatewayService {
     message: string,
     conversationContext: AiConversationTurn[] = [],
   ): Promise<AiChatResult> {
-    const subscription = await this.subscriptions.requireEnabled(
-      context.companyId,
-    );
-    const provider = this.selectProviderForPlan(subscription.plan_code);
-    if (!this.isProviderConfigured(provider)) {
+    await this.subscriptions.requireEnabled(context.companyId);
+    const provider: AiProvider = this.provider;
+    if (!this.config.configured) {
       throw new AiProviderNotConfiguredError();
     }
 
@@ -252,7 +224,7 @@ export class AiGatewayService {
         companyId: context.companyId,
         userId: context.userId,
         provider: provider.name,
-        model: this.modelFor(provider),
+        model: this.modelFor(),
         operation: 'chat',
         inputTokens: accumulatedUsage.inputTokens,
         cachedInputTokens: accumulatedUsage.cachedInputTokens,
@@ -298,7 +270,7 @@ export class AiGatewayService {
         companyId: context.companyId,
         userId: context.userId,
         provider: provider.name,
-        model: this.modelFor(provider),
+        model: this.modelFor(),
         operation: 'chat',
         inputTokens: accumulatedUsage.inputTokens,
         cachedInputTokens: accumulatedUsage.cachedInputTokens,
@@ -325,21 +297,16 @@ export class AiGatewayService {
 
   /**
    * Carga inteligente de stock: single-shot structured extraction (no tool
-   * loop, no conversation history). Same plan-based routing as chat() —
-   * see selectProviderForPlan() — and the same reasoning applies to why
-   * there's no cross-plan fallback: a Free company's extraction never
-   * silently spends real OpenAI money just because Gemini had a bad
-   * moment. Quota is checked and reserved before the provider call.
+   * loop, no conversation history). Same provider as chat(). Quota is
+   * checked and reserved before the provider call.
    */
   async extractProducts(
     context: SecurityContext,
     input: AiExtractionInput,
   ): Promise<AiExtractionResult> {
-    const subscription = await this.subscriptions.requireEnabled(
-      context.companyId,
-    );
-    const provider = this.selectProviderForPlan(subscription.plan_code);
-    if (!this.isProviderConfigured(provider)) {
+    await this.subscriptions.requireEnabled(context.companyId);
+    const provider: AiProvider = this.provider;
+    if (!this.config.configured) {
       throw new AiProviderNotConfiguredError();
     }
     await this.enforceExtractionRateLimit(context);
@@ -383,7 +350,7 @@ export class AiGatewayService {
     let usage = zeroUsage();
     let costUsd = new Prisma.Decimal(0);
     let credits = new Prisma.Decimal(0);
-    let resultModel = this.modelFor(provider);
+    let resultModel = this.modelFor();
 
     try {
       const result = await provider.complete({
@@ -481,7 +448,7 @@ export class AiGatewayService {
       (input.image ? EXTRACTION_IMAGE_TOKEN_ESTIMATE : 0);
     const costUsd = this.pricing.estimateMax({
       provider: provider.name,
-      model: this.modelFor(provider),
+      model: this.modelFor(),
       estimatedInputTokens,
       maxOutputTokens: this.config.extractionMaxOutputTokens,
     });
@@ -672,7 +639,7 @@ export class AiGatewayService {
 
     const costUsd = this.pricing.estimateMax({
       provider: provider.name,
-      model: this.modelFor(provider),
+      model: this.modelFor(),
       estimatedInputTokens,
       maxOutputTokens,
     });

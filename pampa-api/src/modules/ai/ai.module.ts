@@ -13,7 +13,6 @@ import { AiController } from './ai.controller';
 import { AiCreditsService } from './credits/ai-credits.service';
 import { AiGatewayService } from './gateway/ai-gateway.service';
 import { AiPricingService } from './pricing/ai-pricing.service';
-import { GeminiProvider } from './provider/gemini-provider.service';
 import { OpenAiProvider } from './provider/openai-provider.service';
 import { AiQuotaService } from './quota/ai-quota.service';
 import { AiSubscriptionRepository } from './subscription/ai-subscription.repository';
@@ -53,7 +52,6 @@ import { AiUsageRepository } from './usage/ai-usage.repository';
     AiUsageRepository,
     RateLimitService,
     OpenAiProvider,
-    GeminiProvider,
     AiToolRegistry,
     AiToolsRepository,
     AiToolsRegistrar,

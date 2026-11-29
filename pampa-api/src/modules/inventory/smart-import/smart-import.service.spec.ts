@@ -23,7 +23,7 @@ function extraction(
   overrides: Partial<AiExtractionResult> = {},
 ): AiExtractionResult {
   return {
-    provider: 'gemini',
+    provider: 'openai',
     products: [
       {
         name: 'Remera Nike Negra',

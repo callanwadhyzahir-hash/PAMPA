@@ -19,7 +19,6 @@ import type {
   AiCompleteRequest,
   AiCompleteResult,
 } from '../provider/ai-provider.interface';
-import type { GeminiProvider } from '../provider/gemini-provider.service';
 import type { OpenAiProvider } from '../provider/openai-provider.service';
 import type {
   AiQuotaEstimate,
@@ -108,14 +107,9 @@ function makeDeps(tools: AiTool[] = []) {
     maxToolCallsPerRequest: 10,
     toolTimeoutMs: 8000,
     maxConversationContextMessages: 10,
-    geminiConfigured: true,
-    geminiModel: 'gemini-3.6-flash',
   };
 
   const subscriptions = {
-    // AI_PRO by default so every pre-existing test (written when there was
-    // a single ambient provider) keeps exercising deps.provider/openai —
-    // tests that care about routing set plan_code explicitly.
     requireEnabled: jest.fn().mockResolvedValue({ plan_code: 'AI_PRO' }),
     getUsageStatus: jest.fn().mockResolvedValue({
       enabled: true,
@@ -182,15 +176,6 @@ function makeDeps(tools: AiTool[] = []) {
       .mockResolvedValue(stopResult()),
   };
 
-  const geminiProvider = {
-    name: 'gemini',
-    complete: jest
-      .fn<Promise<AiCompleteResult>, [AiCompleteRequest]>()
-      .mockResolvedValue(
-        stopResult({ model: 'gemini-3.6-flash', content: '{"products":[]}' }),
-      ),
-  };
-
   return {
     config,
     subscriptions,
@@ -202,7 +187,6 @@ function makeDeps(tools: AiTool[] = []) {
     audit,
     registry,
     provider,
-    geminiProvider,
   };
 }
 
@@ -218,7 +202,6 @@ function makeGateway(deps: ReturnType<typeof makeDeps>) {
     deps.audit as unknown as SecurityAuditService,
     deps.registry as unknown as AiToolRegistry,
     deps.provider as unknown as OpenAiProvider,
-    deps.geminiProvider as unknown as GeminiProvider,
   );
 }
 
@@ -353,55 +336,23 @@ describe('AiGatewayService.chat — basic flow', () => {
     expect(JSON.stringify(result)).not.toContain('costUsd');
   });
 
-  it('routes an AI_FREE company to Gemini and never touches OpenAI, even though OpenAI is configured', async () => {
+  it('runs every plan, including AI_FREE, on OpenAI', async () => {
     const deps = makeDeps();
     deps.subscriptions.requireEnabled.mockResolvedValue({
       plan_code: 'AI_FREE',
     });
-    deps.geminiProvider.complete.mockResolvedValue(
-      stopResult({ model: 'gemini-3.6-flash', content: 'hola desde gemini' }),
+    deps.provider.complete.mockResolvedValue(
+      stopResult({ content: 'hola desde openai' }),
     );
     const gateway = makeGateway(deps);
 
     const result = await gateway.chat(context, 'hola');
 
-    expect(deps.geminiProvider.complete).toHaveBeenCalledTimes(1);
-    expect(deps.provider.complete).not.toHaveBeenCalled();
-    expect(result.reply).toBe('hola desde gemini');
+    expect(deps.provider.complete).toHaveBeenCalledTimes(1);
+    expect(result.reply).toBe('hola desde openai');
     expect(deps.usage.record).toHaveBeenCalledWith(
-      expect.objectContaining({
-        provider: 'gemini',
-        model: 'gemini-3.6-flash',
-      }),
+      expect.objectContaining({ provider: 'openai', model: 'gpt-5-mini' }),
     );
-  });
-
-  it("does not fall back to Gemini when the paying-plan company's OpenAI call fails — this is what broke before the fix (every chat used to hard-fail while OPENAI_API_KEY had no funded credit)", async () => {
-    const deps = makeDeps();
-    deps.subscriptions.requireEnabled.mockResolvedValue({
-      plan_code: 'AI_PRO',
-    });
-    deps.provider.complete.mockRejectedValue(new AiProviderError());
-    const gateway = makeGateway(deps);
-
-    await expect(gateway.chat(context, 'hola')).rejects.toBeInstanceOf(
-      AiProviderError,
-    );
-    expect(deps.geminiProvider.complete).not.toHaveBeenCalled();
-  });
-
-  it('throws AI_PROVIDER_NOT_CONFIGURED for an AI_FREE company when GEMINI_API_KEY is missing, even though OpenAI is configured', async () => {
-    const deps = makeDeps();
-    deps.subscriptions.requireEnabled.mockResolvedValue({
-      plan_code: 'AI_FREE',
-    });
-    deps.config.geminiConfigured = false;
-    const gateway = makeGateway(deps);
-
-    await expect(gateway.chat(context, 'hola')).rejects.toBeInstanceOf(
-      AiProviderNotConfiguredError,
-    );
-    expect(deps.provider.complete).not.toHaveBeenCalled();
   });
 });
 
@@ -594,16 +545,16 @@ describe('AiGatewayService.chat — tool-calling loop', () => {
 });
 
 describe('AiGatewayService.extractProducts — Carga inteligente de stock', () => {
-  function extractionResult(json: string, model = 'gemini-3.6-flash') {
+  function extractionResult(json: string, model = 'gpt-5-mini') {
     return stopResult({ model, content: json });
   }
 
-  it('routes an AI_FREE company to Gemini, checks quota first, and settles on success', async () => {
+  it('runs on OpenAI for every plan, checks quota first, and settles on success', async () => {
     const deps = makeDeps();
     deps.subscriptions.requireEnabled.mockResolvedValue({
       plan_code: 'AI_FREE',
     });
-    deps.geminiProvider.complete.mockResolvedValue(
+    deps.provider.complete.mockResolvedValue(
       extractionResult('{"products":[{"name":"Remera Nike"}]}'),
     );
     const gateway = makeGateway(deps);
@@ -614,52 +565,29 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
 
     expect(deps.subscriptions.requireEnabled).toHaveBeenCalledWith('company-1');
     expect(deps.quota.reserve).toHaveBeenCalledTimes(1);
-    expect(deps.geminiProvider.complete).toHaveBeenCalledTimes(1);
-    expect(deps.provider.complete).not.toHaveBeenCalled(); // OpenAI never touched — free plan never sees it
+    expect(deps.provider.complete).toHaveBeenCalledTimes(1);
     expect(deps.quota.settle).toHaveBeenCalledTimes(1);
     expect(result.products).toEqual([
       expect.objectContaining({ name: 'Remera Nike' }),
     ]);
-    expect(result.provider).toBe('gemini');
+    expect(result.provider).toBe('openai');
     expect(deps.usage.record).toHaveBeenCalledWith(
       expect.objectContaining({
         operation: 'stock_extraction',
-        provider: 'gemini',
+        provider: 'openai',
         status: 'SUCCESS',
       }),
     );
   });
 
-  it('routes a paying-plan company to OpenAI and never touches Gemini', async () => {
+  it('releases the reservation when the provider call fails', async () => {
     const deps = makeDeps();
-    deps.subscriptions.requireEnabled.mockResolvedValue({
-      plan_code: 'AI_PRO',
-    });
-    deps.provider.complete.mockResolvedValue(
-      extractionResult('{"products":[{"name":"Pantalón"}]}', 'gpt-5-mini'),
-    );
-    const gateway = makeGateway(deps);
-
-    const result = await gateway.extractProducts(context, { text: 'algo' });
-
-    expect(deps.provider.complete).toHaveBeenCalledTimes(1);
-    expect(deps.geminiProvider.complete).not.toHaveBeenCalled();
-    expect(result.provider).toBe('openai');
-  });
-
-  it("never falls back to the other plan's provider on failure — an AI_FREE company just gets the error back", async () => {
-    const deps = makeDeps();
-    deps.subscriptions.requireEnabled.mockResolvedValue({
-      plan_code: 'AI_FREE',
-    });
-    deps.geminiProvider.complete.mockRejectedValue(new AiProviderError());
+    deps.provider.complete.mockRejectedValue(new AiProviderError());
     const gateway = makeGateway(deps);
 
     await expect(
       gateway.extractProducts(context, { text: 'algo' }),
     ).rejects.toBeInstanceOf(AiProviderError);
-    expect(deps.geminiProvider.complete).toHaveBeenCalledTimes(1);
-    expect(deps.provider.complete).not.toHaveBeenCalled(); // no cross-plan fallback
     expect(deps.quota.release).toHaveBeenCalledTimes(1);
     expect(deps.quota.settle).not.toHaveBeenCalled();
   });
@@ -669,9 +597,7 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
     deps.subscriptions.requireEnabled.mockResolvedValue({
       plan_code: 'AI_FREE',
     });
-    deps.geminiProvider.complete.mockResolvedValue(
-      extractionResult('not json'),
-    );
+    deps.provider.complete.mockResolvedValue(extractionResult('not json'));
     const gateway = makeGateway(deps);
 
     await expect(
@@ -681,19 +607,16 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
     expect(deps.quota.release).not.toHaveBeenCalled();
   });
 
-  it("throws AI_PROVIDER_NOT_CONFIGURED when the plan's assigned provider has no API key, without touching quota", async () => {
+  it('throws AI_PROVIDER_NOT_CONFIGURED when OPENAI_API_KEY is missing, without touching quota', async () => {
     const deps = makeDeps();
-    deps.subscriptions.requireEnabled.mockResolvedValue({
-      plan_code: 'AI_FREE',
-    });
-    deps.config.geminiConfigured = false;
+    deps.config.configured = false;
     const gateway = makeGateway(deps);
 
     await expect(
       gateway.extractProducts(context, { text: 'algo' }),
     ).rejects.toBeInstanceOf(AiProviderNotConfiguredError);
     expect(deps.quota.reserve).not.toHaveBeenCalled();
-    expect(deps.geminiProvider.complete).not.toHaveBeenCalled();
+    expect(deps.provider.complete).not.toHaveBeenCalled();
   });
 
   it('throws AI_DISABLED and never calls a provider when the company has no AI subscription', async () => {
@@ -704,7 +627,6 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
     await expect(
       gateway.extractProducts(context, { text: 'algo' }),
     ).rejects.toBeInstanceOf(AiDisabledError);
-    expect(deps.geminiProvider.complete).not.toHaveBeenCalled();
     expect(deps.provider.complete).not.toHaveBeenCalled();
   });
 
@@ -713,7 +635,7 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
     deps.subscriptions.requireEnabled.mockResolvedValue({
       plan_code: 'AI_FREE',
     });
-    deps.geminiProvider.complete.mockResolvedValue(
+    deps.provider.complete.mockResolvedValue(
       extractionResult('{"products":[]}'),
     );
     const gateway = makeGateway(deps);

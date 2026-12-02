@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { ShoppingCart, Store } from 'lucide-react';
+
+import { useStickyDocumentTitle } from '@/hooks/use-document-title';
 
 import { CartProvider, useCart } from './_lib/cart-context';
 import { CatalogProvider, useCatalog } from './_lib/catalog-context';
@@ -12,9 +14,9 @@ function StorefrontHeader({ slug }: { slug: string }) {
   const { catalog } = useCatalog();
   const { count } = useCart();
 
-  useEffect(() => {
-    if (catalog?.displayName) document.title = `${catalog.displayName} · Catálogo`;
-  }, [catalog?.displayName]);
+  useStickyDocumentTitle(
+    catalog?.displayName ? `${catalog.displayName} · Catálogo` : null,
+  );
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">

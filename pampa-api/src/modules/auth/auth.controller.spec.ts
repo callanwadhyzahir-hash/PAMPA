@@ -12,7 +12,10 @@ import { EmailVerificationService } from './email-verification/email-verificatio
 
 describe('AuthController', () => {
   let controller: AuthController;
-  const authService = { login: jest.fn() };
+  const authService = {
+    login: jest.fn(),
+    findLoginTarget: jest.fn().mockResolvedValue(null),
+  };
   const rateLimit = { consume: jest.fn(), clear: jest.fn() };
   const audit = { record: jest.fn() };
   const emailVerification = { verify: jest.fn(), resend: jest.fn() };

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Banknote,
@@ -24,6 +24,7 @@ import {
 
 import { AuthenticatedShell } from "@/components/auth/authenticated-shell";
 import type { NavigationItem } from "@/components/layout/sidebar";
+import { catalogOrdersService } from "@/services/commercial/catalog-orders.service";
 
 const navigation: NavigationItem[] = [
   {
@@ -153,8 +154,38 @@ const navigation: NavigationItem[] = [
   },
 ];
 
+const PENDING_ORDERS_REFRESH_MS = 60_000;
+
+function usePendingCatalogOrders() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const refresh = () =>
+      catalogOrdersService
+        .list("PENDING")
+        .then((orders) => active && setCount(orders.length))
+        // Roles without catalog_orders.read simply get no badge.
+        .catch(() => active && setCount(0));
+    void refresh();
+    const timer = window.setInterval(refresh, PENDING_ORDERS_REFRESH_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return count;
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
-  return (
-    <AuthenticatedShell navigation={navigation}>{children}</AuthenticatedShell>
+  const pendingOrders = usePendingCatalogOrders();
+  const items = useMemo(
+    () =>
+      navigation.map((item) =>
+        item.href === "/dashboard/catalog-orders"
+          ? { ...item, badge: pendingOrders }
+          : item,
+      ),
+    [pendingOrders],
   );
+  return <AuthenticatedShell navigation={items}>{children}</AuthenticatedShell>;
 }

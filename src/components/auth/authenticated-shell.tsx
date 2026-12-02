@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { PampaAiPanel } from "@/components/pampa-ui";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { authService } from "@/services/auth.service";
 import type { AuthUser } from "@/types/auth";
@@ -66,6 +67,7 @@ function MobileNavBridge({ setMobileNavOpen }: { setMobileNavOpen: (open: boolea
 export function AuthenticatedShell({ children, navigation }: AuthenticatedShellProps) {
   const router = useRouter();
   const { user, loading } = useAuthSession();
+  useDocumentTitle(navigation);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [helpCenterOpen, setHelpCenterOpen] = useState(false);
@@ -104,7 +106,7 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
     <OnboardingProvider userId={user.id} permissions={user.permissions}>
       <MobileNavBridge setMobileNavOpen={setMobileNavOpen} />
       <div className="flex min-h-screen bg-background">
-      <Sidebar items={allowedNavigation} className="hidden lg:flex" />
+      <Sidebar items={allowedNavigation} className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           left={

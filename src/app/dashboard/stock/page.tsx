@@ -47,6 +47,7 @@ import {
   warehousesService,
   type Warehouse,
 } from '@/services/inventory/warehouses.service';
+import { formatQuantity } from '@/lib/format';
 
 type Action = 'adjust' | 'transfer' | null;
 
@@ -242,11 +243,19 @@ export default function StockPage() {
                       <TableCell>{row.warehouse.name}</TableCell>
                       <TableCell>{row.warehouse.branch.name}</TableCell>
                       <TableCell>
-                        {row.quantity} {row.product.unit}
+                        {formatQuantity(row.quantity, row.product.unit)}
                       </TableCell>
                       <TableCell>
-                        <Badge variant={low ? 'warning' : 'success'}>
-                          {Number(row.quantity) === 0
+                        <Badge
+                          variant={
+                            Number(row.quantity) <= 0
+                              ? 'danger'
+                              : low
+                                ? 'warning'
+                                : 'success'
+                          }
+                        >
+                          {Number(row.quantity) <= 0
                             ? 'Sin stock'
                             : low
                               ? 'Stock bajo'
@@ -294,7 +303,7 @@ export default function StockPage() {
                     <p className="text-sm font-medium">{selectedProduct.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {selectedProduct.code} · Stock actual{' '}
-                      {selectedProduct.total_stock} {selectedProduct.unit}
+                      {formatQuantity(selectedProduct.total_stock, selectedProduct.unit)}
                     </p>
                   </div>
                 </div>
@@ -515,8 +524,8 @@ function QuickScanDialog({
                   <p className="font-medium">Producto encontrado</p>
                   <p className="text-sm">{product.name}</p>
                   <p className="text-xs text-muted-foreground">
-                    {product.code} · Stock actual {product.total_stock}{' '}
-                    {product.unit}
+                    {product.code} · Stock actual{' '}
+                    {formatQuantity(product.total_stock, product.unit)}
                   </p>
                 </div>
               </div>

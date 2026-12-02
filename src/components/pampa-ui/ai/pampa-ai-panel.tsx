@@ -20,6 +20,7 @@ import {
   type AiUsageStatus,
 } from "@/services/ai/ai.service";
 import { PampaAiWidget } from "./pampa-ai-widget";
+import { SimpleMarkdown } from "./simple-markdown";
 import { StockAdjustmentProposalCard } from "./stock-adjustment-proposal-card";
 
 export interface PampaAiPanelProps {
@@ -233,13 +234,17 @@ export function PampaAiPanel({ open, onOpenChange }: PampaAiPanelProps) {
             >
               <div
                 className={cn(
-                  "max-w-[85%] rounded-sm px-3 py-2 text-body-sm leading-6 whitespace-pre-wrap",
+                  "max-w-[85%] rounded-sm px-3 py-2 text-body-sm leading-6",
                   message.role === "user"
-                    ? "bg-primary text-primary-foreground"
+                    ? "whitespace-pre-wrap bg-primary text-primary-foreground"
                     : "border border-border bg-card text-foreground",
                 )}
               >
-                {message.content}
+                {message.role === "user" ? (
+                  message.content
+                ) : (
+                  <SimpleMarkdown content={message.content} />
+                )}
               </div>
               {message.actions?.map((action) => (
                 <StockAdjustmentProposalCard key={action.id} proposal={action} />

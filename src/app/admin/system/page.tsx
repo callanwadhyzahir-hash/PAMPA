@@ -22,10 +22,10 @@ function errorMessage(reason: unknown) {
 }
 
 const STATUS_LABELS: Record<PlatformComponentStatus, string> = {
-  HEALTHY: "Healthy",
-  DEGRADED: "Degraded",
-  UNAVAILABLE: "Unavailable",
-  UNKNOWN: "Unknown",
+  HEALTHY: "Operativo",
+  DEGRADED: "Degradado",
+  UNAVAILABLE: "No disponible",
+  UNKNOWN: "Desconocido",
 };
 
 function statusBadgeVariant(status: PlatformComponentStatus) {
@@ -114,7 +114,7 @@ export default function AdminSystemPage() {
                 <StatusBadge status={status.api.status} />
               </Field>
               <Field label="Uptime del proceso">{formatUptime(status.uptimeSeconds)}</Field>
-              <Field label="Environment">{status.environment ?? "—"}</Field>
+              <Field label="Entorno">{status.environment === "production" ? "Producción" : status.environment ?? "—"}</Field>
               <Field label="Versión">{status.version ?? "—"}</Field>
               {status.commit ? <Field label="Commit">{status.commit.slice(0, 12)}</Field> : null}
               <Field label="Hora del servidor">{formatDateTime(status.timestamp)}</Field>

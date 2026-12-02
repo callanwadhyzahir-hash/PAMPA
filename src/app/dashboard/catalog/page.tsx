@@ -75,7 +75,7 @@ function errorMessage(reason: unknown) {
 }
 
 export default function CatalogSettingsPage() {
-  const { user } = useAuthSession();
+  const { user, loading: sessionLoading } = useAuthSession();
   const canManage = user?.permissions.includes('catalog.manage') ?? false;
   const canRead = canManage || (user?.permissions.includes('catalog.read') ?? false);
 
@@ -162,10 +162,13 @@ export default function CatalogSettingsPage() {
   }
 
   useEffect(() => {
+    // Wait for the session: canManage decides whether branches/warehouses are
+    // fetched, and loading before it resolves left both selects empty.
+    if (sessionLoading) return;
     const timer = window.setTimeout(() => void load(), 0);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [sessionLoading, canManage]);
 
   useEffect(() => {
     if (!canRead) return;
@@ -176,6 +179,9 @@ export default function CatalogSettingsPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
+      // Without the warehouse list loaded there is nothing to validate
+      // against; clearing the saved warehouse here would lose it on save.
+      if (warehouses.length === 0) return;
       const firstOfBranch = warehouses.find((warehouse) => warehouse.branch_id === form.branchId);
       if (form.branchId && !branchWarehouses.some((w) => w.id === form.warehouseId)) {
         setForm((current) => ({ ...current, warehouseId: firstOfBranch?.id ?? '' }));

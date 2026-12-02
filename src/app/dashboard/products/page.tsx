@@ -53,6 +53,7 @@ import {
   type Product,
   type ProductInput,
 } from '@/services/catalog/products.service';
+import { formatQuantity, unitLabel } from '@/lib/format';
 
 interface VariantDraftRow {
   id?: string;
@@ -97,6 +98,17 @@ const emptyForm: ProductForm = {
   tracksStock: true,
   isActive: true,
 };
+
+const UNIT_OPTIONS = [
+  { value: 'UNIT', label: 'Unidad (u.)' },
+  { value: 'KG', label: 'Kilogramo (kg)' },
+  { value: 'G', label: 'Gramo (g)' },
+  { value: 'L', label: 'Litro (l)' },
+  { value: 'ML', label: 'Mililitro (ml)' },
+  { value: 'M', label: 'Metro (m)' },
+  { value: 'BOX', label: 'Caja' },
+  { value: 'PACK', label: 'Pack' },
+];
 
 export default function ProductsPage() {
   const { user } = useAuthSession();
@@ -413,7 +425,13 @@ export default function ProductsPage() {
                             Inactivo
                           </span>
                         ) : null}
-                        {product.tracks_stock && product.low_stock ? (
+                        {product.tracks_stock && product.is_active && product.out_of_stock ? (
+                          <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 shadow-sm">
+                            <AlertTriangle className="size-3" aria-hidden />
+                            Sin stock
+                          </span>
+                        ) : null}
+                        {product.tracks_stock && product.is_active && product.low_stock ? (
                           <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 shadow-sm">
                             <AlertTriangle className="size-3" aria-hidden />
                             Stock bajo
@@ -442,7 +460,7 @@ export default function ProductsPage() {
                           </span>
                           {product.tracks_stock ? (
                             <span className="text-xs text-muted-foreground">
-                              {product.total_stock} {product.unit}
+                              {formatQuantity(product.total_stock, product.unit)}
                             </span>
                           ) : null}
                         </div>
@@ -551,7 +569,7 @@ export default function ProductsPage() {
               <Detail label="Precio" value={money(detail, detail.sale_price)} />
               <Detail label="Costo" value={money(detail, detail.cost)} />
               <Detail label="Impuesto" value={`${detail.tax_rate}%`} />
-              <Detail label="Unidad" value={detail.unit} />
+              <Detail label="Unidad" value={unitLabel(detail.unit)} />
               <Detail label="Stock total" value={detail.total_stock} />
               <Detail label="Stock mínimo" value={detail.minimum_stock} />
               <div className="col-span-2">
@@ -765,11 +783,21 @@ function ProductDialog({
               </select>
             </Field>
             <Field label="Unidad">
-              <Input
+              <select
                 required
+                className="h-10 w-full rounded-sm border border-border bg-card px-3 text-sm text-foreground"
                 value={form.unit}
                 onChange={(event) => field('unit', event.target.value)}
-              />
+              >
+                {UNIT_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+                {UNIT_OPTIONS.some((option) => option.value === form.unit) ? null : (
+                  <option value={form.unit}>{unitLabel(form.unit)}</option>
+                )}
+              </select>
             </Field>
             <Field label="Costo">
               <Input

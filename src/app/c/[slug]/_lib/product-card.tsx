@@ -5,6 +5,7 @@ import { ProductImage } from '@/components/pampa-ui';
 import type { StorefrontProduct } from '@/services/storefront/storefront.service';
 
 import { AvailabilityBadge } from './availability-badge';
+import { formatMoney } from '@/lib/format';
 
 function ProductCard({ slug, product }: { slug: string; product: StorefrontProduct }) {
   return (
@@ -29,7 +30,7 @@ function ProductCard({ slug, product }: { slug: string; product: StorefrontProdu
         <p className="line-clamp-2 text-sm font-medium">{product.name}</p>
         <div className="mt-auto flex items-center justify-between gap-2 pt-1">
           {product.price ? (
-            <span className="text-base font-semibold">${product.price}</span>
+            <span className="text-base font-semibold">{formatMoney(product.price)}</span>
           ) : (
             <span className="text-xs text-muted-foreground">Consultar precio</span>
           )}

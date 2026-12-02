@@ -34,6 +34,7 @@ import {
 import { branchesService } from "@/services/administration/branches.service";
 import type { BranchDetail } from "@/services/administration/types";
 import { saleStatusLabel } from "@/lib/sales-presentation";
+import { movementTypeLabel } from "@/lib/labels";
 
 export default function DashboardPage() {
   const [range, setRange] = useState("month");
@@ -156,7 +157,7 @@ export default function DashboardPage() {
               <StatCard
                 label="Ventas de hoy"
                 value={currency(metrics.salesToday)}
-                detail={`${metrics.salesCount} ventas en el período`}
+                detail={`${metrics.salesTodayCount} ${metrics.salesTodayCount === 1 ? 'venta' : 'ventas'} hoy · ${metrics.salesCount} en el período`}
                 icon={<ShoppingCart className="size-5" />}
               />
               <StatCard
@@ -189,7 +190,7 @@ export default function DashboardPage() {
               <StatCard
                 label="Sin stock"
                 value={metrics.outOfStock.toString()}
-                detail="Existencias en cero"
+                detail="Productos activos sin existencias"
                 icon={<Boxes className="size-5" />}
                 tone={metrics.outOfStock > 0 ? "destructive" : "neutral"}
               />
@@ -278,7 +279,7 @@ export default function DashboardPage() {
                         </TableCell>
                         <TableCell>{movement.warehouse.name}</TableCell>
                         <TableCell>
-                          {movement.movement_type.replaceAll("_", " ")}
+                          {movementTypeLabel(movement.movement_type)}
                         </TableCell>
                         <TableCell className="text-right">
                           {movement.quantity}

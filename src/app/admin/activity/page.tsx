@@ -13,7 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  ACCOUNT_ACTIVITY_EVENT_TYPES,
+  ADMIN_CHANGE_EVENT_TYPES,
+  AI_ACTIVITY_EVENT_TYPES,
   LOGIN_ACTIVITY_EVENT_TYPES,
+  STOCK_ACTIVITY_EVENT_TYPES,
   activityEventLabel,
 } from "@/services/platform-admin/activity-labels";
 import { ApiError } from "@/services/api";
@@ -22,13 +26,26 @@ import {
   type PlatformActivityEvent,
 } from "@/services/platform-admin/platform-admin.service";
 
-type ViewFilter = "ALL" | "LOGINS";
+type ViewFilter = "ALL" | "LOGINS" | "ADMIN" | "ACCOUNTS" | "STOCK" | "AI";
 type ResultFilter = "ALL" | "SUCCESS" | "FAILURE" | "BLOCKED";
 
 const viewFilters: { value: ViewFilter; label: string }[] = [
   { value: "ALL", label: "Toda la actividad" },
   { value: "LOGINS", label: "Inicios de sesión" },
+  { value: "ACCOUNTS", label: "Cuentas y emails" },
+  { value: "ADMIN", label: "Cambios administrativos" },
+  { value: "STOCK", label: "Stock" },
+  { value: "AI", label: "PAMPA IA" },
 ];
+
+const VIEW_EVENT_TYPES: Record<ViewFilter, string[] | undefined> = {
+  ALL: undefined,
+  LOGINS: LOGIN_ACTIVITY_EVENT_TYPES,
+  ACCOUNTS: ACCOUNT_ACTIVITY_EVENT_TYPES,
+  ADMIN: ADMIN_CHANGE_EVENT_TYPES,
+  STOCK: STOCK_ACTIVITY_EVENT_TYPES,
+  AI: AI_ACTIVITY_EVENT_TYPES,
+};
 
 const resultFilters: { value: ResultFilter; label: string }[] = [
   { value: "ALL", label: "Cualquier resultado" },
@@ -61,7 +78,7 @@ export default function AdminActivityPage() {
     setError(null);
     try {
       const response = await platformAdminService.listActivity({
-        eventTypes: nextView === "LOGINS" ? LOGIN_ACTIVITY_EVENT_TYPES : undefined,
+        eventTypes: VIEW_EVENT_TYPES[nextView],
         result: nextResult === "ALL" ? undefined : nextResult,
         page: nextPage,
       });

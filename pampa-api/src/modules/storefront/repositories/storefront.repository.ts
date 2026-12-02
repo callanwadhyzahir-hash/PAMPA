@@ -98,6 +98,7 @@ export class StorefrontRepository {
   findOrderableProducts(
     tx: TransactionClient,
     companyId: string,
+    warehouseId: string,
     ids: string[],
   ) {
     return tx.product.findMany({
@@ -114,6 +115,11 @@ export class StorefrontRepository {
         sale_price: true,
         tax_rate: true,
         unit: true,
+        tracks_stock: true,
+        stock: {
+          where: { warehouse_id: warehouseId },
+          select: { quantity: true, variant_id: true },
+        },
         product_variant: {
           where: { is_active: true },
           select: { id: true, label: true },

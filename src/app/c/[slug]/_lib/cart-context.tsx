@@ -30,6 +30,9 @@ interface CartContextValue {
   removeMany: (productIds: string[]) => void;
 }
 
+/** Upper bound per cart line; the backend still validates real stock on submit. */
+export const MAX_CART_QUANTITY = 99;
+
 const CartContext = createContext<CartContextValue | null>(null);
 
 function storageKey(slug: string) {
@@ -71,11 +74,11 @@ function CartProvider({ slug, children }: { slug: string; children: ReactNode })
       if (existing) {
         return current.map((row) =>
           row.productId === item.productId && row.variantId === item.variantId
-            ? { ...row, quantity: row.quantity + quantity }
+            ? { ...row, quantity: Math.min(row.quantity + quantity, MAX_CART_QUANTITY) }
             : row,
         );
       }
-      return [...current, { ...item, quantity }];
+      return [...current, { ...item, quantity: Math.min(quantity, MAX_CART_QUANTITY) }];
     });
   }, []);
 
@@ -88,7 +91,7 @@ function CartProvider({ slug, children }: { slug: string; children: ReactNode })
             )
           : current.map((row) =>
               row.productId === productId && row.variantId === variantId
-                ? { ...row, quantity }
+                ? { ...row, quantity: Math.min(quantity, MAX_CART_QUANTITY) }
                 : row,
             ),
       );

@@ -86,7 +86,10 @@ export class StockRepository {
         ...(filters?.variantId ? { variant_id: filters.variantId } : {}),
         ...(filters?.warehouseId ? { warehouse_id: filters.warehouseId } : {}),
         ...(filters?.lowStock
-          ? { quantity: { lte: this.prisma.stock.fields.minimum_quantity } }
+          ? {
+              quantity: { lte: this.prisma.stock.fields.minimum_quantity },
+              product: { is_active: true },
+            }
           : {}),
       },
       select: stockSelect,
@@ -95,15 +98,40 @@ export class StockRepository {
   }
 
   async summary(companyId: string) {
-    const rows = await this.prisma.stock.findMany({
-      where: { company_id: companyId },
-      select: {
-        quantity: true,
-        minimum_quantity: true,
-        product_id: true,
-        warehouse_id: true,
-      },
-    });
+    // KPIs are per active stock-tracked product so inactive products do not
+    // inflate totals, a product is never counted twice, and products that
+    // never had stock loaded still show up as out of stock.
+    const [rows, trackedProducts] = await Promise.all([
+      this.prisma.stock.findMany({
+        where: { company_id: companyId, product: { is_active: true } },
+        select: {
+          quantity: true,
+          minimum_quantity: true,
+          product_id: true,
+          warehouse_id: true,
+        },
+      }),
+      this.prisma.product.findMany({
+        where: { company_id: companyId, is_active: true, tracks_stock: true },
+        select: { id: true },
+      }),
+    ]);
+    const byProduct = new Map<
+      string,
+      { quantity: Prisma.Decimal; minimum: Prisma.Decimal }
+    >(
+      trackedProducts.map((product) => [
+        product.id,
+        { quantity: new Prisma.Decimal(0), minimum: new Prisma.Decimal(0) },
+      ]),
+    );
+    for (const row of rows) {
+      const totals = byProduct.get(row.product_id);
+      if (!totals) continue;
+      totals.quantity = totals.quantity.plus(row.quantity);
+      totals.minimum = totals.minimum.plus(row.minimum_quantity);
+    }
+    const totals = [...byProduct.values()];
     return {
       positions: rows.length,
       products: new Set(rows.map((row) => row.product_id)).size,
@@ -112,11 +140,40 @@ export class StockRepository {
         (total, row) => total.plus(row.quantity),
         new Prisma.Decimal(0),
       ),
-      lowStock: rows.filter((row) =>
-        row.quantity.lessThanOrEqualTo(row.minimum_quantity),
+      lowStock: totals.filter(
+        (item) =>
+          item.quantity.greaterThan(0) &&
+          item.minimum.greaterThan(0) &&
+          item.quantity.lessThanOrEqualTo(item.minimum),
       ).length,
-      outOfStock: rows.filter((row) => row.quantity.isZero()).length,
+      outOfStock: totals.filter((item) => item.quantity.lessThanOrEqualTo(0))
+        .length,
     };
+  }
+
+  /** Active stock-tracked products whose total balance is zero or that never had stock loaded. */
+  async findProductsWithoutStock(companyId: string) {
+    const products = await this.prisma.product.findMany({
+      where: { company_id: companyId, is_active: true, tracks_stock: true },
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        unit: true,
+        stock: { select: { quantity: true } },
+      },
+      orderBy: { name: 'asc' },
+    });
+    return products
+      .filter((product) =>
+        product.stock
+          .reduce((sum, row) => sum.plus(row.quantity), new Prisma.Decimal(0))
+          .lessThanOrEqualTo(0),
+      )
+      .map(({ stock, ...product }) => ({
+        ...product,
+        hasStockRecord: stock.length > 0,
+      }));
   }
 
   findMovements(
@@ -196,6 +253,30 @@ export class StockRepository {
     return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
   }
 
+  /**
+   * Stock for a product with variants can be tracked per variant or only at
+   * the product level (simple loads). When the warehouse has no per-variant
+   * rows for the product, a variant sale moves the product-level balance.
+   */
+  async resolveStockVariantId(
+    tx: TransactionClient,
+    companyId: string,
+    warehouseId: string,
+    productId: string,
+    variantId?: string,
+  ) {
+    if (!variantId) return undefined;
+    const perVariantRows = await tx.stock.count({
+      where: {
+        company_id: companyId,
+        warehouse_id: warehouseId,
+        product_id: productId,
+        variant_id: { not: null },
+      },
+    });
+    return perVariantRows > 0 ? variantId : undefined;
+  }
+
   async upsertStock(
     tx: TransactionClient,
     companyId: string,
@@ -229,7 +310,11 @@ export class StockRepository {
     // plain find-then-create instead of `upsert`. Callers already serialize concurrent
     // writes via `lockStock`'s advisory lock, so this stays race-free.
     const existing = await tx.stock.findFirst({
-      where: { warehouse_id: warehouseId, product_id: productId, variant_id: null },
+      where: {
+        warehouse_id: warehouseId,
+        product_id: productId,
+        variant_id: null,
+      },
       select: { id: true, quantity: true },
     });
     if (existing) {

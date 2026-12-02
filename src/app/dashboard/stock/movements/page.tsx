@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { ErrorState, LoadingState, ProductImage } from '@/components/pampa-ui';
 import { Badge } from '@/components/ui/badge';
+import { Input } from '@/components/ui/input';
 import {
   Card,
   CardContent,
@@ -24,11 +25,15 @@ import {
   stockService,
   type StockMovement,
 } from '@/services/inventory/stock.service';
+import { formatQuantity } from '@/lib/format';
+import { movementTypeLabel } from '@/lib/labels';
 
 export default function StockMovementsPage() {
   const [movements, setMovements] = useState<StockMovement[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [search, setSearch] = useState('');
+  const [typeFilter, setTypeFilter] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -41,6 +46,22 @@ export default function StockMovementsPage() {
       active = false;
     };
   }, []);
+
+  const types = useMemo(
+    () => [...new Set(movements.map((movement) => movement.movement_type))].sort(),
+    [movements],
+  );
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase('es');
+    return movements.filter(
+      (movement) =>
+        (!typeFilter || movement.movement_type === typeFilter) &&
+        (!term ||
+          `${movement.product.name} ${movement.product.code} ${movement.reference_code ?? ''}`
+            .toLocaleLowerCase('es')
+            .includes(term)),
+    );
+  }, [movements, search, typeFilter]);
 
   if (loading) return <LoadingState label="Cargando movimientos" />;
 
@@ -60,7 +81,30 @@ export default function StockMovementsPage() {
       <Card>
         <CardHeader className="border-b">
           <CardTitle>Historial de stock</CardTitle>
-          <CardDescription>Últimos 200 movimientos.</CardDescription>
+          <CardDescription>
+            Últimos 200 movimientos{filtered.length !== movements.length ? ` · ${filtered.length} coinciden con el filtro` : ''}.
+          </CardDescription>
+          <div className="flex flex-col gap-2 pt-3 sm:flex-row">
+            <Input
+              placeholder="Buscar por producto, SKU o referencia"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="sm:max-w-sm"
+            />
+            <select
+              className="h-10 rounded-sm border border-border bg-card px-3 text-sm text-foreground"
+              value={typeFilter}
+              onChange={(event) => setTypeFilter(event.target.value)}
+              aria-label="Tipo de movimiento"
+            >
+              <option value="">Todos los tipos</option>
+              {types.map((type) => (
+                <option key={type} value={type}>
+                  {movementTypeLabel(type)}
+                </option>
+              ))}
+            </select>
+          </div>
         </CardHeader>
         <CardContent>
           {movements.length === 0 ? (
@@ -82,7 +126,7 @@ export default function StockMovementsPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {movements.map((movement) => (
+                {filtered.map((movement) => (
                   <TableRow key={movement.id}>
                     <TableCell>
                       {new Intl.DateTimeFormat('es-AR', {
@@ -92,7 +136,7 @@ export default function StockMovementsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant="info">
-                        {movement.movement_type.replaceAll('_', ' ')}
+                        {movementTypeLabel(movement.movement_type)}
                       </Badge>
                     </TableCell>
                     <TableCell>
@@ -112,7 +156,7 @@ export default function StockMovementsPage() {
                     </TableCell>
                     <TableCell>{movement.warehouse.name}</TableCell>
                     <TableCell>
-                      {movement.quantity} {movement.product.unit}
+                      {formatQuantity(movement.quantity, movement.product.unit)}
                     </TableCell>
                     <TableCell>
                       {movement.user

@@ -20,7 +20,10 @@ const interTight = Inter_Tight({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://pampa-erp.com"),
-  title: "PAMPA — Gestión comercial para tu negocio",
+  title: {
+    default: "PAMPA — Gestión comercial para tu negocio",
+    template: "%s · PAMPA",
+  },
   description:
     "PAMPA centraliza ventas, stock, clientes y pagos en un solo sistema. El sistema desde el que manejás tu negocio.",
   alternates: {

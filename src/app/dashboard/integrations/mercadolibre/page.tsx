@@ -24,12 +24,20 @@ import { ApiError } from '@/services/api';
 
 import { ListingsTab } from './_components/listings-tab';
 import { OrdersTab } from './_components/orders-tab';
+import { integrationStatusLabel } from '@/lib/labels';
 
 function formatDate(value: string | null) {
   if (!value) return 'Nunca';
   return new Intl.DateTimeFormat('es-AR', { dateStyle: 'short', timeStyle: 'short' }).format(
     new Date(value),
   );
+}
+
+const STALE_SYNC_MS = 7 * 24 * 60 * 60 * 1000;
+
+function isSyncStale(value: string | null) {
+  if (!value) return true;
+  return Date.now() - new Date(value).getTime() > STALE_SYNC_MS;
 }
 
 export default function MercadoLibreIntegrationPage() {
@@ -212,12 +220,19 @@ export default function MercadoLibreIntegrationPage() {
               )}
             </div>
           ) : (
-            <dl className="grid gap-3 sm:grid-cols-4">
-              <Field label="Nickname" value={status.account?.nickname ?? '—'} />
-              <Field label="ML User ID" value={status.account?.mlUserId ?? '—'} />
-              <Field label="Sitio" value={status.account?.siteId ?? '—'} />
-              <Field label="Última sincronización" value={formatDate(status.lastSyncAt)} />
-            </dl>
+            <div className="space-y-3">
+              <dl className="grid gap-3 sm:grid-cols-4">
+                <Field label="Usuario" value={status.account?.nickname ?? '—'} />
+                <Field label="ID de Mercado Libre" value={status.account?.mlUserId ?? '—'} />
+                <Field label="Sitio" value={status.account?.siteId === 'MLA' ? 'Argentina' : status.account?.siteId ?? '—'} />
+                <Field label="Última sincronización" value={formatDate(status.lastSyncAt)} />
+              </dl>
+              {isSyncStale(status.lastSyncAt) ? (
+                <p className="rounded-sm border border-warning/30 bg-warning-bg px-3 py-2 text-sm text-warning">
+                  Hace más de 7 días que no se sincroniza. Tocá &quot;Sincronizar ahora&quot; para traer publicaciones y ventas al día.
+                </p>
+              ) : null}
+            </div>
           )}
         </CardContent>
       </Card>
@@ -237,8 +252,8 @@ export default function MercadoLibreIntegrationPage() {
           <TabsPanel value="resumen">
             <Card>
               <CardContent className="grid gap-4 py-6 sm:grid-cols-2">
-                <Field label="Estado" value={status.account?.status ?? '—'} />
-                <Field label="Proveedor" value={status.account?.provider === 'MOCK' ? 'Datos de prueba' : 'Real'} />
+                <Field label="Estado" value={integrationStatusLabel(status.account?.status)} />
+                <Field label="Modo" value={status.account?.provider === 'MOCK' ? 'Datos de prueba' : 'Cuenta real de Mercado Libre'} />
                 <Field label="Última sincronización" value={formatDate(status.lastSyncAt)} />
                 <Field label="Último error" value={status.lastError ?? 'Ninguno'} />
               </CardContent>

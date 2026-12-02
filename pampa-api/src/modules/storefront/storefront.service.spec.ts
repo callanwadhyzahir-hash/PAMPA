@@ -76,6 +76,28 @@ describe('StorefrontService', () => {
       ...overrides,
     });
 
+    it('uses product-level stock for variants when stock is not tracked per variant', async () => {
+      repository.findProduct.mockResolvedValue(
+        buildProduct({
+          stock: [
+            {
+              quantity: new Prisma.Decimal(30),
+              minimum_quantity: new Prisma.Decimal(0),
+              variant_id: null,
+            },
+          ],
+          product_variant: [
+            { id: 'variant-s', label: 'S', sort_order: 0 },
+            { id: 'variant-m', label: 'M', sort_order: 1 },
+          ],
+        }),
+      );
+      const product = await service.getProduct('mi-negocio', 'product-a');
+      expect(product.availability).toBe('AVAILABLE');
+      expect(product.inStock).toBe(true);
+      expect(product.variants?.every((variant) => variant.inStock)).toBe(true);
+    });
+
     it('quotes the tax-inclusive price, not the bare net sale_price', async () => {
       repository.findProduct.mockResolvedValue(
         buildProduct({
@@ -249,6 +271,26 @@ describe('StorefrontService', () => {
 
     it('rejects the whole order when a product is no longer visible, without partially creating it', async () => {
       repository.findOrderableProducts.mockResolvedValue([]);
+      await expect(
+        service.submitOrder('mi-negocio', submission as never, '1.2.3.4'),
+      ).rejects.toBeInstanceOf(ConflictException);
+      expect(repository.createOrder).not.toHaveBeenCalled();
+    });
+
+    it('rejects an order asking for more units than the catalog warehouse holds', async () => {
+      repository.findOrderableProducts.mockResolvedValue([
+        {
+          id: 'product-a',
+          code: 'P-1',
+          name: 'Producto',
+          sale_price: new Prisma.Decimal(100),
+          tax_rate: new Prisma.Decimal(0),
+          unit: 'UNIT',
+          tracks_stock: true,
+          stock: [{ quantity: new Prisma.Decimal(1), variant_id: null }],
+          product_variant: [],
+        },
+      ]);
       await expect(
         service.submitOrder('mi-negocio', submission as never, '1.2.3.4'),
       ).rejects.toBeInstanceOf(ConflictException);

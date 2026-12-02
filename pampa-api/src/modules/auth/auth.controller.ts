@@ -139,10 +139,20 @@ export class AuthController {
       });
       return user;
     } catch (error) {
+      const target = await this.authService
+        .findLoginTarget(loginDto.email)
+        .catch(() => null);
       await this.audit.record({
+        companyId: target?.companyId,
+        targetUserId: target?.userId,
         eventType: 'LOGIN_FAILED',
         result: 'FAILURE',
-        metadata: { emailHash: this.safeIdentifier(loginDto.email) },
+        metadata: {
+          emailHash: this.safeIdentifier(loginDto.email),
+          emailMasked: this.maskEmail(loginDto.email),
+          ip,
+          knownAccount: Boolean(target),
+        },
       });
       throw error;
     }
@@ -332,6 +342,12 @@ export class AuthController {
       // never matches and the cookie would never be sent back on refresh.
       path: '/',
     };
+  }
+
+  private maskEmail(value: string) {
+    const [local = '', domain = ''] = value.trim().toLowerCase().split('@');
+    const visible = local.slice(0, 2);
+    return `${visible}${'*'.repeat(Math.max(local.length - visible.length, 1))}@${domain}`;
   }
 
   private safeIdentifier(value: string) {

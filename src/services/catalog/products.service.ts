@@ -25,6 +25,7 @@ export interface Product {
   total_stock: string;
   minimum_stock: string;
   low_stock: boolean;
+  out_of_stock: boolean;
   product_category: {
     id: string;
     name: string;

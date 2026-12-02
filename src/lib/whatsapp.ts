@@ -1,3 +1,4 @@
+import { formatMoney } from './format';
 const MIN_DIGITS = 8;
 const MAX_DIGITS = 15;
 // A local AR number (area code + subscriber, no country code) is at most
@@ -60,12 +61,12 @@ export function buildOrderWhatsAppMessage(input: OrderWhatsAppMessageInput): str
   lines.push('');
   for (const item of input.items) {
     const label = item.variantLabel ? `${item.productName} (${item.variantLabel})` : item.productName;
-    const price = item.subtotal != null ? ` — $${item.subtotal}` : '';
+    const price = item.subtotal != null ? ` — ${formatMoney(item.subtotal)}` : '';
     lines.push(`• ${label} x${item.quantity}${price}`);
   }
   if (input.total != null) {
     lines.push('');
-    lines.push(`Total: $${input.total}`);
+    lines.push(`Total: ${formatMoney(input.total)}`);
   }
   if (input.customerName || input.customerPhone) {
     lines.push('');

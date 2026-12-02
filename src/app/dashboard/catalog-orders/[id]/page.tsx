@@ -17,6 +17,7 @@ import {
   type CatalogOrderDetail,
   type CatalogOrderStatus,
 } from '@/services/commercial/catalog-orders.service';
+import { formatMoney } from '@/lib/format';
 
 const STATUS_LABEL: Record<CatalogOrderStatus, string> = {
   PENDING: 'Nuevo',
@@ -153,7 +154,7 @@ export default function CatalogOrderDetailPage() {
                     <Badge variant="danger">Producto dado de baja</Badge>
                   ) : null}
                   <span className="w-20 shrink-0 text-right text-sm font-medium">
-                    ${item.subtotal}
+                    {formatMoney(item.subtotal)}
                   </span>
                 </div>
               ))}
@@ -161,11 +162,11 @@ export default function CatalogOrderDetailPage() {
                 <div className="w-40 space-y-1">
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span>
-                    <span>${order.subtotal}</span>
+                    <span>{formatMoney(order.subtotal)}</span>
                   </div>
                   <div className="flex justify-between font-semibold">
                     <span>Total</span>
-                    <span>${order.total}</span>
+                    <span>{formatMoney(order.total)}</span>
                   </div>
                 </div>
               </div>

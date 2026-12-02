@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { Topbar } from "@/components/layout/topbar";
+import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { authService } from "@/services/auth.service";
 import { cn } from "@/lib/utils";
@@ -122,6 +123,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   const router = useRouter();
   const { user, loading } = useAuthSession();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  useDocumentTitle(adminNavigation, "Admin PAMPA");
 
   useEffect(() => {
     if (!loading && !user) router.replace("/login");
@@ -156,7 +158,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="flex min-h-screen bg-background">
-      <AdminSidebar className="hidden lg:flex" />
+      <AdminSidebar className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           left={

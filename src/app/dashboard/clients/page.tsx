@@ -412,8 +412,8 @@ export default function ClientsPage() {
 function displayName(client: Client) {
   return (
     client.business_name ??
-    [client.first_name, client.last_name].filter(Boolean).join(' ') ??
-    client.code
+    ([client.first_name, client.last_name].filter(Boolean).join(' ') ||
+      client.code)
   );
 }
 

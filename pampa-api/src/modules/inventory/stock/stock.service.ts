@@ -34,6 +34,10 @@ export class StockService {
     return this.repository.summary(context.companyId);
   }
 
+  findProductsWithoutStock(context: SecurityContext) {
+    return this.repository.findProductsWithoutStock(context.companyId);
+  }
+
   findMovements(
     context: SecurityContext,
     filters?: { productId?: string; variantId?: string; warehouseId?: string },

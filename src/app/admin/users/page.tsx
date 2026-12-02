@@ -44,7 +44,7 @@ const verifiedFilters: { value: VerifiedFilter; label: string }[] = [
 
 const roleFilters: { value: RoleFilter; label: string }[] = [
   { value: "ALL", label: "Cualquier rol" },
-  { value: "OWNER", label: "OWNER" },
+  { value: "OWNER", label: "Propietario" },
   { value: "ADMINISTRATOR", label: "Administrador" },
 ];
 

@@ -12,8 +12,9 @@ import { StorefrontApiError } from '@/lib/storefront-api';
 import { buildOrderWhatsAppMessage, buildWhatsAppUrl, normalizeWhatsappDigits } from '@/lib/whatsapp';
 import { storefrontService, type SubmitOrderResult } from '@/services/storefront/storefront.service';
 
-import { useCart } from '../_lib/cart-context';
+import { MAX_CART_QUANTITY, useCart } from '../_lib/cart-context';
 import { useCatalog } from '../_lib/catalog-context';
+import { formatMoney } from '@/lib/format';
 
 export default function StorefrontCartPage() {
   const router = useRouter();
@@ -102,12 +103,12 @@ export default function StorefrontCartPage() {
                 {item.quantity} × {item.productName}
                 {item.variantLabel ? ` (${item.variantLabel})` : ''}
               </span>
-              <span>${item.subtotal}</span>
+              <span>{formatMoney(item.subtotal)}</span>
             </div>
           ))}
           <div className="flex justify-between border-t border-border pt-2 font-semibold">
             <span>Total</span>
-            <span>${result.total}</span>
+            <span>{formatMoney(result.total)}</span>
           </div>
         </div>
         {whatsappUrl ? (
@@ -160,7 +161,7 @@ export default function StorefrontCartPage() {
                 ) : null}
               </p>
               {item.price ? (
-                <p className="text-xs text-muted-foreground">${item.price} c/u</p>
+                <p className="text-xs text-muted-foreground">{formatMoney(item.price)} c/u</p>
               ) : null}
               <div className="mt-1 flex items-center gap-2">
                 <div className="flex items-center rounded-lg border border-border">
@@ -177,6 +178,7 @@ export default function StorefrontCartPage() {
                     type="button"
                     className="flex size-7 items-center justify-center"
                     onClick={() => setQuantity(item.productId, item.variantId, item.quantity + 1)}
+                    disabled={item.quantity >= MAX_CART_QUANTITY}
                     aria-label="Sumar"
                   >
                     <Plus className="size-3.5" />
@@ -194,7 +196,7 @@ export default function StorefrontCartPage() {
             </div>
             {item.price ? (
               <span className="shrink-0 text-sm font-medium">
-                ${(Number(item.price) * item.quantity).toFixed(2)}
+                {formatMoney(Number(item.price) * item.quantity)}
               </span>
             ) : null}
           </div>
@@ -204,7 +206,7 @@ export default function StorefrontCartPage() {
       {hasPrices ? (
         <div className="flex justify-between border-t border-border pt-3 text-base font-semibold">
           <span>Subtotal</span>
-          <span>${subtotal.toFixed(2)}</span>
+          <span>{formatMoney(subtotal)}</span>
         </div>
       ) : null}
 

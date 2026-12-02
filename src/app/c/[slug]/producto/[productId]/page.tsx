@@ -8,8 +8,9 @@ import { ErrorState, LoadingState, ProductImage } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
 import { storefrontService, type StorefrontProduct } from '@/services/storefront/storefront.service';
 
-import { useCart } from '../../_lib/cart-context';
+import { MAX_CART_QUANTITY, useCart } from '../../_lib/cart-context';
 import { AvailabilityBadge } from '../../_lib/availability-badge';
+import { formatMoney } from '@/lib/format';
 
 export default function StorefrontProductPage() {
   const router = useRouter();
@@ -109,7 +110,10 @@ export default function StorefrontProductPage() {
           <p className="text-xs text-muted-foreground">{product.category.name}</p>
         ) : null}
         {product.price ? (
-          <p className="text-2xl font-semibold">${product.price}</p>
+          <div>
+            <p className="text-2xl font-semibold">{formatMoney(product.price)}</p>
+            <p className="text-xs text-muted-foreground">IVA incluido</p>
+          </div>
         ) : (
           <p className="text-sm text-muted-foreground">Consultar precio</p>
         )}
@@ -168,8 +172,9 @@ export default function StorefrontProductPage() {
               <span className="w-8 text-center text-sm font-medium">{quantity}</span>
               <button
                 type="button"
-                className="flex size-10 items-center justify-center text-foreground"
-                onClick={() => setQuantity((value) => value + 1)}
+                className="flex size-10 items-center justify-center text-foreground disabled:opacity-40"
+                onClick={() => setQuantity((value) => Math.min(MAX_CART_QUANTITY, value + 1))}
+                disabled={quantity >= MAX_CART_QUANTITY}
                 aria-label="Sumar"
               >
                 <Plus className="size-4" />

@@ -6,16 +6,16 @@ import { asOptionalInt } from '../tool-args.util';
 const DEFAULT_LIMIT = 20;
 
 /**
- * Wraps StockService.findAll({ lowStock: true }) — the real, existing "low
- * stock" rule already used by the Stock module and the dashboard
- * (quantity <= minimum_quantity, per warehouse position). No new threshold
- * is invented here.
+ * Wraps StockService.findAll({ lowStock: true }) — the real "low stock" rule
+ * (quantity <= minimum_quantity, per warehouse position) — plus the active
+ * products with no stock at all (including ones never loaded into any
+ * warehouse), which the dashboard also counts as "Sin stock".
  */
 export function createLowStockProductsTool(stockService: StockService): AiTool {
   return {
     name: 'get_low_stock_products',
     description:
-      'Lista posiciones de stock (producto + depósito) cuya cantidad actual está en o por debajo del mínimo configurado.',
+      'Lista posiciones de stock (producto + depósito) cuya cantidad actual está en o por debajo del mínimo configurado, y los productos activos sin stock (incluidos los que nunca tuvieron stock cargado).',
     inputSchema: {
       type: 'object',
       properties: {
@@ -33,9 +33,19 @@ export function createLowStockProductsTool(stockService: StockService): AiTool {
         max: 50,
         fallback: DEFAULT_LIMIT,
       });
-      const rows = await stockService.findAll(context, { lowStock: true });
+      const [rows, withoutStock] = await Promise.all([
+        stockService.findAll(context, { lowStock: true }),
+        stockService.findProductsWithoutStock(context),
+      ]);
 
       return {
+        totalProductsWithoutStock: withoutStock.length,
+        productsWithoutStock: withoutStock.slice(0, limit).map((product) => ({
+          productName: product.name,
+          sku: product.code,
+          unit: product.unit,
+          neverLoaded: !product.hasStockRecord,
+        })),
         totalLowStockPositions: rows.length,
         positions: rows.slice(0, limit).map((row) => ({
           productName: row.product.name,

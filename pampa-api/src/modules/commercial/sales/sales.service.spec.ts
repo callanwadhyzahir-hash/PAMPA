@@ -34,6 +34,15 @@ describe('SalesService', () => {
   };
   const stock = {
     transaction: jest.fn(),
+    resolveStockVariantId: jest.fn(
+      (
+        _tx: unknown,
+        _companyId: string,
+        _warehouseId: string,
+        _productId: string,
+        variantId?: string,
+      ) => Promise.resolve(variantId),
+    ),
     lockStock: jest.fn(),
     upsertStock: jest.fn(),
     updateQuantity: jest.fn(),

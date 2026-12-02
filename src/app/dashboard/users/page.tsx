@@ -43,6 +43,7 @@ import {
   usersService,
   type CreateUserInput,
 } from '@/services/administration/users.service';
+import { roleLabel } from '@/lib/labels';
 
 const emptyUser: CreateUserInput = {
   firstName: '',
@@ -289,7 +290,7 @@ export default function UsersPage() {
                                       : 'default'
                                   }
                                 >
-                                  {role.system_code ?? role.name}
+                                  {roleLabel(role)}
                                 </Badge>
                               ))
                             : 'Sin roles'}
@@ -468,7 +469,7 @@ export default function UsersPage() {
                 >
                   <span>
                     <span className="block font-medium">
-                      {role.system_code ?? role.name}
+                      {roleLabel(role)}
                     </span>
                     <span className="text-xs text-muted-foreground">
                       {role.is_system ? 'Rol del sistema' : 'Personalizado'}

@@ -13,6 +13,8 @@ type NavigationItem = {
   icon: ComponentType<{ className?: string }>;
   permission?: string;
   section?: string;
+  /** Pending-work counter shown next to the label (hidden when 0). */
+  badge?: number;
 };
 
 type SidebarProps = {
@@ -44,7 +46,7 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
         aria-label="Navegación principal"
         data-tour="sidebar-root"
       >
-        {items.map(({ label, href, icon: Icon, section }, index) => {
+        {items.map(({ label, href, icon: Icon, section, badge }, index) => {
           const active =
             pathname === href ||
             (href !== "/dashboard" && pathname.startsWith(`${href}/`));
@@ -82,6 +84,14 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
                 <Icon className="relative size-4" />
 
                 <span className="relative">{label}</span>
+                {badge ? (
+                  <span
+                    className="relative ml-auto rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground"
+                    aria-label={`${badge} pendientes`}
+                  >
+                    {badge > 99 ? '99+' : badge}
+                  </span>
+                ) : null}
               </Link>
             </div>
           );

@@ -113,6 +113,7 @@ export class StorefrontService {
       const products = await this.repository.findOrderableProducts(
         tx,
         catalog.company_id,
+        catalog.warehouse_id,
         uniqueProductIds,
       );
       const byId = new Map(products.map((product) => [product.id, product]));
@@ -137,6 +138,28 @@ export class StorefrontService {
           details: {
             code: 'ITEMS_UNAVAILABLE',
             unavailableProductIds,
+          },
+        });
+      }
+
+      const insufficientProductIds = input.items
+        .filter((item) => {
+          const product = byId.get(item.productId)!;
+          if (!product.tracks_stock) return false;
+          const available = this.availableQuantity(
+            product.stock,
+            item.variantId,
+          );
+          return available.lessThan(item.quantity);
+        })
+        .map((item) => item.productId);
+      if (insufficientProductIds.length > 0) {
+        throw new ConflictException({
+          message:
+            'No hay stock suficiente para la cantidad pedida de algunos productos. Reducí la cantidad e intentá de nuevo.',
+          details: {
+            code: 'INSUFFICIENT_STOCK',
+            unavailableProductIds: [...new Set(insufficientProductIds)],
           },
         });
       }
@@ -230,12 +253,23 @@ export class StorefrontService {
     showAvailability: boolean,
   ) {
     const hasVariants = product.product_variant.length > 0;
+    // Stock can be tracked per variant, or (legacy / simple loads) only at the
+    // product level even when the product has variants. In that case every
+    // variant shares the product-level balance instead of reading as empty.
+    const tracksPerVariant = product.stock.some(
+      (row) => row.variant_id !== null,
+    );
+    const productLevelStock = product.stock.filter(
+      (row) => row.variant_id === null,
+    );
     const variantAvailabilities = product.product_variant.map((variant) => ({
       id: variant.id,
       label: variant.label,
       availability: this.availability({
         tracks_stock: product.tracks_stock,
-        stock: product.stock.filter((row) => row.variant_id === variant.id),
+        stock: tracksPerVariant
+          ? product.stock.filter((row) => row.variant_id === variant.id)
+          : productLevelStock,
       }),
     }));
     const variants = hasVariants
@@ -250,7 +284,7 @@ export class StorefrontService {
       ? this.bestAvailability(variantAvailabilities.map((v) => v.availability))
       : this.availability({
           tracks_stock: product.tracks_stock,
-          stock: product.stock.filter((row) => row.variant_id === null),
+          stock: productLevelStock,
         });
     return {
       id: product.id,
@@ -272,6 +306,21 @@ export class StorefrontService {
       inStock: availability !== 'OUT_OF_STOCK',
       variants,
     };
+  }
+
+  private availableQuantity(
+    stock: Array<{ quantity: Prisma.Decimal; variant_id: string | null }>,
+    variantId?: string,
+  ) {
+    const tracksPerVariant = stock.some((row) => row.variant_id !== null);
+    const rows =
+      variantId && tracksPerVariant
+        ? stock.filter((row) => row.variant_id === variantId)
+        : stock.filter((row) => row.variant_id === null);
+    return rows.reduce(
+      (sum, row) => sum.plus(row.quantity),
+      new Prisma.Decimal(0),
+    );
   }
 
   private taxInclusivePrice(price: Prisma.Decimal, taxRate: Prisma.Decimal) {

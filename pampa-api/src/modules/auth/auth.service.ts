@@ -20,6 +20,16 @@ export class AuthService {
     private readonly sessions: SessionService,
   ) {}
 
+  /**
+   * Resolves which account a failed login targeted, only for the security
+   * audit trail (never returned to the caller, so it cannot be used to
+   * enumerate accounts).
+   */
+  async findLoginTarget(email: string) {
+    const user = await this.authRepository.findByEmail(email);
+    return user ? { userId: user.id, companyId: user.company_id } : null;
+  }
+
   async login(loginDto: LoginDto, userAgent?: string) {
     const storedUser = await this.authRepository.findByEmail(loginDto.email);
     const passwordHash = storedUser?.password_hash ?? FALLBACK_HASH;

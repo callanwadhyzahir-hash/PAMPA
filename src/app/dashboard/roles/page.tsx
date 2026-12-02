@@ -37,6 +37,7 @@ import type {
   PermissionSummary,
   RoleDetail,
 } from '@/services/administration/types';
+import { roleDescription, roleLabel } from '@/lib/labels';
 
 export default function RolesPage() {
   const { user } = useAuthSession();
@@ -137,7 +138,7 @@ export default function RolesPage() {
   }
 
   async function removeRole(role: RoleDetail) {
-    if (!window.confirm(`¿Querés eliminar el rol ${role.name}?`)) return;
+    if (!window.confirm(`¿Querés eliminar el rol ${roleLabel(role)}?`)) return;
     setError(null);
     try {
       await rolesService.remove(role.id);
@@ -204,10 +205,10 @@ export default function RolesPage() {
                   <TableRow key={role.id}>
                     <TableCell>
                       <p className="font-medium">
-                        {role.system_code ?? role.name}
+                        {roleLabel(role)}
                       </p>
                       <p className="max-w-sm truncate text-xs text-muted-foreground">
-                        {role.description ?? 'Sin descripción'}
+                        {roleDescription(role) ?? 'Sin descripción'}
                       </p>
                     </TableCell>
                     <TableCell>
@@ -309,7 +310,7 @@ export default function RolesPage() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <ShieldCheck className="size-4" />
-              Permisos de {permissionTarget?.name}
+              Permisos de {permissionTarget ? roleLabel(permissionTarget) : ''}
             </DialogTitle>
             <DialogDescription>
               Los permisos administrativos reservados requieren OWNER.

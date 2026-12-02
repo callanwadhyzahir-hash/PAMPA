@@ -28,9 +28,24 @@ function formatDateTime(value: string) {
   });
 }
 
-function actorLabel(actor: PlatformActivityEvent["actor"]) {
-  if (!actor) return "Sistema";
-  return `${actor.firstName} ${actor.lastName}`;
+function metadataField(event: PlatformActivityEvent, key: string) {
+  const metadata = event.metadata;
+  if (!metadata || typeof metadata !== "object") return null;
+  const value = (metadata as Record<string, unknown>)[key];
+  return typeof value === "string" && value ? value : null;
+}
+
+function actorLabel(event: PlatformActivityEvent) {
+  if (event.actor) return `${event.actor.firstName} ${event.actor.lastName}`;
+  const ip = metadataField(event, "ip");
+  return ip ? `Anónimo · IP ${ip}` : "Sistema";
+}
+
+function targetLabel(event: PlatformActivityEvent) {
+  if (event.target) {
+    return `${event.target.firstName} ${event.target.lastName} (${event.target.email})`;
+  }
+  return metadataField(event, "emailMasked") ?? "—";
 }
 
 function resultBadgeVariant(result: PlatformActivityEvent["result"]) {
@@ -76,10 +91,10 @@ export function ActivityTable({
               {formatDateTime(event.createdAt)}
             </TableCell>
             <TableCell className="font-medium">{activityEventLabel(event.eventType)}</TableCell>
-            <TableCell>{actorLabel(event.actor)}</TableCell>
+            <TableCell>{actorLabel(event)}</TableCell>
             {showTarget ? (
               <TableCell className="text-muted-foreground">
-                {event.target ? `${event.target.firstName} ${event.target.lastName}` : "—"}
+                {targetLabel(event)}
               </TableCell>
             ) : null}
             {showCompany ? (

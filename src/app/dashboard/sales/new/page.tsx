@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
+import { formatQuantity } from '@/lib/format';
 import { addProductToDraft, type DraftItem } from '@/lib/sales/draft-items';
 import { ApiError } from '@/services/api';
 import { branchesService } from '@/services/administration/branches.service';
@@ -57,8 +58,27 @@ export default function NewSalePage() {
     ])
       .then(([branchRows, warehouseRows, clientRows, productPage]) => {
         if (!active) return;
-        setBranches(branchRows.filter((row) => row.is_active));
-        setWarehouses(warehouseRows.filter((row) => row.is_active));
+        const activeBranches = branchRows.filter((row) => row.is_active);
+        const activeWarehouses = warehouseRows.filter((row) => row.is_active);
+        setBranches(activeBranches);
+        setWarehouses(activeWarehouses);
+        // Preselect the usual context (main branch that has a warehouse, and
+        // its main warehouse) so a cashier can start scanning right away.
+        const withWarehouse = activeBranches.filter((branch) =>
+          activeWarehouses.some((warehouse) => warehouse.branch_id === branch.id),
+        );
+        const defaultBranch =
+          withWarehouse.find((branch) => branch.is_main) ?? withWarehouse[0];
+        if (defaultBranch) {
+          const branchWarehouses = activeWarehouses.filter(
+            (warehouse) => warehouse.branch_id === defaultBranch.id,
+          );
+          const defaultWarehouse =
+            branchWarehouses.find((warehouse) => warehouse.is_main) ??
+            branchWarehouses[0];
+          setBranchId(defaultBranch.id);
+          setWarehouseId(defaultWarehouse?.id ?? '');
+        }
         setClients(clientRows.filter((row) => row.is_active));
         setProducts(productPage.items.filter((row) => row.is_active));
       })
@@ -83,6 +103,21 @@ export default function NewSalePage() {
       )
       .slice(0, 20);
   }, [productSearch, products]);
+
+  const totals = useMemo(() => {
+    let net = 0;
+    let tax = 0;
+    for (const item of items) {
+      const product = products.find((row) => row.id === item.productId);
+      if (!product) continue;
+      const quantity = Number(item.quantity) || 0;
+      const discount = Math.min(Math.max(Number(item.discountPercent) || 0, 0), 100);
+      const lineNet = Number(product.sale_price) * quantity * (1 - discount / 100);
+      net += lineNet;
+      tax += lineNet * (Number(product.tax_rate) / 100);
+    }
+    return { net, tax, total: net + tax };
+  }, [items, products]);
 
   function addProduct(product: Product) {
     setItems((current) => addProductToDraft(current, product.id));
@@ -153,7 +188,7 @@ export default function NewSalePage() {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Nueva venta</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          El backend recalculará precios, descuentos, impuestos y totales.
+          Buscá o escaneá productos, revisá el total y guardá la venta para confirmarla y cobrarla.
         </p>
       </div>
       {error ? (
@@ -261,7 +296,11 @@ export default function NewSalePage() {
                       name={product.name}
                       code={product.code}
                       barcode={product.barcode}
-                      meta={currency(product.sale_price)}
+                      meta={
+                        product.tracks_stock
+                          ? `${currency(product.sale_price)} · Stock ${formatQuantity(product.total_stock, product.unit)}`
+                          : currency(product.sale_price)
+                      }
                     />
                   </button>
                 ))}
@@ -378,6 +417,24 @@ export default function NewSalePage() {
             </Field>
           </CardContent>
         </Card>
+        {items.length > 0 ? (
+          <Card>
+            <CardContent className="space-y-1.5 pt-5 text-sm">
+              <div className="flex justify-between text-muted-foreground">
+                <span>Subtotal</span>
+                <span>{currency(String(totals.net))}</span>
+              </div>
+              <div className="flex justify-between text-muted-foreground">
+                <span>Impuestos (IVA)</span>
+                <span>{currency(String(totals.tax))}</span>
+              </div>
+              <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
+                <span>Total</span>
+                <span>{currency(String(totals.total))}</span>
+              </div>
+            </CardContent>
+          </Card>
+        ) : null}
         <div className="flex justify-end">
           <Button
             type="submit"

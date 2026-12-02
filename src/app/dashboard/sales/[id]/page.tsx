@@ -3,7 +3,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
-import { Banknote, Printer } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowLeft, Banknote, Printer } from 'lucide-react';
 
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Badge } from '@/components/ui/badge';
@@ -37,6 +38,7 @@ import {
   salesService,
   type Sale,
 } from '@/services/commercial/sales.service';
+import { formatQuantity } from '@/lib/format';
 
 export default function SaleDetailPage() {
   const params = useParams<{ id: string }>();
@@ -160,6 +162,13 @@ export default function SaleDetailPage() {
     <main className="mx-auto w-full max-w-5xl space-y-6 p-5 sm:p-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row">
         <div>
+          <Link
+            href="/dashboard/sales"
+            className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Ventas
+          </Link>
           <p className="text-sm text-muted-foreground">
             VTA-{sale.sale_number.toString().padStart(8, '0')}
           </p>
@@ -167,6 +176,13 @@ export default function SaleDetailPage() {
             Detalle de venta
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
+            {saleClientName(sale)} ·{' '}
+            {new Date(sale.sale_date).toLocaleString('es-AR', {
+              dateStyle: 'short',
+              timeStyle: 'short',
+            })}
+          </p>
+          <p className="text-sm text-muted-foreground">
             {sale.branch.name} · {sale.warehouse.name}
           </p>
         </div>
@@ -233,7 +249,7 @@ export default function SaleDetailPage() {
               <TableRow>
                 <TableHead>Producto</TableHead>
                 <TableHead>Cantidad</TableHead>
-                <TableHead>Precio</TableHead>
+                <TableHead>Precio (sin IVA)</TableHead>
                 <TableHead>Descuento</TableHead>
                 <TableHead>Total</TableHead>
               </TableRow>
@@ -249,7 +265,7 @@ export default function SaleDetailPage() {
                     </span>
                   </TableCell>
                   <TableCell>
-                    {item.quantity} {item.product.unit}
+                    {formatQuantity(item.quantity, item.product.unit)}
                   </TableCell>
                   <TableCell>{currency(item.unit_price)}</TableCell>
                   <TableCell>{item.discount_percent}%</TableCell>
@@ -258,6 +274,26 @@ export default function SaleDetailPage() {
               ))}
             </TableBody>
           </Table>
+          <div className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
+            <div className="flex justify-between text-muted-foreground">
+              <span>Subtotal</span>
+              <span>{currency(sale.subtotal)}</span>
+            </div>
+            {Number(sale.discount_total) > 0 ? (
+              <div className="flex justify-between text-muted-foreground">
+                <span>Descuentos</span>
+                <span>-{currency(sale.discount_total)}</span>
+              </div>
+            ) : null}
+            <div className="flex justify-between text-muted-foreground">
+              <span>IVA</span>
+              <span>{currency(sale.tax_total)}</span>
+            </div>
+            <div className="flex justify-between border-t border-border pt-1 font-semibold">
+              <span>Total</span>
+              <span>{currency(sale.total)}</span>
+            </div>
+          </div>
         </CardContent>
       </Card>
       {sale.invoice ? (
@@ -577,7 +613,7 @@ function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
                 {item.variant_label ? ` · ${item.variant_label}` : ''}
               </td>
               <td className="py-2">
-                {item.quantity} {item.product.unit}
+                {formatQuantity(item.quantity, item.product.unit)}
               </td>
               <td className="py-2 text-right">{currency(item.unit_price)}</td>
               <td className="py-2 text-right">{item.discount_percent}%</td>
@@ -647,4 +683,13 @@ function message(reason: unknown) {
     : reason instanceof Error
       ? reason.message
       : 'No se pudo completar la operación.';
+}
+
+function saleClientName(sale: Sale) {
+  if (!sale.client) return 'Consumidor final';
+  return (
+    sale.client.business_name ??
+    ([sale.client.first_name, sale.client.last_name].filter(Boolean).join(' ') ||
+      sale.client.code)
+  );
 }

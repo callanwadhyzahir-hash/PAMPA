@@ -22,6 +22,7 @@ import {
   type CatalogOrderStatus,
   type CatalogOrderSummary,
 } from '@/services/commercial/catalog-orders.service';
+import { formatMoney } from '@/lib/format';
 
 const STATUS_LABEL: Record<CatalogOrderStatus, string> = {
   PENDING: 'Nuevo',
@@ -144,7 +145,7 @@ export default function CatalogOrdersPage() {
                   </span>
                 </TableCell>
                 <TableCell>{order._count.catalog_order_item}</TableCell>
-                <TableCell>${order.total}</TableCell>
+                <TableCell>{formatMoney(order.total)}</TableCell>
                 <TableCell>
                   <Badge variant={STATUS_VARIANT[order.status]}>
                     {STATUS_LABEL[order.status]}

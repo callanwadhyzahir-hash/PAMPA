@@ -100,19 +100,26 @@ export class SalesService {
 
       for (const item of calculation.items) {
         if (!item.tracksStock) continue;
-        await this.stockRepository.lockStock(
+        const stockVariantId = await this.stockRepository.resolveStockVariantId(
           tx,
           context.companyId,
           sale.warehouse_id,
           item.productId,
           item.variantId,
         );
+        await this.stockRepository.lockStock(
+          tx,
+          context.companyId,
+          sale.warehouse_id,
+          item.productId,
+          stockVariantId,
+        );
         const stock = await this.stockRepository.upsertStock(
           tx,
           context.companyId,
           sale.warehouse_id,
           item.productId,
-          item.variantId,
+          stockVariantId,
         );
         const nextQuantity = stock.quantity.minus(item.quantity);
         if (nextQuantity.isNegative()) {
@@ -213,19 +220,26 @@ export class SalesService {
       }
       for (const item of sale.sale_item) {
         if (!item.product.tracks_stock) continue;
-        await this.stockRepository.lockStock(
+        const stockVariantId = await this.stockRepository.resolveStockVariantId(
           tx,
           context.companyId,
           sale.warehouse_id,
           item.product_id,
           item.variant_id ?? undefined,
         );
+        await this.stockRepository.lockStock(
+          tx,
+          context.companyId,
+          sale.warehouse_id,
+          item.product_id,
+          stockVariantId,
+        );
         const stock = await this.stockRepository.upsertStock(
           tx,
           context.companyId,
           sale.warehouse_id,
           item.product_id,
-          item.variant_id ?? undefined,
+          stockVariantId,
         );
         await this.stockRepository.updateQuantity(
           tx,
@@ -276,7 +290,9 @@ export class SalesService {
       uniqueProductIds,
     );
     if (products.length !== uniqueProductIds.length) {
-      throw new NotFoundException('Uno o más productos no están disponibles.');
+      throw new NotFoundException(
+        'Uno o más productos de la venta están inactivos o ya no existen. Reactivalos o quitálos de la venta.',
+      );
     }
     const byId = new Map(products.map((product) => [product.id, product]));
     const items = inputs.map((input, index) => {

@@ -23,8 +23,7 @@ export class AnalyticsRepository {
       collected,
       activeClients,
       activeBranches,
-      lowStock,
-      outOfStock,
+      stockHealth,
       recentSales,
       recentMovements,
     ] = await Promise.all([
@@ -58,21 +57,31 @@ export class AnalyticsRepository {
       this.prisma.branch.count({
         where: { company_id: companyId, is_active: true },
       }),
-      this.prisma.$queryRaw<Array<{ count: number }>>`
-        SELECT COUNT(*)::int AS "count"
-        FROM "stock" s
-        JOIN "warehouse" w ON w."id" = s."warehouse_id"
-        WHERE s."company_id" = ${companyId}::uuid
-          AND s."quantity" <= s."minimum_quantity"
-          AND (${branchId ?? null}::uuid IS NULL OR w."branch_id" = ${branchId ?? null}::uuid)
-      `,
-      this.prisma.$queryRaw<Array<{ count: number }>>`
-        SELECT COUNT(*)::int AS "count"
-        FROM "stock" s
-        JOIN "warehouse" w ON w."id" = s."warehouse_id"
-        WHERE s."company_id" = ${companyId}::uuid
-          AND s."quantity" = 0
-          AND (${branchId ?? null}::uuid IS NULL OR w."branch_id" = ${branchId ?? null}::uuid)
+      // One row per active stock-tracked product (not per stock position),
+      // so a product never counts twice and products that were never loaded
+      // into a warehouse (no stock row at all) still count as out of stock.
+      this.prisma.$queryRaw<Array<{ lowStock: number; outOfStock: number }>>`
+        SELECT
+          COUNT(*) FILTER (WHERE t."qty" <= 0)::int AS "outOfStock",
+          COUNT(*) FILTER (
+            WHERE t."qty" > 0 AND t."minimum" > 0 AND t."qty" <= t."minimum"
+          )::int AS "lowStock"
+        FROM (
+          SELECT p."id",
+                 COALESCE(SUM(s."quantity"), 0) AS "qty",
+                 COALESCE(SUM(s."minimum_quantity"), 0) AS "minimum"
+          FROM "product" p
+          LEFT JOIN "stock" s ON s."product_id" = p."id"
+            AND s."company_id" = p."company_id"
+            AND (${branchId ?? null}::uuid IS NULL OR s."warehouse_id" IN (
+              SELECT w."id" FROM "warehouse" w
+              WHERE w."branch_id" = ${branchId ?? null}::uuid
+            ))
+          WHERE p."company_id" = ${companyId}::uuid
+            AND p."is_active" = true
+            AND p."tracks_stock" = true
+          GROUP BY p."id"
+        ) t
       `,
       this.prisma.sale.findMany({
         where: saleWhere,
@@ -112,6 +121,7 @@ export class AnalyticsRepository {
     ]);
     return {
       salesToday: todaySales._sum.total ?? new Prisma.Decimal(0),
+      salesTodayCount: todaySales._count,
       salesMonth: monthSales._sum.total ?? new Prisma.Decimal(0),
       salesCount: periodSales._count,
       salesPeriod: periodSales._sum.total ?? new Prisma.Decimal(0),
@@ -121,8 +131,8 @@ export class AnalyticsRepository {
       ),
       activeClients,
       activeBranches,
-      lowStock: lowStock[0]?.count ?? 0,
-      outOfStock: outOfStock[0]?.count ?? 0,
+      lowStock: stockHealth[0]?.lowStock ?? 0,
+      outOfStock: stockHealth[0]?.outOfStock ?? 0,
       recentSales,
       recentMovements,
     };
@@ -221,8 +231,10 @@ export class AnalyticsRepository {
       this.prisma.stock.findMany({
         where: {
           company_id: companyId,
+          product: { is_active: true },
           ...(branchId ? { warehouse: { branch_id: branchId } } : {}),
         },
+        orderBy: [{ product: { name: 'asc' } }, { warehouse: { name: 'asc' } }],
         select: {
           quantity: true,
           minimum_quantity: true,
@@ -250,8 +262,11 @@ export class AnalyticsRepository {
         stockMovements,
         pendingBalances,
         stock,
-        lowStock: stock.filter((row) =>
-          row.quantity.lessThanOrEqualTo(row.minimum_quantity),
+        lowStock: stock.filter(
+          (row) =>
+            row.quantity.lessThanOrEqualTo(0) ||
+            (row.minimum_quantity.greaterThan(0) &&
+              row.quantity.lessThanOrEqualTo(row.minimum_quantity)),
         ),
       }),
     );

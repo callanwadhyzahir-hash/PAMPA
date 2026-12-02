@@ -26,6 +26,14 @@ export const ACTIVITY_EVENT_LABELS: Record<string, string> = {
   STOCK_TRANSFERRED: "Stock transferido",
   COMPANY_SUSPENDED: "Empresa suspendida",
   COMPANY_REACTIVATED: "Empresa reactivada",
+  AI_REQUEST: "Consulta a PAMPA IA",
+  AI_TOOL_CALLED: "PAMPA IA usó una herramienta",
+  AI_TOOL_PERMISSION_DENIED: "PAMPA IA: permiso denegado",
+  AI_PROVIDER_ERROR: "PAMPA IA: error del proveedor",
+  AI_RATE_LIMITED: "PAMPA IA: límite de velocidad",
+  AI_QUOTA_EXCEEDED: "PAMPA IA: cuota agotada",
+  AI_COST_LIMIT_EXCEEDED: "PAMPA IA: límite de costo",
+  AI_SETTINGS_CHANGED: "Configuración de PAMPA IA modificada",
 };
 
 export function activityEventLabel(eventType: string): string {
@@ -33,6 +41,31 @@ export function activityEventLabel(eventType: string): string {
 }
 
 export const LOGIN_ACTIVITY_EVENT_TYPES = ["LOGIN_SUCCEEDED", "LOGIN_FAILED"];
+
+export const AI_ACTIVITY_EVENT_TYPES = [
+  "AI_REQUEST",
+  "AI_TOOL_CALLED",
+  "AI_TOOL_PERMISSION_DENIED",
+  "AI_PROVIDER_ERROR",
+  "AI_RATE_LIMITED",
+  "AI_QUOTA_EXCEEDED",
+  "AI_COST_LIMIT_EXCEEDED",
+  "AI_SETTINGS_CHANGED",
+];
+
+export const STOCK_ACTIVITY_EVENT_TYPES = ["STOCK_ADJUSTED", "STOCK_TRANSFERRED"];
+
+export const ACCOUNT_ACTIVITY_EVENT_TYPES = [
+  "TENANT_REGISTERED",
+  "USER_CREATED",
+  "EMAIL_VERIFICATION_SENT",
+  "EMAIL_VERIFIED",
+  "EMAIL_VERIFICATION_DELIVERY_FAILED",
+  "PASSWORD_RESET_REQUESTED",
+  "PASSWORD_RESET_COMPLETED",
+  "PASSWORD_RESET_DELIVERY_FAILED",
+  "PASSWORD_CHANGED",
+];
 
 export const EMAIL_DELIVERY_FAILURE_EVENT_TYPES = [
   "EMAIL_VERIFICATION_DELIVERY_FAILED",

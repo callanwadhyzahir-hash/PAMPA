@@ -173,13 +173,13 @@ export default function PaymentsPage() {
                     </TableCell>
                     <TableCell>
                       {payment.sale?.client?.business_name ??
-                        [
+                        ([
                           payment.sale?.client?.first_name,
                           payment.sale?.client?.last_name,
                         ]
                           .filter(Boolean)
-                          .join(' ') ??
-                        'Consumidor final'}
+                          .join(' ') ||
+                          'Consumidor final')}
                     </TableCell>
                     <TableCell>
                       {payment.payment_item

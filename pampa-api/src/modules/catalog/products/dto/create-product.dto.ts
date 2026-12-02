@@ -48,11 +48,15 @@ export class CreateProductDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(999_999_999, { message: 'El costo no puede superar $999.999.999.' })
   cost!: number;
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
+  @Max(999_999_999, {
+    message: 'El precio de venta no puede superar $999.999.999.',
+  })
   salePrice!: number;
 
   @IsOptional()

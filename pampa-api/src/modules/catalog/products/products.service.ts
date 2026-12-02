@@ -310,8 +310,14 @@ export class ProductsService {
       ...product,
       total_stock: totalStock,
       minimum_stock: minimumStock,
+      // Same rule as the dashboard and stock summary: "out of stock" covers
+      // products never loaded into a warehouse, and "low stock" only applies
+      // while there is stock left and a minimum was actually configured.
+      out_of_stock: totalStock.lessThanOrEqualTo(0),
       low_stock:
-        product.stock.length > 0 && totalStock.lessThanOrEqualTo(minimumStock),
+        totalStock.greaterThan(0) &&
+        minimumStock.greaterThan(0) &&
+        totalStock.lessThanOrEqualTo(minimumStock),
     };
   }
 

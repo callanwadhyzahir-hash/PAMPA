@@ -20,6 +20,7 @@ import {
 } from "@/services/analytics.service";
 import { branchesService } from "@/services/administration/branches.service";
 import type { BranchDetail } from "@/services/administration/types";
+import { formatQuantity } from '@/lib/format';
 
 const localDate = (date: Date) =>
   new Date(date.getTime() - date.getTimezoneOffset() * 60_000)
@@ -141,10 +142,10 @@ function DateField({
 function ReportGrid({ data }: { data: ReportsData }) {
   const stockRows = (low: boolean) =>
     (low ? data.lowStock : data.stock).map((row) => [
-      row.product.name,
+      `${row.product.name} (${row.product.code})`,
       row.warehouse.name,
-      `${row.quantity} ${row.product.unit}`,
-      row.minimum_quantity,
+      formatQuantity(row.quantity, row.product.unit),
+      formatQuantity(row.minimum_quantity, row.product.unit),
     ]);
   return (
     <div className="grid gap-6 xl:grid-cols-2">

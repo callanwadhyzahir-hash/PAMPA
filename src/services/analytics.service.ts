@@ -6,6 +6,7 @@ interface ApiEnvelope<T> {
 
 export interface DashboardMetrics {
   salesToday: string;
+  salesTodayCount: number;
   salesMonth: string;
   salesCount: number;
   salesPeriod: string;

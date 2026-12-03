@@ -1,9 +1,12 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import {
+  ArrowRight,
   Check,
   Copy,
+  CreditCard,
   Eye,
   EyeOff,
   Share2,
@@ -330,6 +333,25 @@ export default function CatalogSettingsPage() {
             </div>
           </CardContent>
         </Card>
+      ) : null}
+
+      {status?.configured ? (
+        <Link href="/dashboard/catalog/checkout" className="block">
+          <Card className="transition-colors hover:border-primary/50">
+            <CardContent className="flex items-center gap-4 pt-6">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <CreditCard className="size-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-medium">Cobros y envíos</p>
+                <p className="text-xs text-muted-foreground">
+                  Cobrá con Mercado Pago, transferencia o efectivo y ofrecé envíos a todo el país.
+                </p>
+              </div>
+              <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+            </CardContent>
+          </Card>
+        </Link>
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">

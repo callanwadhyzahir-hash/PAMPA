@@ -147,9 +147,25 @@ export default function CatalogOrdersPage() {
                 <TableCell>{order._count.catalog_order_item}</TableCell>
                 <TableCell>{formatMoney(order.total)}</TableCell>
                 <TableCell>
-                  <Badge variant={STATUS_VARIANT[order.status]}>
-                    {STATUS_LABEL[order.status]}
-                  </Badge>
+                  <div className="flex flex-wrap gap-1">
+                    <Badge variant={STATUS_VARIANT[order.status]}>
+                      {STATUS_LABEL[order.status]}
+                    </Badge>
+                    {order.payment_status === 'APPROVED' ? (
+                      <Badge variant="success">Pagado</Badge>
+                    ) : order.payment_method === 'MERCADOPAGO' || order.payment_method === 'TRANSFER' ? (
+                      <Badge variant="neutral">Pago pendiente</Badge>
+                    ) : null}
+                    {order.delivery_method !== 'PICKUP' ? (
+                      <Badge variant="neutral">
+                        {order.fulfillment_status === 'SHIPPED'
+                          ? 'Enviado'
+                          : order.fulfillment_status === 'DELIVERED'
+                            ? 'Entregado'
+                            : 'Envío'}
+                      </Badge>
+                    ) : null}
+                  </div>
                 </TableCell>
                 <TableCell>{new Date(order.created_at).toLocaleString('es-AR')}</TableCell>
               </TableRow>

@@ -17,8 +17,14 @@ export interface CatalogOrderSummary {
   accepted_at: string | null;
   rejected_at: string | null;
   sale_id: string | null;
+  payment_method: string;
+  payment_status: string;
+  delivery_method: string;
+  fulfillment_status: string;
   _count: { catalog_order_item: number };
 }
+
+export type FulfillmentStatus = 'PENDING' | 'READY' | 'SHIPPED' | 'DELIVERED';
 
 export interface CatalogOrderDetail {
   id: string;
@@ -34,6 +40,33 @@ export interface CatalogOrderDetail {
   accepted_at: string | null;
   rejected_at: string | null;
   rejection_reason: string | null;
+  customer_document: string | null;
+  public_token: string | null;
+  discount_amount: string;
+  shipping_cost: string;
+  delivery_method: 'PICKUP' | 'LOCAL_DELIVERY' | 'SHIPPING';
+  shipping_label: string | null;
+  shipping_address: {
+    street: string;
+    number: string;
+    floor?: string;
+    city: string;
+    province: string;
+    postalCode: string;
+    notes?: string;
+  } | null;
+  payment_method: 'MERCADOPAGO' | 'TRANSFER' | 'CASH' | 'TO_AGREE';
+  payment_status: string;
+  mp_payment_id: string | null;
+  paid_at: string | null;
+  fulfillment_status: FulfillmentStatus;
+  shipping_carrier: string | null;
+  shipping_service: string | null;
+  tracking_number: string | null;
+  tracking_url: string | null;
+  label_url: string | null;
+  shipped_at: string | null;
+  delivered_at: string | null;
   client_id: string | null;
   sale_id: string | null;
   catalog: { id: string; display_name: string; slug: string };
@@ -90,6 +123,41 @@ export const catalogOrdersService = {
           body: JSON.stringify({ reason }),
         },
       )
+    ).data;
+  },
+  async setPaymentStatus(id: string, status: 'PENDING' | 'APPROVED' | 'REFUNDED') {
+    return (
+      await apiFetch<ApiEnvelope<CatalogOrderDetail>>(`/catalog-orders/${id}/payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+    ).data;
+  },
+  async syncPayment(id: string) {
+    return (
+      await apiFetch<ApiEnvelope<CatalogOrderDetail>>(`/catalog-orders/${id}/payment/sync`, {
+        method: 'POST',
+      })
+    ).data;
+  },
+  async updateFulfillment(
+    id: string,
+    input: { status: FulfillmentStatus; carrier?: string; trackingNumber?: string; trackingUrl?: string },
+  ) {
+    return (
+      await apiFetch<ApiEnvelope<CatalogOrderDetail>>(`/catalog-orders/${id}/fulfillment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+  async createShippingLabel(id: string) {
+    return (
+      await apiFetch<ApiEnvelope<CatalogOrderDetail>>(`/catalog-orders/${id}/shipping-label`, {
+        method: 'POST',
+      })
     ).data;
   },
 };

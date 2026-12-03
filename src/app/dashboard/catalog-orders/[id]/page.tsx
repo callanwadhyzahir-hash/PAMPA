@@ -19,6 +19,8 @@ import {
 } from '@/services/commercial/catalog-orders.service';
 import { formatMoney } from '@/lib/format';
 
+import { FulfillmentPanel } from './fulfillment-panel';
+
 const STATUS_LABEL: Record<CatalogOrderStatus, string> = {
   PENDING: 'Nuevo',
   ACCEPTED: 'Aceptado',
@@ -159,11 +161,23 @@ export default function CatalogOrderDetailPage() {
                 </div>
               ))}
               <div className="flex justify-end border-t border-border pt-3 text-sm">
-                <div className="w-40 space-y-1">
+                <div className="w-48 space-y-1">
                   <div className="flex justify-between text-muted-foreground">
                     <span>Subtotal</span>
                     <span>{formatMoney(order.subtotal)}</span>
                   </div>
+                  {Number(order.discount_amount) > 0 ? (
+                    <div className="flex justify-between text-success">
+                      <span>Descuento</span>
+                      <span>− {formatMoney(order.discount_amount)}</span>
+                    </div>
+                  ) : null}
+                  {Number(order.shipping_cost) > 0 ? (
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Envío</span>
+                      <span>{formatMoney(order.shipping_cost)}</span>
+                    </div>
+                  ) : null}
                   <div className="flex justify-between font-semibold">
                     <span>Total</span>
                     <span>{formatMoney(order.total)}</span>
@@ -183,6 +197,8 @@ export default function CatalogOrderDetailPage() {
               </CardContent>
             </Card>
           ) : null}
+
+          <FulfillmentPanel order={order} onChange={setOrder} />
         </div>
 
         <div className="space-y-6">

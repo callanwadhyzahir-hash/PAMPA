@@ -112,8 +112,14 @@ export class MercadoPagoClient {
         expiration_date_to: expires.toISOString(),
       },
     );
+    // TEST- credentials pay in Mercado Pago's sandbox checkout.
+    const sandbox =
+      accessToken.startsWith('TEST-') &&
+      typeof body.sandbox_init_point === 'string'
+        ? body.sandbox_init_point
+        : null;
     const initPoint =
-      typeof body.init_point === 'string' ? body.init_point : null;
+      sandbox ?? (typeof body.init_point === 'string' ? body.init_point : null);
     if (!initPoint || typeof body.id !== 'string') {
       throw new MercadoPagoError(
         'Mercado Pago no devolvió un link de pago.',

@@ -55,7 +55,13 @@ export default async (request: Request) => {
     });
   }
 
-  if (!authorized(request)) return new Response('Unauthorized', { status: 401 });
+  if (!authorized(request)) {
+    // TEMP diagnostic: reveals only whether the secret is set and its length.
+    const len = (process.env.MEDIA_UPLOAD_SECRET ?? '').trim().length;
+    return new Response(`Unauthorized (configured=${len > 0}, len=${len})`, {
+      status: 401,
+    });
+  }
 
   if (request.method === 'PUT') {
     const contentType = request.headers.get('content-type') ?? '';

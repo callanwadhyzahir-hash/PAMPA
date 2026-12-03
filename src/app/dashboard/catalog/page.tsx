@@ -337,18 +337,21 @@ export default function CatalogSettingsPage() {
 
       {status?.configured ? (
         <Link href="/dashboard/catalog/checkout" className="block">
-          <Card className="transition-colors hover:border-primary/50">
-            <CardContent className="flex items-center gap-4 pt-6">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <CreditCard className="size-5" aria-hidden="true" />
+          <Card className="border-primary/40 bg-primary/5 transition-colors hover:border-primary">
+            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                <CreditCard className="size-6" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium">Cobros y envíos</p>
-                <p className="text-xs text-muted-foreground">
-                  Cobrá con Mercado Pago, transferencia o efectivo y ofrecé envíos a todo el país.
+                <p className="text-base font-semibold">Cobros y envíos</p>
+                <p className="text-sm text-muted-foreground">
+                  Elegí cómo te pagan (Mercado Pago, transferencia, efectivo) y cómo entregás (retiro,
+                  reparto propio, envíos a todo el país con Andreani, OCA o Correo Argentino).
                 </p>
               </div>
-              <ArrowRight className="size-4 text-muted-foreground" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+                Configurar <ArrowRight className="size-4" aria-hidden="true" />
+              </span>
             </CardContent>
           </Card>
         </Link>

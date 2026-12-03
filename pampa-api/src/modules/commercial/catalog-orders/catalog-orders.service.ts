@@ -3,6 +3,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 
 import { ClientRepository } from '../clients/repositories/client.repository';
@@ -11,6 +12,10 @@ import { StockRepository } from '../../inventory/stock/repositories/stock.reposi
 import type { SecurityContext } from '../../auth/types/security-context';
 import { CatalogRepository } from '../../catalog/storefront/repositories/catalog.repository';
 import { parseShippingSettings } from '../../storefront/checkout/checkout-settings';
+import {
+  CatalogOrderNotifier,
+  type BuyerOrderEvent,
+} from '../../storefront/checkout/catalog-order-notifier.service';
 import {
   EnviaClient,
   EnviaError,
@@ -49,6 +54,7 @@ export class CatalogOrdersService {
     private readonly catalogs: CatalogRepository,
     private readonly checkout: StorefrontCheckoutService,
     private readonly envia: EnviaClient,
+    @Optional() private readonly notifier?: CatalogOrderNotifier,
   ) {}
 
   findAll(context: SecurityContext, status?: string) {
@@ -62,7 +68,7 @@ export class CatalogOrdersService {
   }
 
   async accept(context: SecurityContext, id: string) {
-    return this.stockRepository.transaction(async (tx) => {
+    const accepted = await this.stockRepository.transaction(async (tx) => {
       // Claim the PENDING->ACCEPTED transition first, atomically, before
       // creating anything. This is what makes double-accept (two admins
       // clicking at once, a retried request) impossible: only the
@@ -123,10 +129,12 @@ export class CatalogOrdersService {
 
       return this.repository.findByIdTx(tx, context.companyId, id);
     });
+    if (accepted) await this.notifyBuyer(context, accepted, 'ACCEPTED');
+    return accepted;
   }
 
   async reject(context: SecurityContext, id: string, input: RejectOrderDto) {
-    return this.stockRepository.transaction(async (tx) => {
+    const rejected = await this.stockRepository.transaction(async (tx) => {
       const claimed = await this.repository.claimForReject(
         tx,
         context.companyId,
@@ -144,6 +152,8 @@ export class CatalogOrdersService {
       }
       return this.repository.findByIdTx(tx, context.companyId, id);
     });
+    if (rejected) await this.notifyBuyer(context, rejected, 'REJECTED');
+    return rejected;
   }
 
   async setPaymentStatus(
@@ -151,12 +161,16 @@ export class CatalogOrdersService {
     id: string,
     input: UpdatePaymentStatusDto,
   ) {
-    await this.findOne(context, id);
+    const before = await this.findOne(context, id);
     await this.repository.updateOrder(context.companyId, id, {
       payment_status: input.status,
       paid_at: input.status === 'APPROVED' ? new Date() : null,
     });
-    return this.findOne(context, id);
+    const after = await this.findOne(context, id);
+    if (input.status === 'APPROVED' && before.payment_status !== 'APPROVED') {
+      await this.notifyBuyer(context, after, 'PAID');
+    }
+    return after;
   }
 
   async syncPayment(context: SecurityContext, id: string) {
@@ -192,7 +206,18 @@ export class CatalogOrdersService {
           : null,
       delivered_at: input.status === 'DELIVERED' ? now : null,
     });
-    return this.findOne(context, id);
+    const updated = await this.findOne(context, id);
+    if (input.status !== order.fulfillment_status) {
+      if (input.status === 'SHIPPED' || input.status === 'DELIVERED') {
+        await this.notifyBuyer(context, updated, input.status);
+      } else if (
+        input.status === 'READY' &&
+        updated.delivery_method === 'PICKUP'
+      ) {
+        await this.notifyBuyer(context, updated, 'READY');
+      }
+    }
+    return updated;
   }
 
   /** Buys the shipping label on the seller's Envia account for the carrier the buyer chose. */
@@ -268,6 +293,38 @@ export class CatalogOrdersService {
       throw error;
     }
     return this.findOne(context, id);
+  }
+
+  /** Best-effort buyer email; never blocks the seller's action. */
+  private async notifyBuyer(
+    context: SecurityContext,
+    order: Awaited<ReturnType<CatalogOrdersService['findOne']>>,
+    event: BuyerOrderEvent,
+  ) {
+    if (!this.notifier || !order.customer_email) return;
+    try {
+      const catalog = await this.catalogs.findCheckout(context.companyId);
+      const shipping = catalog
+        ? parseShippingSettings(catalog.shipping_settings)
+        : null;
+      this.notifier.buyerUpdate({
+        event,
+        storeName: order.catalog.display_name,
+        storeSlug: order.catalog.slug,
+        orderNumber: `PED-${order.order_number.toString().padStart(8, '0')}`,
+        publicToken: order.public_token,
+        customerName: order.customer_name,
+        customerEmail: order.customer_email,
+        replyTo: catalog?.contact_email ?? null,
+        reason: order.rejection_reason,
+        pickupAddress: shipping?.pickup.address ?? null,
+        carrier: order.shipping_carrier,
+        trackingNumber: order.tracking_number,
+        trackingUrl: order.tracking_url,
+      });
+    } catch {
+      // Emails are best-effort.
+    }
   }
 
   private async requireCheckoutCatalog(context: SecurityContext) {

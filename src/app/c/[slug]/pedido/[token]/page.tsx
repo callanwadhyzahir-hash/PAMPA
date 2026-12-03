@@ -13,6 +13,7 @@ import {
   MessageCircle,
   Package,
   PackageCheck,
+  ShieldCheck,
   Truck,
   XCircle,
 } from 'lucide-react';
@@ -94,6 +95,18 @@ function OrderView() {
     return () => window.clearInterval(interval);
   }, [order, fromPayment, load]);
 
+  // Keep the page in sync while the seller works on the order (accept, payment, shipping).
+  useEffect(() => {
+    if (!order) return;
+    const finished =
+      order.status === 'REJECTED' || order.status === 'CANCELLED' || order.fulfillment.status === 'DELIVERED';
+    if (finished) return;
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void load();
+    }, 30000);
+    return () => window.clearInterval(interval);
+  }, [order, load]);
+
   async function pay() {
     setPaying(true);
     setPayError(null);
@@ -124,6 +137,7 @@ function OrderView() {
   const paymentStatus = PAYMENT_STATUS[order.payment.status] ?? PAYMENT_STATUS.PENDING;
   const rejected = order.status === 'REJECTED' || order.status === 'CANCELLED';
   const paid = order.payment.status === 'APPROVED';
+  const accepted = order.status === 'ACCEPTED';
   const isNew = searchParams.get('nuevo') === '1';
   const whatsappDigits = normalizeWhatsappDigits(order.whatsapp);
   const whatsappUrl = whatsappDigits
@@ -141,6 +155,7 @@ function OrderView() {
 
   const steps = [
     { key: 'received', label: 'Pedido recibido', done: true, icon: Package },
+    { key: 'accepted', label: 'Confirmado por el comercio', done: accepted, icon: ShieldCheck },
     {
       key: 'paid',
       label: order.payment.method === 'TO_AGREE' ? 'Pago a coordinar' : 'Pago confirmado',
@@ -162,7 +177,7 @@ function OrderView() {
       <div className="flex flex-col items-center gap-2 text-center">
         {rejected ? (
           <XCircle className="size-14 text-destructive" aria-hidden="true" />
-        ) : paid ? (
+        ) : paid || accepted ? (
           <CheckCircle2 className="size-14 text-success" aria-hidden="true" />
         ) : (
           <Clock className="size-14 text-warning" aria-hidden="true" />
@@ -170,9 +185,13 @@ function OrderView() {
         <h1 className="text-lg font-semibold">
           {rejected
             ? 'El comercio canceló este pedido'
-            : paid
-              ? '¡Gracias por tu compra!'
-              : isNew
+            : order.fulfillment.status === 'DELIVERED'
+              ? '¡Pedido entregado!'
+              : paid
+                ? '¡Gracias por tu compra!'
+                : accepted
+                  ? 'El comercio confirmó tu pedido'
+                  : isNew
                 ? '¡Recibimos tu pedido!'
                 : 'Estado de tu pedido'}
         </h1>
@@ -186,7 +205,7 @@ function OrderView() {
       </div>
 
       {!rejected ? (
-        <ol className="grid grid-cols-4 gap-1">
+        <ol className="grid grid-cols-5 gap-1">
           {steps.map((step) => (
             <li key={step.key} className="flex flex-col items-center gap-1 text-center">
               <span

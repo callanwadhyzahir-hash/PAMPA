@@ -24,6 +24,30 @@ export interface OrderEmailData {
   items: Array<{ name: string; quantity: string }>;
 }
 
+export type BuyerOrderEvent =
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'PAID'
+  | 'READY'
+  | 'SHIPPED'
+  | 'DELIVERED';
+
+export interface BuyerUpdateData {
+  event: BuyerOrderEvent;
+  storeName: string;
+  storeSlug: string;
+  orderNumber: string;
+  publicToken: string | null;
+  customerName: string;
+  customerEmail: string | null;
+  replyTo?: string | null;
+  reason?: string | null;
+  pickupAddress?: string | null;
+  carrier?: string | null;
+  trackingNumber?: string | null;
+  trackingUrl?: string | null;
+}
+
 /**
  * Transactional emails for public-catalog orders (Resend, same transport as
  * password reset). Best-effort: a failed email is logged and never breaks a
@@ -63,11 +87,72 @@ export class CatalogOrderNotifier {
   }
 
   paymentApproved(data: OrderEmailData) {
-    if (!data.sellerEmail) return;
+    if (data.sellerEmail) {
+      void this.send({
+        to: data.sellerEmail,
+        subject: `Pago acreditado · ${data.orderNumber} · $${data.total}`,
+        html: `<p>Mercado Pago acreditó el pago del pedido <strong>${this.escape(data.orderNumber)}</strong> de ${this.escape(data.customerName)}.</p><p><a href="${this.escape(`${this.frontend()}/dashboard/catalog-orders/${data.orderId}`)}">Preparar el pedido</a></p>`,
+      });
+    }
+    this.buyerUpdate({
+      event: 'PAID',
+      storeName: data.storeName,
+      storeSlug: data.storeSlug,
+      orderNumber: data.orderNumber,
+      publicToken: data.publicToken,
+      customerName: data.customerName,
+      customerEmail: data.customerEmail,
+      replyTo: data.sellerEmail,
+    });
+  }
+
+  /** Tells the buyer their order moved forward (accepted, paid, shipped...). */
+  buyerUpdate(data: BuyerUpdateData) {
+    if (!data.customerEmail || !data.publicToken) return;
+    const orderUrl = `${this.frontend()}/c/${data.storeSlug}/pedido/${data.publicToken}`;
+    const store = this.escape(data.storeName);
+    const number = this.escape(data.orderNumber);
+    let subject: string;
+    let body: string;
+    switch (data.event) {
+      case 'ACCEPTED':
+        subject = `${data.storeName} confirmó tu pedido ${data.orderNumber}`;
+        body = `<p><strong>${store}</strong> confirmó tu pedido <strong>${number}</strong> y lo está preparando.</p>`;
+        break;
+      case 'REJECTED':
+        subject = `Tu pedido ${data.orderNumber} fue cancelado`;
+        body = `<p><strong>${store}</strong> no pudo tomar tu pedido <strong>${number}</strong>.</p>${data.reason ? `<p>Motivo: ${this.escape(data.reason)}</p>` : ''}`;
+        break;
+      case 'PAID':
+        subject = `Pago confirmado · pedido ${data.orderNumber}`;
+        body = `<p>Recibimos el pago de tu pedido <strong>${number}</strong> en ${store}. ¡Gracias!</p>`;
+        break;
+      case 'READY':
+        subject = `Tu pedido ${data.orderNumber} está listo para retirar`;
+        body = `<p>Tu pedido <strong>${number}</strong> ya está listo para retirar en ${store}.</p>${data.pickupAddress ? `<p>Dirección: ${this.escape(data.pickupAddress)}</p>` : ''}`;
+        break;
+      case 'SHIPPED':
+        subject = `Tu pedido ${data.orderNumber} está en camino`;
+        body = `<p>${store} despachó tu pedido <strong>${number}</strong>.</p>${
+          data.trackingNumber
+            ? `<p>Seguimiento${data.carrier ? ` (${this.escape(data.carrier)})` : ''}: ${
+                data.trackingUrl
+                  ? `<a href="${this.escape(data.trackingUrl)}">${this.escape(data.trackingNumber)}</a>`
+                  : `<strong>${this.escape(data.trackingNumber)}</strong>`
+              }</p>`
+            : ''
+        }`;
+        break;
+      case 'DELIVERED':
+        subject = `Pedido ${data.orderNumber} entregado`;
+        body = `<p>Tu pedido <strong>${number}</strong> de ${store} figura como entregado. ¡Que lo disfrutes!</p>`;
+        break;
+    }
     void this.send({
-      to: data.sellerEmail,
-      subject: `Pago acreditado · ${data.orderNumber} · $${data.total}`,
-      html: `<p>Mercado Pago acreditó el pago del pedido <strong>${this.escape(data.orderNumber)}</strong> de ${this.escape(data.customerName)}.</p><p><a href="${this.escape(`${this.frontend()}/dashboard/catalog-orders/${data.orderId}`)}">Preparar el pedido</a></p>`,
+      to: data.customerEmail,
+      replyTo: data.replyTo ?? undefined,
+      subject,
+      html: `<p>Hola ${this.escape(data.customerName)},</p>${body}<p><a href="${this.escape(orderUrl)}">Ver el estado de tu pedido</a></p>`,
     });
   }
 

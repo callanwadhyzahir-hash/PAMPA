@@ -28,6 +28,7 @@ import { StorefrontService } from './storefront.service';
   ],
   exports: [
     StorefrontCheckoutService,
+    CatalogOrderNotifier,
     CheckoutSecretCipher,
     MercadoPagoClient,
     EnviaClient,

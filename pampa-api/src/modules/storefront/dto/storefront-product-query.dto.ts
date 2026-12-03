@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
 import {
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -31,4 +32,8 @@ export class StorefrontProductQueryDto {
   @Min(1)
   @Max(60)
   limit = 24;
+
+  @IsOptional()
+  @IsIn(['relevance', 'price_asc', 'price_desc', 'name', 'newest'])
+  sort?: 'relevance' | 'price_asc' | 'price_desc' | 'name' | 'newest';
 }

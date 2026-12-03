@@ -15,6 +15,10 @@ const orderSummarySelect = {
   accepted_at: true,
   rejected_at: true,
   sale_id: true,
+  payment_method: true,
+  payment_status: true,
+  delivery_method: true,
+  fulfillment_status: true,
   _count: { select: { catalog_order_item: true } },
 } satisfies Prisma.catalog_orderSelect;
 
@@ -32,6 +36,25 @@ const orderDetailSelect = {
   accepted_at: true,
   rejected_at: true,
   rejection_reason: true,
+  customer_document: true,
+  public_token: true,
+  discount_amount: true,
+  shipping_cost: true,
+  delivery_method: true,
+  shipping_label: true,
+  shipping_address: true,
+  payment_method: true,
+  payment_status: true,
+  mp_payment_id: true,
+  paid_at: true,
+  fulfillment_status: true,
+  shipping_carrier: true,
+  shipping_service: true,
+  tracking_number: true,
+  tracking_url: true,
+  label_url: true,
+  shipped_at: true,
+  delivered_at: true,
   client_id: true,
   sale_id: true,
   catalog: {
@@ -133,5 +156,16 @@ export class CatalogOrderRepository {
       },
     });
     return result.count === 1;
+  }
+
+  updateOrder(
+    companyId: string,
+    id: string,
+    data: Prisma.catalog_orderUpdateInput,
+  ) {
+    return this.prisma.catalog_order.updateMany({
+      where: { id, company_id: companyId },
+      data: { ...data, updated_at: new Date() },
+    });
   }
 }

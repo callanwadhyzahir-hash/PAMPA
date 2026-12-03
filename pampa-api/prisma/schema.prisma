@@ -55,26 +55,38 @@ model branch {
 /// availability always reflects one concrete stock location, never an
 /// ambiguous aggregate across warehouses.
 model catalog {
-  id                String          @id(map: "pk_catalog") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  company_id        String          @db.Uuid
-  branch_id         String          @db.Uuid
-  warehouse_id      String          @db.Uuid
-  slug              String          @unique(map: "uq_catalog_slug") @db.VarChar(60)
-  display_name      String          @db.VarChar(150)
-  description       String?
-  logo_url          String?         @db.VarChar(500)
-  logo_pathname     String?         @db.VarChar(500)
-  whatsapp          String?         @db.VarChar(50)
-  contact_email     String?         @db.VarChar(255)
-  is_enabled        Boolean         @default(false)
-  show_prices       Boolean         @default(true)
-  show_availability Boolean         @default(true)
-  created_at        DateTime        @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime        @default(now()) @db.Timestamptz(6)
-  company           company         @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_company")
-  branch            branch          @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_branch_company")
-  warehouse         warehouse       @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_warehouse_company")
-  catalog_order     catalog_order[]
+  id                  String          @id(map: "pk_catalog") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id          String          @db.Uuid
+  branch_id           String          @db.Uuid
+  warehouse_id        String          @db.Uuid
+  slug                String          @unique(map: "uq_catalog_slug") @db.VarChar(60)
+  display_name        String          @db.VarChar(150)
+  description         String?
+  logo_url            String?         @db.VarChar(500)
+  logo_pathname       String?         @db.VarChar(500)
+  whatsapp            String?         @db.VarChar(50)
+  contact_email       String?         @db.VarChar(255)
+  is_enabled          Boolean         @default(false)
+  show_prices         Boolean         @default(true)
+  show_availability   Boolean         @default(true)
+  /// Offline payment methods (transfer/cash) + Mercado Pago toggle. Secrets never live here.
+  payment_settings    Json            @default("{}")
+  /// Delivery options (pickup / local delivery / national rates / Envia live quotes).
+  shipping_settings   Json            @default("{}")
+  min_order_amount    Decimal?        @db.Decimal(15, 2)
+  /// Seller's own Mercado Pago access token, AES-256-GCM encrypted.
+  mp_access_token_enc String?
+  mp_public_key       String?         @db.VarChar(100)
+  mp_user_id          String?         @db.VarChar(30)
+  mp_connected_at     DateTime?       @db.Timestamptz(6)
+  /// Seller's own Envia.com API key, AES-256-GCM encrypted.
+  envia_api_key_enc   String?
+  created_at          DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime        @default(now()) @db.Timestamptz(6)
+  company             company         @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_company")
+  branch              branch          @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_branch_company")
+  warehouse           warehouse       @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_warehouse_company")
+  catalog_order       catalog_order[]
 
   @@unique([company_id], map: "uq_catalog_company")
   @@unique([id, company_id], map: "uq_catalog_id_company")
@@ -104,6 +116,31 @@ model catalog_order {
   cancelled_at       DateTime?            @db.Timestamptz(6)
   rejection_reason   String?
   requester_ip_hash  String?              @db.VarChar(64)
+  /// Unguessable token for the buyer's order-status page (no login).
+  public_token       String?              @unique(map: "uq_catalog_order_public_token") @db.VarChar(64)
+  customer_document  String?              @db.VarChar(20)
+  /// PICKUP | LOCAL_DELIVERY | SHIPPING
+  delivery_method    String               @default("PICKUP") @db.VarChar(20)
+  shipping_label     String?              @db.VarChar(150)
+  shipping_cost      Decimal              @default(0) @db.Decimal(15, 2)
+  discount_amount    Decimal              @default(0) @db.Decimal(15, 2)
+  shipping_service   String?              @db.VarChar(60)
+  label_url          String?              @db.VarChar(500)
+  shipping_address   Json?
+  /// MERCADOPAGO | TRANSFER | CASH | TO_AGREE
+  payment_method     String               @default("TO_AGREE") @db.VarChar(20)
+  /// PENDING | IN_PROCESS | APPROVED | REJECTED | CANCELLED | REFUNDED
+  payment_status     String               @default("PENDING") @db.VarChar(20)
+  mp_preference_id   String?              @db.VarChar(100)
+  mp_payment_id      String?              @db.VarChar(40)
+  paid_at            DateTime?            @db.Timestamptz(6)
+  /// PENDING | READY | SHIPPED | DELIVERED
+  fulfillment_status String               @default("PENDING") @db.VarChar(20)
+  shipping_carrier   String?              @db.VarChar(60)
+  tracking_number    String?              @db.VarChar(100)
+  tracking_url       String?              @db.VarChar(500)
+  shipped_at         DateTime?            @db.Timestamptz(6)
+  delivered_at       DateTime?            @db.Timestamptz(6)
   created_at         DateTime             @default(now()) @db.Timestamptz(6)
   updated_at         DateTime             @default(now()) @db.Timestamptz(6)
   catalog            catalog              @relation(fields: [catalog_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_order_catalog_company")

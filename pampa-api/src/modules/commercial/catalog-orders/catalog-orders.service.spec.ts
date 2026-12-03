@@ -42,6 +42,9 @@ describe('CatalogOrdersService', () => {
     clientRepository as unknown as ClientRepository,
     salesService as unknown as SalesService,
     stock as unknown as StockRepository,
+    {} as never,
+    {} as never,
+    {} as never,
   );
 
   const pendingOrder = {

@@ -10,6 +10,8 @@ import { Prisma } from '@prisma/client';
 import { RateLimitService } from '../auth/rate-limit/rate-limit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { CatalogRepository } from '../catalog/storefront/repositories/catalog.repository';
+import { StorefrontCheckoutService } from './checkout/storefront-checkout.service';
+import { ShippingQuoteDto } from './dto/shipping-quote.dto';
 import { StorefrontProductQueryDto } from './dto/storefront-product-query.dto';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { StorefrontRepository } from './repositories/storefront.repository';
@@ -18,6 +20,8 @@ type Availability = 'AVAILABLE' | 'LOW_STOCK' | 'OUT_OF_STOCK';
 
 const ORDER_SUBMIT_LIMIT = 5;
 const ORDER_SUBMIT_WINDOW_MS = 10 * 60 * 1000;
+const QUOTE_LIMIT = 40;
+const QUOTE_WINDOW_MS = 10 * 60 * 1000;
 
 @Injectable()
 export class StorefrontService {
@@ -26,6 +30,7 @@ export class StorefrontService {
     private readonly repository: StorefrontRepository,
     private readonly prisma: PrismaService,
     private readonly rateLimit: RateLimitService,
+    private readonly checkout: StorefrontCheckoutService,
   ) {}
 
   async getCatalog(slug: string) {
@@ -38,6 +43,8 @@ export class StorefrontService {
       whatsapp: catalog.whatsapp,
       showPrices: catalog.show_prices,
       showAvailability: catalog.show_availability,
+      contactEmail: catalog.contact_email,
+      checkout: this.checkout.publicConfig(catalog),
     };
   }
 
@@ -48,7 +55,13 @@ export class StorefrontService {
     const result = await this.repository.findProducts(
       catalog.company_id,
       catalog.warehouse_id,
-      { search: query.search, categoryId: query.categoryId, page, limit },
+      {
+        search: query.search,
+        categoryId: query.categoryId,
+        page,
+        limit,
+        sort: query.sort,
+      },
     );
     return {
       items: result.items.map((product) =>
@@ -108,8 +121,14 @@ export class StorefrontService {
     const uniqueProductIds = [
       ...new Set(input.items.map((item) => item.productId)),
     ];
+    const units = input.items.reduce((sum, item) => sum + item.quantity, 0);
+    const prepared = await this.checkout.prepare(
+      catalog,
+      { delivery: input.delivery, paymentMethod: input.paymentMethod },
+      Math.ceil(units),
+    );
 
-    return this.prisma.$transaction(async (tx) => {
+    const created = await this.prisma.$transaction(async (tx) => {
       const products = await this.repository.findOrderableProducts(
         tx,
         catalog.company_id,
@@ -189,10 +208,15 @@ export class StorefrontService {
           subtotal,
         };
       });
-      const total = items.reduce(
+      const subtotal = items.reduce(
         (sum, item) => sum.plus(item.subtotal),
         new Prisma.Decimal(0),
       );
+      const resolved = this.checkout.resolve(catalog, prepared, subtotal);
+      const total = subtotal
+        .minus(resolved.discount)
+        .plus(resolved.shippingCost)
+        .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 
       const order = await this.repository.createOrder(tx, {
         companyId: catalog.company_id,
@@ -202,15 +226,34 @@ export class StorefrontService {
         customerEmail: this.optional(input.customerEmail)?.toLocaleLowerCase(),
         notes: this.optional(input.notes),
         requesterIpHash: this.hashIp(clientIp),
-        subtotal: total,
+        subtotal,
         total,
+        checkout: {
+          public_token: this.checkout.createPublicToken(),
+          customer_document: input.customerDocument,
+          delivery_method: resolved.option.method,
+          shipping_label: resolved.option.label.slice(0, 150),
+          shipping_cost: resolved.shippingCost,
+          discount_amount: resolved.discount,
+          shipping_address: resolved.address
+            ? { ...resolved.address }
+            : undefined,
+          shipping_carrier: resolved.option.carrier ?? undefined,
+          shipping_service: resolved.option.service ?? undefined,
+          payment_method: resolved.paymentMethod,
+        },
         items,
       });
 
       return {
         id: order.id,
         orderNumber: `PED-${order.order_number.toString().padStart(8, '0')}`,
+        publicToken: order.public_token,
         status: order.status,
+        paymentMethod: resolved.paymentMethod,
+        subtotal: order.subtotal,
+        discount: resolved.discount,
+        shippingCost: resolved.shippingCost,
         total: order.total,
         createdAt: order.created_at,
         items: order.catalog_order_item.map((item) => ({
@@ -222,6 +265,76 @@ export class StorefrontService {
         })),
       };
     });
+
+    let paymentUrl: string | null = null;
+    let paymentError: string | null = null;
+    if (created.paymentMethod === 'MERCADOPAGO') {
+      try {
+        paymentUrl = await this.checkout.createPaymentLink(catalog, created.id);
+      } catch (error) {
+        // The order is already saved: the buyer can retry paying from the
+        // order page instead of losing the purchase.
+        paymentError =
+          error instanceof Error
+            ? error.message
+            : 'No pudimos generar el link de pago.';
+      }
+    }
+    const { id: _id, ...publicResult } = created;
+    void _id;
+    return { ...publicResult, paymentUrl, paymentError };
+  }
+
+  async quoteShipping(slug: string, input: ShippingQuoteDto, clientIp: string) {
+    const catalog = await this.requireCatalog(slug);
+    await this.rateLimit.consume({
+      action: 'catalog_shipping_quote',
+      key: `${slug}:${clientIp}`,
+      limit: QUOTE_LIMIT,
+      windowMs: QUOTE_WINDOW_MS,
+    });
+    const productIds = [...new Set(input.items.map((item) => item.productId))];
+    const products = await this.repository.findOrderableProducts(
+      this.prisma,
+      catalog.company_id,
+      catalog.warehouse_id,
+      productIds,
+    );
+    const byId = new Map(products.map((product) => [product.id, product]));
+    let subtotal = 0;
+    let units = 0;
+    for (const item of input.items) {
+      const product = byId.get(item.productId);
+      if (!product) continue;
+      units += item.quantity;
+      subtotal += this.taxInclusivePrice(product.sale_price, product.tax_rate)
+        .mul(item.quantity)
+        .toNumber();
+    }
+    const options = await this.checkout.quote(
+      catalog,
+      input,
+      subtotal,
+      Math.ceil(units),
+    );
+    return { options, productsSubtotal: Math.round(subtotal * 100) / 100 };
+  }
+
+  async getOrder(slug: string, publicToken: string) {
+    const catalog = await this.requireCatalog(slug);
+    const order = await this.checkout.getPublicOrder(catalog, publicToken);
+    return { ...order, whatsapp: catalog.whatsapp };
+  }
+
+  async retryPayment(slug: string, publicToken: string) {
+    const catalog = await this.requireCatalog(slug);
+    return this.checkout.retryPayment(catalog, publicToken);
+  }
+
+  async mercadoPagoNotification(slug: string, paymentId: string) {
+    const catalog = await this.catalogRepository.findBySlugPublic(slug);
+    if (!catalog) return { received: true };
+    return this.checkout.handleMercadoPagoNotification(catalog, paymentId);
   }
 
   private async requireCatalog(slug: string) {

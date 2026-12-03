@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -8,7 +9,18 @@ import { ClientRepository } from '../clients/repositories/client.repository';
 import { SalesService } from '../sales/sales.service';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
 import type { SecurityContext } from '../../auth/types/security-context';
+import { CatalogRepository } from '../../catalog/storefront/repositories/catalog.repository';
+import { parseShippingSettings } from '../../storefront/checkout/checkout-settings';
+import {
+  EnviaClient,
+  EnviaError,
+} from '../../storefront/checkout/envia.client';
+import { StorefrontCheckoutService } from '../../storefront/checkout/storefront-checkout.service';
 import { RejectOrderDto } from './dto/reject-order.dto';
+import {
+  UpdateFulfillmentDto,
+  UpdatePaymentStatusDto,
+} from './dto/update-fulfillment.dto';
 import { CatalogOrderRepository } from './repositories/catalog-order.repository';
 
 @Injectable()
@@ -18,6 +30,9 @@ export class CatalogOrdersService {
     private readonly clientRepository: ClientRepository,
     private readonly salesService: SalesService,
     private readonly stockRepository: StockRepository,
+    private readonly catalogs: CatalogRepository,
+    private readonly checkout: StorefrontCheckoutService,
+    private readonly envia: EnviaClient,
   ) {}
 
   findAll(context: SecurityContext, status?: string) {
@@ -77,7 +92,7 @@ export class CatalogOrdersService {
         branchId: order.catalog.branch_id,
         warehouseId: order.catalog.warehouse_id,
         clientId: client.id,
-        notes: `Generada desde pedido de catálogo PED-${order.order_number.toString().padStart(8, '0')}.`,
+        notes: this.saleNotes(order),
         items: order.catalog_order_item.map((item) => ({
           productId: item.product_id,
           variantId: item.variant_id ?? undefined,
@@ -113,6 +128,166 @@ export class CatalogOrdersService {
       }
       return this.repository.findByIdTx(tx, context.companyId, id);
     });
+  }
+
+  async setPaymentStatus(
+    context: SecurityContext,
+    id: string,
+    input: UpdatePaymentStatusDto,
+  ) {
+    await this.findOne(context, id);
+    await this.repository.updateOrder(context.companyId, id, {
+      payment_status: input.status,
+      paid_at: input.status === 'APPROVED' ? new Date() : null,
+    });
+    return this.findOne(context, id);
+  }
+
+  async syncPayment(context: SecurityContext, id: string) {
+    const order = await this.findOne(context, id);
+    if (order.payment_method !== 'MERCADOPAGO') {
+      throw new BadRequestException(
+        'Este pedido no se cobra con Mercado Pago.',
+      );
+    }
+    const catalog = await this.requireCheckoutCatalog(context);
+    await this.checkout.syncOrderPayment(catalog, id);
+    return this.findOne(context, id);
+  }
+
+  async updateFulfillment(
+    context: SecurityContext,
+    id: string,
+    input: UpdateFulfillmentDto,
+  ) {
+    const order = await this.findOne(context, id);
+    if (order.status === 'REJECTED') {
+      throw new ConflictException('El pedido fue rechazado.');
+    }
+    const now = new Date();
+    await this.repository.updateOrder(context.companyId, id, {
+      fulfillment_status: input.status,
+      shipping_carrier: input.carrier?.trim() || order.shipping_carrier,
+      tracking_number: input.trackingNumber?.trim() || order.tracking_number,
+      tracking_url: input.trackingUrl?.trim() || order.tracking_url,
+      shipped_at:
+        input.status === 'SHIPPED' || input.status === 'DELIVERED'
+          ? (order.shipped_at ?? now)
+          : null,
+      delivered_at: input.status === 'DELIVERED' ? now : null,
+    });
+    return this.findOne(context, id);
+  }
+
+  /** Buys the shipping label on the seller's Envia account for the carrier the buyer chose. */
+  async createShippingLabel(context: SecurityContext, id: string) {
+    const order = await this.findOne(context, id);
+    if (
+      order.delivery_method !== 'SHIPPING' ||
+      !order.shipping_carrier ||
+      !order.shipping_service
+    ) {
+      throw new BadRequestException(
+        'Solo se generan etiquetas para envíos cotizados con Andreani, OCA o Correo Argentino.',
+      );
+    }
+    if (order.label_url) {
+      throw new ConflictException('Este pedido ya tiene etiqueta.');
+    }
+    const address = (order.shipping_address ?? {}) as Record<
+      string,
+      string | undefined
+    >;
+    if (
+      !address.street ||
+      !address.postalCode ||
+      !address.province ||
+      !address.city
+    ) {
+      throw new BadRequestException(
+        'El pedido no tiene una dirección de entrega completa.',
+      );
+    }
+    const catalog = await this.requireCheckoutCatalog(context);
+    const key = this.checkout.enviaKey(catalog);
+    if (!key) {
+      throw new BadRequestException(
+        'Conectá tu cuenta de Envia en la configuración de envíos.',
+      );
+    }
+    const shipping = parseShippingSettings(catalog.shipping_settings);
+    const units = order.catalog_order_item.reduce(
+      (sum, item) => sum + item.quantity.toNumber(),
+      0,
+    );
+    try {
+      const label = await this.envia.generateLabel(
+        key,
+        shipping.envia,
+        order.shipping_carrier,
+        order.shipping_service,
+        {
+          name: order.customer_name,
+          phone: order.customer_phone,
+          email: order.customer_email ?? undefined,
+          street: address.street,
+          number: address.number ?? 'S/N',
+          city: address.city,
+          province: address.province,
+          postalCode: address.postalCode,
+        },
+        Math.max(1, Math.ceil(units)),
+        order.subtotal.toNumber(),
+      );
+      await this.repository.updateOrder(context.companyId, id, {
+        tracking_number: label.trackingNumber,
+        tracking_url: label.trackingUrl,
+        label_url: label.labelUrl,
+        fulfillment_status: 'READY',
+      });
+    } catch (error) {
+      if (error instanceof EnviaError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
+    }
+    return this.findOne(context, id);
+  }
+
+  private async requireCheckoutCatalog(context: SecurityContext) {
+    const catalog = await this.catalogs.findCheckout(context.companyId);
+    if (!catalog) throw new NotFoundException('Catálogo no configurado.');
+    return catalog;
+  }
+
+  private saleNotes(order: {
+    order_number: bigint;
+    delivery_method: string;
+    shipping_label?: string | null;
+    shipping_cost?: { toString(): string } | null;
+    discount_amount?: { toString(): string } | null;
+    payment_method?: string | null;
+    payment_status?: string | null;
+  }) {
+    const parts = [
+      `Generada desde pedido de catálogo PED-${order.order_number.toString().padStart(8, '0')}.`,
+    ];
+    if (order.shipping_label) {
+      parts.push(
+        `Entrega: ${order.shipping_label} ($${order.shipping_cost?.toString() ?? '0'}).`,
+      );
+    }
+    if (order.discount_amount && Number(order.discount_amount.toString()) > 0) {
+      parts.push(
+        `Descuento por medio de pago: $${order.discount_amount.toString()}.`,
+      );
+    }
+    if (order.payment_method) {
+      parts.push(
+        `Pago: ${order.payment_method} (${order.payment_status ?? 'PENDING'}).`,
+      );
+    }
+    return parts.join(' ');
   }
 
   private required(value: string) {

@@ -6,6 +6,11 @@ import type { PrismaService } from '../../database/prisma.service';
 import type { RateLimitService } from '../auth/rate-limit/rate-limit.service';
 import type { StorefrontRepository } from './repositories/storefront.repository';
 import { StorefrontService } from './storefront.service';
+import { StorefrontCheckoutService } from './checkout/storefront-checkout.service';
+import type { CheckoutSecretCipher } from './checkout/checkout-secret-cipher';
+import type { MercadoPagoClient } from './checkout/mercadopago.client';
+import type { EnviaClient } from './checkout/envia.client';
+import type { ConfigService } from '@nestjs/config';
 
 describe('StorefrontService', () => {
   const tx = {};
@@ -31,6 +36,13 @@ describe('StorefrontService', () => {
     repository as unknown as StorefrontRepository,
     prisma as unknown as PrismaService,
     rateLimit as unknown as RateLimitService,
+    new StorefrontCheckoutService(
+      prisma as unknown as PrismaService,
+      { isConfigured: () => false } as unknown as CheckoutSecretCipher,
+      {} as MercadoPagoClient,
+      {} as EnviaClient,
+      { get: () => undefined } as unknown as ConfigService,
+    ),
   );
 
   const catalog = {
@@ -44,6 +56,13 @@ describe('StorefrontService', () => {
     whatsapp: null,
     show_prices: true,
     show_availability: true,
+    contact_email: null,
+    payment_settings: {},
+    shipping_settings: {},
+    min_order_amount: null,
+    mp_access_token_enc: null,
+    mp_connected_at: null,
+    envia_api_key_enc: null,
   };
 
   beforeEach(() => {

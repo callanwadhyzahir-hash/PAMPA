@@ -23,6 +23,10 @@ import type { SecurityContext } from '../../auth/types/security-context';
 import { CATALOG_ORDER_PERMISSIONS } from '../../catalog/storefront/catalog.permissions';
 import { CatalogOrdersService } from './catalog-orders.service';
 import { RejectOrderDto } from './dto/reject-order.dto';
+import {
+  UpdateFulfillmentDto,
+  UpdatePaymentStatusDto,
+} from './dto/update-fulfillment.dto';
 
 @ApiTags('Catalog Orders')
 @ApiCookieAuth('pampa_access')
@@ -74,6 +78,50 @@ export class CatalogOrdersController {
   ) {
     const order = await this.service.reject(context, id, input);
     await this.record(context, 'CATALOG_ORDER_REJECTED', id);
+    return order;
+  }
+
+  @Post(':id/payment')
+  @RequirePermissions(CATALOG_ORDER_PERMISSIONS.manage)
+  async setPaymentStatus(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdatePaymentStatusDto,
+  ) {
+    const order = await this.service.setPaymentStatus(context, id, input);
+    await this.record(context, 'CATALOG_ORDER_PAYMENT_UPDATED', id);
+    return order;
+  }
+
+  @Post(':id/payment/sync')
+  @RequirePermissions(CATALOG_ORDER_PERMISSIONS.manage)
+  syncPayment(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.syncPayment(context, id);
+  }
+
+  @Post(':id/fulfillment')
+  @RequirePermissions(CATALOG_ORDER_PERMISSIONS.manage)
+  async updateFulfillment(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateFulfillmentDto,
+  ) {
+    const order = await this.service.updateFulfillment(context, id, input);
+    await this.record(context, 'CATALOG_ORDER_FULFILLMENT_UPDATED', id);
+    return order;
+  }
+
+  @Post(':id/shipping-label')
+  @RequirePermissions(CATALOG_ORDER_PERMISSIONS.manage)
+  async createShippingLabel(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const order = await this.service.createShippingLabel(context, id);
+    await this.record(context, 'CATALOG_ORDER_LABEL_CREATED', id);
     return order;
   }
 

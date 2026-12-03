@@ -55,6 +55,13 @@ export class CatalogRepository {
         whatsapp: true,
         show_prices: true,
         show_availability: true,
+        contact_email: true,
+        payment_settings: true,
+        shipping_settings: true,
+        min_order_amount: true,
+        mp_access_token_enc: true,
+        mp_connected_at: true,
+        envia_api_key_enc: true,
       },
     });
   }
@@ -141,6 +148,35 @@ export class CatalogRepository {
   countVisibleProducts(companyId: string) {
     return this.prisma.product.count({
       where: { company_id: companyId, catalog_visible: true, is_active: true },
+    });
+  }
+
+  findCheckout(companyId: string) {
+    return this.prisma.catalog.findUnique({
+      where: { company_id: companyId },
+      select: {
+        id: true,
+        company_id: true,
+        slug: true,
+        display_name: true,
+        whatsapp: true,
+        payment_settings: true,
+        shipping_settings: true,
+        min_order_amount: true,
+        mp_access_token_enc: true,
+        mp_public_key: true,
+        mp_user_id: true,
+        mp_connected_at: true,
+        envia_api_key_enc: true,
+      },
+    });
+  }
+
+  updateCheckout(companyId: string, data: Prisma.catalogUpdateInput) {
+    return this.prisma.catalog.update({
+      where: { company_id: companyId },
+      data: { ...data, updated_at: new Date() },
+      select: { id: true },
     });
   }
 }

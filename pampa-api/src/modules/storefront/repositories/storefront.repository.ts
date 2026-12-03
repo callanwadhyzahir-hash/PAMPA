@@ -9,6 +9,7 @@ interface PublicProductFilters {
   categoryId?: string;
   page: number;
   limit: number;
+  sort?: PublicProductSort;
 }
 
 function publicProductSelect(warehouseId: string) {
@@ -36,6 +37,43 @@ function publicProductSelect(warehouseId: string) {
   } satisfies Prisma.productSelect;
 }
 
+export type PublicProductSort =
+  'relevance' | 'price_asc' | 'price_desc' | 'name' | 'newest';
+
+function productOrder(
+  sort: PublicProductSort | undefined,
+): Prisma.productOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'price_asc':
+      return [{ sale_price: 'asc' }, { name: 'asc' }];
+    case 'price_desc':
+      return [{ sale_price: 'desc' }, { name: 'asc' }];
+    case 'name':
+      return [{ name: 'asc' }];
+    case 'newest':
+      return [{ created_at: 'desc' }];
+    default:
+      return [
+        { catalog_featured: 'desc' },
+        { catalog_position: 'asc' },
+        { name: 'asc' },
+      ];
+  }
+}
+
+export interface OrderCheckoutData {
+  public_token: string;
+  customer_document?: string;
+  delivery_method: string;
+  shipping_label?: string;
+  shipping_cost: Prisma.Decimal;
+  discount_amount: Prisma.Decimal;
+  shipping_address?: Prisma.InputJsonValue;
+  shipping_carrier?: string;
+  shipping_service?: string;
+  payment_method: string;
+}
+
 @Injectable()
 export class StorefrontRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -58,11 +96,7 @@ export class StorefrontRepository {
       this.prisma.product.findMany({
         where,
         select: publicProductSelect(warehouseId),
-        orderBy: [
-          { catalog_featured: 'desc' },
-          { catalog_position: 'asc' },
-          { name: 'asc' },
-        ],
+        orderBy: productOrder(filters.sort),
         skip: (filters.page - 1) * filters.limit,
         take: filters.limit,
       }),
@@ -140,6 +174,7 @@ export class StorefrontRepository {
       requesterIpHash?: string;
       subtotal: Prisma.Decimal;
       total: Prisma.Decimal;
+      checkout: OrderCheckoutData;
       items: Array<{
         productId: string;
         variantId?: string;
@@ -164,6 +199,7 @@ export class StorefrontRepository {
         requester_ip_hash: data.requesterIpHash,
         subtotal: data.subtotal,
         total: data.total,
+        ...data.checkout,
         catalog_order_item: {
           create: data.items.map((item) => ({
             line_number: item.lineNumber,
@@ -191,6 +227,7 @@ export class StorefrontRepository {
         status: true,
         subtotal: true,
         total: true,
+        public_token: true,
         created_at: true,
         catalog_order_item: {
           select: {

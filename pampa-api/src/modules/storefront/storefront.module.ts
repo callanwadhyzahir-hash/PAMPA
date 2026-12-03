@@ -4,6 +4,7 @@ import { AuthModule } from '../auth/auth.module';
 import { CatalogModule } from '../catalog/storefront/catalog.module';
 import { CatalogCheckoutAdminController } from './checkout/catalog-checkout-admin.controller';
 import { CatalogCheckoutAdminService } from './checkout/catalog-checkout-admin.service';
+import { CatalogOrderNotifier } from './checkout/catalog-order-notifier.service';
 import { CheckoutSecretCipher } from './checkout/checkout-secret-cipher';
 import { EnviaClient } from './checkout/envia.client';
 import { MercadoPagoClient } from './checkout/mercadopago.client';
@@ -20,6 +21,7 @@ import { StorefrontService } from './storefront.service';
     StorefrontRepository,
     StorefrontCheckoutService,
     CatalogCheckoutAdminService,
+    CatalogOrderNotifier,
     CheckoutSecretCipher,
     MercadoPagoClient,
     EnviaClient,

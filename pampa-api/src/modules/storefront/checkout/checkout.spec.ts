@@ -125,7 +125,11 @@ describe('computeShippingOptions', () => {
 
 describe('StorefrontCheckoutService', () => {
   const prisma = {
-    catalog_order: { findFirst: jest.fn(), update: jest.fn() },
+    catalog_order: {
+      findFirst: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
   };
   const service = new StorefrontCheckoutService(
     prisma as unknown as PrismaService,
@@ -218,7 +222,7 @@ describe('StorefrontCheckoutService', () => {
       dateApproved: null,
       paymentMethod: 'visa',
     });
-    const [[updateArgs]] = prisma.catalog_order.update.mock.calls as Array<
+    const [[updateArgs]] = prisma.catalog_order.updateMany.mock.calls as Array<
       [{ data: { payment_status: string } }]
     >;
     expect(updateArgs.data.payment_status).toBe('IN_PROCESS');
@@ -242,7 +246,7 @@ describe('StorefrontCheckoutService', () => {
       paymentMethod: 'visa',
     });
     expect(changed).toBe(false);
-    expect(prisma.catalog_order.update).not.toHaveBeenCalled();
+    expect(prisma.catalog_order.updateMany).not.toHaveBeenCalled();
   });
 
   it('maps Mercado Pago statuses', () => {

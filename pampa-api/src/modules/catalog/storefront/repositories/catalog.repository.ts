@@ -160,6 +160,7 @@ export class CatalogRepository {
         slug: true,
         display_name: true,
         whatsapp: true,
+        contact_email: true,
         payment_settings: true,
         shipping_settings: true,
         min_order_amount: true,

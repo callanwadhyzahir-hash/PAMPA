@@ -4,12 +4,14 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { RateLimitService } from '../auth/rate-limit/rate-limit.service';
 import { PrismaService } from '../../database/prisma.service';
 import { CatalogRepository } from '../catalog/storefront/repositories/catalog.repository';
+import { CatalogOrderNotifier } from './checkout/catalog-order-notifier.service';
 import { StorefrontCheckoutService } from './checkout/storefront-checkout.service';
 import { ShippingQuoteDto } from './dto/shipping-quote.dto';
 import { StorefrontProductQueryDto } from './dto/storefront-product-query.dto';
@@ -31,6 +33,7 @@ export class StorefrontService {
     private readonly prisma: PrismaService,
     private readonly rateLimit: RateLimitService,
     private readonly checkout: StorefrontCheckoutService,
+    @Optional() private readonly notifier?: CatalogOrderNotifier,
   ) {}
 
   async getCatalog(slug: string) {
@@ -280,6 +283,26 @@ export class StorefrontService {
             : 'No pudimos generar el link de pago.';
       }
     }
+    this.notifier?.orderCreated({
+      storeName: catalog.display_name,
+      storeSlug: catalog.slug,
+      sellerEmail: catalog.contact_email,
+      orderId: created.id,
+      orderNumber: created.orderNumber,
+      publicToken: created.publicToken ?? '',
+      customerName: this.required(input.customerName),
+      customerEmail: this.optional(input.customerEmail) ?? null,
+      customerPhone: this.required(input.customerPhone),
+      total: created.total.toFixed(2),
+      paymentMethod: created.paymentMethod,
+      deliveryLabel: null,
+      items: created.items.map((item) => ({
+        name: item.variantLabel
+          ? `${item.productName} (${item.variantLabel})`
+          : item.productName,
+        quantity: item.quantity.toString(),
+      })),
+    });
     const { id: _id, ...publicResult } = created;
     void _id;
     return { ...publicResult, paymentUrl, paymentError };

@@ -7,6 +7,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Prisma } from '@prisma/client';
@@ -21,6 +22,7 @@ import {
   type PaymentSettings,
   type ShippingSettings,
 } from './checkout-settings';
+import { CatalogOrderNotifier } from './catalog-order-notifier.service';
 import { CheckoutSecretCipher } from './checkout-secret-cipher';
 import { EnviaClient } from './envia.client';
 import {
@@ -43,6 +45,7 @@ export interface CheckoutCatalog {
   slug: string;
   display_name: string;
   whatsapp: string | null;
+  contact_email?: string | null;
   payment_settings: Prisma.JsonValue;
   shipping_settings: Prisma.JsonValue;
   min_order_amount: Prisma.Decimal | null;
@@ -135,6 +138,7 @@ export class StorefrontCheckoutService {
     private readonly mercadoPago: MercadoPagoClient,
     private readonly envia: EnviaClient,
     private readonly config: ConfigService,
+    @Optional() private readonly notifier?: CatalogOrderNotifier,
   ) {}
 
   createPublicToken() {
@@ -443,6 +447,13 @@ export class StorefrontCheckoutService {
         total: true,
         payment_status: true,
         mp_payment_id: true,
+        order_number: true,
+        public_token: true,
+        customer_name: true,
+        customer_email: true,
+        customer_phone: true,
+        payment_method: true,
+        shipping_label: true,
       },
     });
     if (!order) return false;
@@ -463,8 +474,10 @@ export class StorefrontCheckoutService {
       return false;
     if (order.payment_status === status && order.mp_payment_id === payment.id)
       return false;
-    await this.prisma.catalog_order.update({
-      where: { id: order.id },
+    // Optimistic transition: a webhook and a buyer-page poll can race; only
+    // the one that still sees the previous status applies it (and notifies).
+    const { count } = await this.prisma.catalog_order.updateMany({
+      where: { id: order.id, payment_status: order.payment_status },
       data: {
         payment_status: status,
         mp_payment_id: payment.id,
@@ -477,6 +490,24 @@ export class StorefrontCheckoutService {
         updated_at: new Date(),
       },
     });
+    if (count === 0) return false;
+    if (status === 'APPROVED') {
+      this.notifier?.paymentApproved({
+        storeName: catalog.display_name,
+        storeSlug: catalog.slug,
+        sellerEmail: catalog.contact_email ?? null,
+        orderId: order.id,
+        orderNumber: `PED-${order.order_number.toString().padStart(8, '0')}`,
+        publicToken: order.public_token ?? '',
+        customerName: order.customer_name,
+        customerEmail: order.customer_email,
+        customerPhone: order.customer_phone,
+        total: order.total.toFixed(2),
+        paymentMethod: order.payment_method,
+        deliveryLabel: order.shipping_label,
+        items: [],
+      });
+    }
     return true;
   }
 

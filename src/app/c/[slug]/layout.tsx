@@ -3,9 +3,11 @@
 import { type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { ShoppingCart, Store } from 'lucide-react';
+import { CreditCard, MessageCircle, ShoppingCart, Store, Truck } from 'lucide-react';
 
 import { useStickyDocumentTitle } from '@/hooks/use-document-title';
+import { formatMoney } from '@/lib/format';
+import { buildWhatsAppUrl, normalizeWhatsappDigits } from '@/lib/whatsapp';
 
 import { CartProvider, useCart } from './_lib/cart-context';
 import { CatalogProvider, useCatalog } from './_lib/catalog-context';
@@ -20,7 +22,7 @@ function StorefrontHeader({ slug }: { slug: string }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-2xl items-center justify-between gap-3 px-4">
+      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
         <Link href={`/c/${slug}`} className="flex min-w-0 items-center gap-2">
           {catalog?.logoUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- external merchant logo, arbitrary host
@@ -53,6 +55,57 @@ function StorefrontHeader({ slug }: { slug: string }) {
   );
 }
 
+function StorefrontFooter() {
+  const { catalog } = useCatalog();
+  const checkout = catalog?.checkout;
+  const online = checkout?.paymentMethods.some((m) => m.method === 'MERCADOPAGO');
+  const whatsapp = normalizeWhatsappDigits(catalog?.whatsapp);
+
+  return (
+    <footer className="border-t border-border">
+      {checkout ? (
+        <div className="mx-auto grid max-w-5xl gap-3 px-4 py-5 text-xs text-muted-foreground sm:grid-cols-3">
+          <div className="flex items-start gap-2">
+            <CreditCard className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+            <span>
+              {online
+                ? 'Pagá con tarjeta de crédito, débito, dinero en cuenta o efectivo con Mercado Pago.'
+                : 'Coordinás el pago directamente con el comercio.'}
+            </span>
+          </div>
+          <div className="flex items-start gap-2">
+            <Truck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+            <span>
+              {checkout.delivery.nationwide
+                ? 'Envíos a todo el país.'
+                : checkout.delivery.localDelivery
+                  ? 'Envío a domicilio en la zona.'
+                  : 'Retiro en el local.'}
+              {checkout.delivery.freeShippingFrom
+                ? ` Envío gratis desde ${formatMoney(checkout.delivery.freeShippingFrom)}.`
+                : ''}
+            </span>
+          </div>
+          {whatsapp ? (
+            <a
+              href={buildWhatsAppUrl(whatsapp, `Hola ${catalog?.displayName ?? ''}, tengo una consulta.`)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-start gap-2 hover:text-foreground"
+            >
+              <MessageCircle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
+              <span>¿Dudas? Escribinos por WhatsApp.</span>
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+      <p className="px-4 pb-6 pt-2 text-center text-xs text-muted-foreground">
+        Tienda online gestionada con PAMPA
+      </p>
+    </footer>
+  );
+}
+
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
@@ -60,12 +113,10 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
   return (
     <CatalogProvider slug={slug}>
       <CartProvider slug={slug}>
-        <div className="mx-auto flex min-h-full max-w-2xl flex-col bg-background">
+        <div className="flex min-h-full flex-col bg-background">
           <StorefrontHeader slug={slug} />
-          <main className="flex-1 pb-10">{children}</main>
-          <footer className="border-t border-border px-4 py-6 text-center text-xs text-muted-foreground">
-            Catálogo gestionado con PAMPA
-          </footer>
+          <main className="mx-auto w-full max-w-5xl flex-1 pb-10">{children}</main>
+          <StorefrontFooter />
         </div>
       </CartProvider>
     </CatalogProvider>

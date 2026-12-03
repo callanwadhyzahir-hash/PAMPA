@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/services/api";
 import { authService } from "@/services/auth.service";
+import { LEGAL } from "@/lib/legal";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
@@ -23,12 +24,12 @@ export default function RegisterPage() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError("");
-    if (!accepted) return setError("Debés aceptar los términos y la política de privacidad.");
+    if (!accepted) return setError("Debés aceptar los Términos y Condiciones y la Política de privacidad.");
     setSubmitting(true);
     try {
       const email = String(form.get("email"));
       const password = String(form.get("password"));
-      await authService.register({ firstName: String(form.get("firstName")), lastName: String(form.get("lastName")), companyName: String(form.get("companyName")), taxId: String(form.get("taxId")), email, password });
+      await authService.register({ firstName: String(form.get("firstName")), lastName: String(form.get("lastName")), companyName: String(form.get("companyName")), taxId: String(form.get("taxId")), email, password, acceptedTermsVersion: LEGAL.termsVersion });
       // The account is created but unverified — logging in now would fail
       // with EMAIL_NOT_VERIFIED, so we show the "check your email" screen
       // instead of attempting an automatic login.
@@ -62,7 +63,7 @@ export default function RegisterPage() {
                   <div className="relative"><Input id="password" name="password" type={showPassword ? "text" : "password"} minLength={12} maxLength={128} required autoComplete="new-password" className="h-11 pr-11" /><button type="button" onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 grid w-11 place-items-center text-muted-foreground" aria-label="Mostrar u ocultar contraseña">{showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div>
                   <p className="mt-1.5 text-xs text-muted-foreground">12 caracteres, mayúscula, minúscula y número.</p>
                 </div>
-                <label className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"><input type="checkbox" className="mt-1 size-4" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /><span>Acepto los términos y la <Link className="text-primary hover:underline" href="/privacidad">política de privacidad</Link>.</span></label>
+                <label className="flex items-start gap-2 text-xs leading-5 text-muted-foreground"><input type="checkbox" className="mt-1 size-4" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} /><span>Leí y acepto los <Link className="text-primary hover:underline" href="/terminos" target="_blank">Términos y Condiciones</Link> y la <Link className="text-primary hover:underline" href="/privacidad" target="_blank">Política de privacidad</Link>.</span></label>
                 {error ? <div role="alert" className="rounded-lg border border-destructive/20 bg-destructive-bg p-3 text-body-sm text-destructive">{error}</div> : null}
                 <button type="submit" className={buttonVariants({ size: "lg", className: "h-11 w-full" })} disabled={submitting}>{submitting && <LoaderCircle className="size-4 animate-spin" />}{submitting ? "Creando tu espacio" : "Crear cuenta"}</button>
               </form>

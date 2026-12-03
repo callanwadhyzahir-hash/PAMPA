@@ -458,6 +458,17 @@ export default function StorefrontCheckoutPage() {
             ? 'Vas a pagar en el sitio seguro de Mercado Pago. PAMPA no ve ni guarda los datos de tu tarjeta.'
             : 'Al confirmar, el comercio recibe tu pedido y te contacta.'}
         </p>
+        <p className="text-center text-[11px] leading-4 text-muted-foreground">
+          La venta la realiza el comercio, que es responsable de los productos, precios y envíos. PAMPA solo
+          provee la plataforma. Tus datos se comparten con el comercio para gestionar el pedido.{' '}
+          <Link href="/privacidad" target="_blank" className="underline underline-offset-2">
+            Privacidad
+          </Link>
+          {' · '}
+          <Link href="/terminos" target="_blank" className="underline underline-offset-2">
+            Términos
+          </Link>
+        </p>
       </aside>
     </form>
   );

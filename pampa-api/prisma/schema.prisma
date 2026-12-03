@@ -784,6 +784,9 @@ model user {
   is_active                Boolean                    @default(true)
   token_version            Int                        @default(0)
   email_verified_at        DateTime?                  @db.Timestamptz(6)
+  /// Version of the Terms & Privacy Policy accepted at registration.
+  terms_version            String?                    @db.VarChar(20)
+  terms_accepted_at        DateTime?                  @db.Timestamptz(6)
   created_at               DateTime                   @default(now()) @db.Timestamptz(6)
   updated_at               DateTime                   @default(now()) @db.Timestamptz(6)
   sale                     sale[]

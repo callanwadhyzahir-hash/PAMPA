@@ -19,6 +19,7 @@ export class RegistrationRepository {
     taxId: string;
     email: string;
     passwordHash: string;
+    termsVersion: string;
   }) {
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -71,6 +72,8 @@ export class RegistrationRepository {
             last_name: input.lastName,
             email: input.email,
             password_hash: input.passwordHash,
+            terms_version: input.termsVersion,
+            terms_accepted_at: new Date(),
           },
         });
 

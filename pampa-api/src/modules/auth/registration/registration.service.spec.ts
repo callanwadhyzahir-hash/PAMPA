@@ -13,6 +13,7 @@ const dto: RegisterDto = {
   taxId: '20304050607',
   email: 'new@example.com',
   password: 'Str0ngPassword123',
+  acceptedTermsVersion: '2026-12-03',
 };
 
 const createdTenant = {

@@ -1,11 +1,14 @@
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
+  IsIn,
   IsString,
   Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
+
+import { CURRENT_TERMS_VERSION } from '../legal/terms-version';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -51,4 +54,10 @@ export class RegisterDto {
   @Matches(/[A-Z]/, { message: 'La contraseña debe incluir una mayúscula.' })
   @Matches(/\d/, { message: 'La contraseña debe incluir un número.' })
   password!: string;
+
+  /** Must match the Terms version currently published on the site. */
+  @IsIn([CURRENT_TERMS_VERSION], {
+    message: 'Debés aceptar los Términos y la Política de privacidad vigentes.',
+  })
+  acceptedTermsVersion!: string;
 }

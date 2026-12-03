@@ -10,9 +10,17 @@ export function LandingFooter() {
         </div>
         <div className="text-sage-60">
           <p>pampa-erp.com</p>
-          <a href="/privacidad" className="mt-2 inline-block text-fern-link underline underline-offset-4 hover:text-phosphor-white">
-            Privacidad
-          </a>
+          <nav className="mt-2 flex flex-col gap-1">
+            {[
+              ["/terminos", "Términos y Condiciones"],
+              ["/privacidad", "Privacidad"],
+              ["/arrepentimiento", "Botón de arrepentimiento"],
+            ].map(([href, label]) => (
+              <a key={href} href={href} className="text-fern-link underline underline-offset-4 hover:text-phosphor-white">
+                {label}
+              </a>
+            ))}
+          </nav>
         </div>
         <div className="text-sage-60 md:text-right">
           <p>Hecho en Argentina</p>

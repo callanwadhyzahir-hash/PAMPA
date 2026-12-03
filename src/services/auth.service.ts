@@ -30,6 +30,7 @@ export interface RegisterAccount {
   taxId: string;
   email: string;
   password: string;
+  acceptedTermsVersion: string;
 }
 
 export const authService = {

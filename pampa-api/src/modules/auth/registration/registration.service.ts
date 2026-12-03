@@ -21,6 +21,7 @@ export class RegistrationService {
       taxId: dto.taxId,
       email: dto.email,
       passwordHash,
+      termsVersion: dto.acceptedTermsVersion,
     });
 
     // Runs after the tenant/OWNER transaction has committed: a transient

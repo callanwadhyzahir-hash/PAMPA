@@ -1,8 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { del, put } from '@vercel/blob';
 
 import { ProductImageStorageNotConfiguredError } from './product-image.errors';
 
@@ -12,22 +11,29 @@ export interface StoredProductImage {
 }
 
 /**
- * Thin wrapper around Vercel Blob. Never crashes boot when
- * BLOB_READ_WRITE_TOKEN is missing (same "optional per-install" pattern as
- * MercadoLibreConfigService) — callers get an explicit
+ * Stores product images in Netlify Blobs through the frontend's `/media`
+ * route (same hosting as the site). The API authenticates with a shared
+ * secret (MEDIA_UPLOAD_SECRET) and never holds a Netlify account token.
+ *
+ * Never crashes boot when unconfigured — callers get an explicit
  * IMAGE_STORAGE_NOT_CONFIGURED instead of a 500, and the rest of the ERP
  * keeps working.
  */
 @Injectable()
 export class ProductImageStorageService {
-  private readonly token?: string;
+  private readonly logger = new Logger(ProductImageStorageService.name);
+  private readonly baseUrl?: string;
+  private readonly secret?: string;
 
   constructor(config: ConfigService) {
-    this.token = config.get<string>('BLOB_READ_WRITE_TOKEN') || undefined;
+    this.baseUrl =
+      (config.get<string>('MEDIA_BASE_URL') || '').replace(/\/$/, '') ||
+      undefined;
+    this.secret = config.get<string>('MEDIA_UPLOAD_SECRET') || undefined;
   }
 
   get configured(): boolean {
-    return Boolean(this.token);
+    return Boolean(this.baseUrl && this.secret);
   }
 
   buildPathname(companyId: string, productId: string): string {
@@ -39,24 +45,35 @@ export class ProductImageStorageService {
     body: Buffer,
     contentType: string,
   ): Promise<StoredProductImage> {
-    if (!this.token) throw new ProductImageStorageNotConfiguredError();
-    const blob = await put(pathname, body, {
-      access: 'public',
-      contentType,
-      token: this.token,
-      addRandomSuffix: false,
+    if (!this.configured) throw new ProductImageStorageNotConfiguredError();
+    const url = `${this.baseUrl}/media/${pathname}`;
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': contentType,
+        'x-media-secret': this.secret!,
+      },
+      body: new Uint8Array(body),
+      signal: AbortSignal.timeout(30_000),
     });
-    return { url: blob.url, pathname: blob.pathname };
+    if (!response.ok) {
+      throw new Error(`Image upload failed with status ${response.status}`);
+    }
+    return { url, pathname };
   }
 
-  /** Best-effort cleanup: an orphaned blob is a cost/tidiness issue, never a
+  /** Best-effort cleanup: an orphaned image is a cost/tidiness issue, never a
    * reason to fail a request that already succeeded at the DB level. */
   async delete(pathname: string): Promise<void> {
-    if (!this.token) return;
+    if (!this.configured) return;
     try {
-      await del(pathname, { token: this.token });
-    } catch {
-      // swallow — see doc comment above.
+      await fetch(`${this.baseUrl}/media/${pathname}`, {
+        method: 'DELETE',
+        headers: { 'x-media-secret': this.secret! },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch (error) {
+      this.logger.warn(`Image delete failed: ${(error as Error).message}`);
     }
   }
 }

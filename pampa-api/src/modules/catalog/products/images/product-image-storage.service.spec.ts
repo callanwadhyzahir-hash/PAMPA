@@ -1,51 +1,60 @@
 import type { ConfigService } from '@nestjs/config';
-import { del, put } from '@vercel/blob';
 
 import { ProductImageStorageNotConfiguredError } from './product-image.errors';
 import { ProductImageStorageService } from './product-image-storage.service';
 
-jest.mock('@vercel/blob', () => ({
-  put: jest.fn(),
-  del: jest.fn(),
-}));
+const SECRET = 's'.repeat(64);
 
-function configWith(token: string | undefined): ConfigService {
-  return { get: jest.fn().mockReturnValue(token) } as unknown as ConfigService;
+function configWith(values: Record<string, string | undefined>): ConfigService {
+  return {
+    get: jest.fn((key: string) => values[key]),
+  } as unknown as ConfigService;
 }
 
 describe('ProductImageStorageService', () => {
-  afterEach(() => jest.clearAllMocks());
+  const fetchMock = jest.fn();
+  const originalFetch = global.fetch;
 
-  describe('without BLOB_READ_WRITE_TOKEN configured', () => {
-    const service = new ProductImageStorageService(configWith(undefined));
+  beforeEach(() => {
+    global.fetch = fetchMock as unknown as typeof fetch;
+  });
+  afterEach(() => {
+    jest.clearAllMocks();
+    global.fetch = originalFetch;
+  });
+
+  describe('without media storage configured', () => {
+    const service = new ProductImageStorageService(configWith({}));
 
     it('reports configured=false', () => {
       expect(service.configured).toBe(false);
     });
 
-    it('throws IMAGE_STORAGE_NOT_CONFIGURED on upload instead of calling Blob', async () => {
+    it('throws IMAGE_STORAGE_NOT_CONFIGURED on upload without calling the network', async () => {
       await expect(
         service.upload('products/a/b/c.webp', Buffer.from('x'), 'image/webp'),
       ).rejects.toBeInstanceOf(ProductImageStorageNotConfiguredError);
-      expect(put).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
 
     it('no-ops on delete instead of throwing', async () => {
       await expect(
         service.delete('products/a/b/c.webp'),
       ).resolves.toBeUndefined();
-      expect(del).not.toHaveBeenCalled();
+      expect(fetchMock).not.toHaveBeenCalled();
     });
   });
 
-  describe('with BLOB_READ_WRITE_TOKEN configured', () => {
-    const service = new ProductImageStorageService(configWith('token-123'));
+  describe('with media storage configured', () => {
+    const service = new ProductImageStorageService(
+      configWith({
+        MEDIA_BASE_URL: 'https://pampa.example/',
+        MEDIA_UPLOAD_SECRET: SECRET,
+      }),
+    );
 
-    it('uploads with public access and a fixed pathname (no random suffix)', async () => {
-      (put as jest.Mock).mockResolvedValue({
-        url: 'https://blob.example/products/a/b/c.webp',
-        pathname: 'products/a/b/c.webp',
-      });
+    it('PUTs the image to /media with the shared secret and returns its public URL', async () => {
+      fetchMock.mockResolvedValue({ ok: true, status: 200 });
 
       const result = await service.upload(
         'products/a/b/c.webp',
@@ -53,25 +62,31 @@ describe('ProductImageStorageService', () => {
         'image/webp',
       );
 
-      expect(put).toHaveBeenCalledWith(
-        'products/a/b/c.webp',
-        expect.any(Buffer),
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://pampa.example/media/products/a/b/c.webp',
         expect.objectContaining({
-          access: 'public',
-          contentType: 'image/webp',
-          token: 'token-123',
-          addRandomSuffix: false,
+          method: 'PUT',
+          headers: expect.objectContaining({
+            'Content-Type': 'image/webp',
+            'x-media-secret': SECRET,
+          }),
         }),
       );
       expect(result).toEqual({
-        url: 'https://blob.example/products/a/b/c.webp',
+        url: 'https://pampa.example/media/products/a/b/c.webp',
         pathname: 'products/a/b/c.webp',
       });
     });
 
-    it('swallows delete failures instead of throwing (best-effort cleanup)', async () => {
-      (del as jest.Mock).mockRejectedValue(new Error('network error'));
+    it('fails the upload when the media endpoint rejects it', async () => {
+      fetchMock.mockResolvedValue({ ok: false, status: 401 });
+      await expect(
+        service.upload('products/a/b/c.webp', Buffer.from('x'), 'image/webp'),
+      ).rejects.toThrow('401');
+    });
 
+    it('swallows delete failures instead of throwing (best-effort cleanup)', async () => {
+      fetchMock.mockRejectedValue(new Error('network error'));
       await expect(
         service.delete('products/a/b/c.webp'),
       ).resolves.toBeUndefined();

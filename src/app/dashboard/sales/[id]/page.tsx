@@ -298,7 +298,11 @@ export default function SaleDetailPage() {
       </Card>
       {sale.invoice ? (
         <>
-          <InvoiceView sale={sale} saving={saving} onFiscalize={fiscalize} />
+          {sale.invoice.fiscal_provider === 'MOCK' ? (
+            <InternalReceiptNotice sale={sale} />
+          ) : (
+            <InvoiceView sale={sale} saving={saving} onFiscalize={fiscalize} />
+          )}
           <SaleReceiptPrintSheet sale={sale} />
         </>
       ) : null}
@@ -535,6 +539,24 @@ function InvoiceView({
 // dashboard chrome, buttons, or tables around it. Uses static Tailwind
 // colors throughout (never the theme's semantic tokens), so it can't go
 // invisible printing from dark mode the way a themed component could.
+// While electronic invoicing (ARCA) is not enabled, sales only get an internal,
+// non-fiscal receipt: show it plainly instead of the fiscal simulation tools.
+function InternalReceiptNotice({ sale }: { sale: Sale }) {
+  const invoice = sale.invoice!;
+  return (
+    <Card className="print:hidden">
+      <CardContent className="flex flex-col gap-1 p-4 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="font-medium">Comprobante interno {invoice.internal_number}</p>
+          <p className="text-muted-foreground">
+            No válido como factura. La facturación electrónica con ARCA estará disponible próximamente.
+          </p>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
 function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
   const invoice = sale.invoice;
   if (!invoice) return null;

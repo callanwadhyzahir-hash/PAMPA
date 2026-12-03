@@ -23,6 +23,22 @@ import {
 } from './dto/update-fulfillment.dto';
 import { CatalogOrderRepository } from './repositories/catalog-order.repository';
 
+const PAYMENT_METHOD_NOTE: Record<string, string> = {
+  MERCADOPAGO: 'Mercado Pago',
+  TRANSFER: 'transferencia',
+  CASH: 'efectivo',
+  TO_AGREE: 'a coordinar',
+};
+
+const PAYMENT_STATUS_NOTE: Record<string, string> = {
+  PENDING: 'pendiente',
+  IN_PROCESS: 'en proceso',
+  APPROVED: 'pagado',
+  REJECTED: 'rechazado',
+  CANCELLED: 'cancelado',
+  REFUNDED: 'devuelto',
+};
+
 @Injectable()
 export class CatalogOrdersService {
   constructor(
@@ -284,7 +300,7 @@ export class CatalogOrdersService {
     }
     if (order.payment_method) {
       parts.push(
-        `Pago: ${order.payment_method} (${order.payment_status ?? 'PENDING'}).`,
+        `Pago: ${PAYMENT_METHOD_NOTE[order.payment_method] ?? order.payment_method} (${PAYMENT_STATUS_NOTE[order.payment_status ?? 'PENDING'] ?? order.payment_status}).`,
       );
     }
     return parts.join(' ');

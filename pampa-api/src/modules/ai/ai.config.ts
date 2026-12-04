@@ -39,6 +39,10 @@ export class AiConfigService {
   readonly chatMaxOutputTokens: number;
   /** gpt-5 reasoning effort. 'low' answers ERP questions well while keeping reasoning tokens (and cost/latency) small. */
   readonly reasoningEffort: ReasoningEffort;
+  /** gpt-5 output verbosity for chat replies. 'low' keeps answers short (output tokens are the most expensive ones) without cutting tool usage or reasoning. */
+  readonly chatVerbosity: 'low' | 'medium' | 'high';
+  /** Max characters kept from each prior conversation turn sent back to the model — long past answers are re-sent on every round otherwise. */
+  readonly maxContextTurnChars: number;
   /** Extraction responses are compact JSON, not prose — usually smaller than a chat reply, but a long product list needs headroom. */
   readonly extractionMaxOutputTokens: number;
   readonly rateLimitCompanyPerMinute: number;
@@ -64,6 +68,12 @@ export class AiConfigService {
     );
     this.reasoningEffort = (config.get<string>('AI_REASONING_EFFORT') ||
       'low') as ReasoningEffort;
+    const verbosity = config.get<string>('AI_CHAT_VERBOSITY');
+    this.chatVerbosity =
+      verbosity === 'medium' || verbosity === 'high' ? verbosity : 'low';
+    this.maxContextTurnChars = Number(
+      config.get<string>('AI_MAX_CONTEXT_TURN_CHARS') || 1200,
+    );
     this.extractionMaxOutputTokens = Number(
       config.get<string>('AI_EXTRACTION_MAX_OUTPUT_TOKENS') || 4000,
     );

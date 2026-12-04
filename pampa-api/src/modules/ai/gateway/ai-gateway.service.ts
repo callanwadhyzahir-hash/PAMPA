@@ -151,15 +151,19 @@ export class AiGatewayService {
     );
     await this.reserveQuota(context, estimate);
 
+    // Static prefix first (tools + system prompt) so the provider's prompt
+    // cache can reuse it; the date goes in its own short message right after
+    // (it only changes once a day).
     const messages: AiMessage[] = [
       { role: 'system', content: AI_SYSTEM_PROMPT },
+      { role: 'system', content: currentDateNote() },
       ...truncatedContext.map((turn): AiMessage => ({
         role: turn.role,
-        content: turn.content,
+        content: clip(turn.content, this.config.maxContextTurnChars),
       })),
       { role: 'user', content: message },
     ];
-    const toolDefinitions = this.tools.toDefinitions();
+    const toolDefinitions = this.tools.toDefinitions(context.permissions);
 
     const accumulatedUsage = zeroUsage();
     let costAccumulated = new Prisma.Decimal(0);
@@ -170,10 +174,16 @@ export class AiGatewayService {
 
     try {
       for (let round = 1; round <= this.config.maxToolRounds; round++) {
+        const isLastRound = round === this.config.maxToolRounds;
         const result = await provider.complete({
           messages,
           tools: toolDefinitions,
+          // On the last round the model must answer with what it already
+          // has — a tool call there would be paid for and never used.
+          toolChoice: isLastRound ? 'none' : 'auto',
           maxOutputTokens: this.config.chatMaxOutputTokens,
+          cacheKey: `pampa-chat:${context.companyId}`,
+          verbosity: this.config.chatVerbosity,
         });
 
         this.addUsage(accumulatedUsage, result.usage);
@@ -208,7 +218,7 @@ export class AiGatewayService {
           toolCalls: result.toolCalls,
         });
 
-        if (round === this.config.maxToolRounds) {
+        if (isLastRound) {
           // Out of rounds: don't execute more tools (there's no round left
           // for the model to see the results), answer with what we have.
           finalContent =
@@ -230,7 +240,14 @@ export class AiGatewayService {
           const toolContent = await this.executeToolCall(context, call);
           const proposal = this.proposalFrom(call, toolContent);
           if (proposal) actions.push(proposal);
-          messages.push(this.toolResultMessage(call, toolContent));
+          // The UI gets the full proposal (with ids); the model only needs
+          // the human-readable fields to summarize it.
+          messages.push(
+            this.toolResultMessage(
+              call,
+              proposal ? forModel(toolContent, proposal) : toolContent,
+            ),
+          );
         }
       }
 
@@ -695,6 +712,33 @@ export class AiGatewayService {
     });
     return { credits: this.credits.toCredits(costUsd), costUsd };
   }
+}
+
+const DATE_FORMATTER = new Intl.DateTimeFormat('es-AR', {
+  timeZone: 'America/Argentina/Buenos_Aires',
+  weekday: 'long',
+  year: 'numeric',
+  month: 'long',
+  day: 'numeric',
+});
+
+/** Lets the model resolve "hoy", "este mes", "la semana pasada" without asking (and without an extra round). */
+function currentDateNote(now = new Date()): string {
+  return `Fecha actual: ${DATE_FORMATTER.format(now)}.`;
+}
+
+function clip(text: string, maxChars: number): string {
+  return text.length <= maxChars ? text : `${text.slice(0, maxChars)}…`;
+}
+
+/** Tool output as the model sees it: the proposal without internal ids (UUIDs cost tokens and the model never uses them). */
+function forModel(content: unknown, proposal: AiActionProposal): unknown {
+  const slim: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(proposal)) {
+    if (key === 'id' || /Id$/.test(key)) continue;
+    slim[key] = value;
+  }
+  return { ...(content as Record<string, unknown>), proposal: slim };
 }
 
 function errorCodeOf(error: AiDomainError): string {

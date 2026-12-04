@@ -34,6 +34,12 @@ export interface AiCompleteRequest {
   maxOutputTokens: number;
   /** 'json' asks the provider's native structured-output mode for a single JSON object — used by extraction calls (see AiGatewayService.extractProducts), never by the chat tool-calling loop. */
   responseFormat?: 'text' | 'json';
+  /** 'none' keeps the tools in the (cached) prompt prefix but forces a plain-text answer — used on the last tool-calling round. Defaults to 'auto'. */
+  toolChoice?: 'auto' | 'none';
+  /** Groups requests that share a prompt prefix so the provider's prompt cache hits more often (cheaper cached input tokens). */
+  cacheKey?: string;
+  /** Output verbosity hint (gpt-5 family). Lower = fewer output tokens. */
+  verbosity?: 'low' | 'medium' | 'high';
 }
 
 export type AiFinishReason = 'stop' | 'tool_calls' | 'length';

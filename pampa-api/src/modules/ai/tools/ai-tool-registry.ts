@@ -36,8 +36,17 @@ export class AiToolRegistry {
     return [...this.tools.values()];
   }
 
-  toDefinitions(): AiToolDefinition[] {
-    return this.list().map((tool) => ({
+  /**
+   * Definitions sent to the model. With `permissions`, only the tools the
+   * user may actually run are offered — a tool the user can't use only costs
+   * prompt tokens and a wasted round ending in PERMISSION_DENIED. Execution
+   * still re-checks the permission (see AiGatewayService.executeToolCall).
+   */
+  toDefinitions(permissions?: readonly string[]): AiToolDefinition[] {
+    const tools = permissions
+      ? this.list().filter((tool) => permissions.includes(tool.permission))
+      : this.list();
+    return tools.map((tool) => ({
       name: tool.name,
       description: tool.description,
       inputSchema: tool.inputSchema,

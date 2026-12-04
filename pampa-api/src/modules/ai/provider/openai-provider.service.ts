@@ -53,8 +53,13 @@ export class OpenAiProvider implements AiProvider {
         max_completion_tokens: request.maxOutputTokens,
         reasoning_effort: this.config.reasoningEffort,
         ...(request.tools?.length
-          ? { tools: request.tools.map(toOpenAiTool), tool_choice: 'auto' }
+          ? {
+              tools: request.tools.map(toOpenAiTool),
+              tool_choice: request.toolChoice ?? 'auto',
+            }
           : {}),
+        ...(request.cacheKey ? { prompt_cache_key: request.cacheKey } : {}),
+        ...(request.verbosity ? { verbosity: request.verbosity } : {}),
         ...(request.responseFormat === 'json'
           ? { response_format: { type: 'json_object' } }
           : {}),
@@ -127,7 +132,11 @@ function toOpenAiMessage(message: AiMessage): ChatMessage {
       return {
         role: 'tool',
         tool_call_id: message.toolCallId,
-        content: JSON.stringify(message.content),
+        // Compact JSON without null fields: every byte here is re-sent as
+        // input tokens on each following round of the tool loop.
+        content: JSON.stringify(message.content, (_key, value: unknown) =>
+          value === null ? undefined : value,
+        ),
       };
   }
 }

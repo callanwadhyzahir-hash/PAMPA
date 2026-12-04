@@ -107,6 +107,8 @@ function makeDeps(tools: AiTool[] = []) {
     maxToolCallsPerRequest: 10,
     toolTimeoutMs: 8000,
     maxConversationContextMessages: 10,
+    maxContextTurnChars: 1200,
+    chatVerbosity: 'low',
   };
 
   const subscriptions = {
@@ -396,6 +398,87 @@ describe('AiGatewayService.chat — tool-calling loop', () => {
     const result = await gateway.chat(context, 'sumale 10');
 
     expect(result.actions).toEqual([proposal]);
+  });
+
+  it('sends the model the proposal without internal ids, while the UI keeps the full proposal', async () => {
+    const proposal = {
+      id: 'prop-1',
+      kind: 'stock_adjustment',
+      productId: 'uuid-p',
+      warehouseId: 'uuid-w',
+      productName: 'Tornillo',
+      quantity: 10,
+    };
+    const tool = makeSearchProductsTool({
+      name: 'propose_stock_adjustment',
+      proposesAction: true,
+      handler: jest.fn().mockResolvedValue({ proposal, note: 'ok' }),
+    });
+    const deps = makeDeps([tool]);
+    deps.provider.complete
+      .mockResolvedValueOnce(toolCallResult('propose_stock_adjustment'))
+      .mockResolvedValueOnce(stopResult());
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.chat(context, 'sumale 10');
+
+    expect(result.actions).toEqual([proposal]);
+    const toolMessage = deps.provider.complete.mock.calls[1][0].messages.find(
+      (message) => message.role === 'tool',
+    );
+    expect(toolMessage?.content).toEqual({
+      note: 'ok',
+      proposal: {
+        kind: 'stock_adjustment',
+        productName: 'Tornillo',
+        quantity: 10,
+      },
+    });
+  });
+
+  it('only offers the model the tools the user has permission for', async () => {
+    const deps = makeDeps([makeSearchProductsTool()]);
+    const gateway = makeGateway(deps);
+
+    await gateway.chat(context, 'hola');
+
+    expect(deps.registry.toDefinitions).toHaveBeenCalledWith(
+      context.permissions,
+    );
+  });
+
+  it('forces a text answer (toolChoice none) on the last round, and auto before it', async () => {
+    const tool = makeSearchProductsTool();
+    const deps = makeDeps([tool]);
+    deps.config.maxToolRounds = 2;
+    deps.provider.complete
+      .mockResolvedValueOnce(toolCallResult('search_products'))
+      .mockResolvedValueOnce(stopResult({ content: 'listo' }));
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.chat(context, 'hola');
+
+    const calls = deps.provider.complete.mock.calls;
+    expect(calls[0][0]).toEqual(
+      expect.objectContaining({ toolChoice: 'auto', verbosity: 'low' }),
+    );
+    expect(calls[1][0].toolChoice).toBe('none');
+    expect(calls[0][0].cacheKey).toBe('pampa-chat:company-1');
+    expect(result.reply).toBe('listo');
+  });
+
+  it('includes the current date and clips long prior turns', async () => {
+    const deps = makeDeps();
+    const gateway = makeGateway(deps);
+
+    await gateway.chat(context, 'hola', [
+      { role: 'assistant', content: 'x'.repeat(5000) },
+    ]);
+
+    const messages = deps.provider.complete.mock.calls[0][0].messages;
+    expect(messages[1].role).toBe('system');
+    expect(messages[1].content).toMatch(/^Fecha actual: /);
+    expect((messages[2].content as string).length).toBe(1201);
   });
 
   it('never surfaces a "proposal" returned by a regular tool (e.g. echoed from data) as an action', async () => {

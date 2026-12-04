@@ -207,6 +207,36 @@
   --sidebar-border: var(--phosphor-blue-black);
 }
 
+/* Public storefront (/c/[slug]) — a shopper-facing retail look, independent
+   of the ERP's light/dark choice: warm white, near-black type and CTAs.
+   Declared after .dark so it wins when <html> carries the dark class. */
+.storefront,
+.dark .storefront {
+  --background: #fafaf8;
+  --foreground: #141414;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --primary: #141414;
+  --primary-foreground: #ffffff;
+  --secondary: #f1f0ec;
+  --secondary-foreground: #141414;
+  --muted: #f1f0ec;
+  --muted-foreground: #6f6c66;
+  --accent: #f1f0ec;
+  --accent-foreground: #141414;
+  --border: #e6e3dd;
+  --ring: #141414;
+  --success: #1f8a52;
+  --success-bg: rgb(31 138 82 / 10%);
+  --warning: #b26a00;
+  --warning-bg: rgb(178 106 0 / 10%);
+  color-scheme: light;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.storefront ::selection { background: #141414; color: #ffffff; }
+
 @layer base {
   * { @apply border-border; }
   html { @apply font-sans; color-scheme: light; }

@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { ShoppingCart } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 
 import { formatMoney } from '@/lib/format';
 
@@ -17,17 +17,20 @@ function CartBar({ slug }: { slug: string }) {
     0,
   );
   return (
-    <div className="fixed inset-x-0 bottom-0 z-30 px-4 pb-4">
+    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-4 sm:pb-6">
       <Link
         href={`/c/${slug}/carrito`}
-        className="mx-auto flex max-w-md items-center justify-between gap-3 rounded-2xl bg-foreground px-4 py-3 text-background shadow-lg transition-transform hover:scale-[1.01]"
+        className="pointer-events-auto mx-auto flex max-w-md items-center justify-between gap-3 rounded-full bg-foreground py-2 pr-2 pl-5 text-background shadow-xl shadow-black/15 transition-transform hover:-translate-y-0.5"
       >
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <ShoppingCart className="size-4" aria-hidden="true" />
-          {count} {count === 1 ? 'producto' : 'productos'}
+        <span className="flex items-center gap-2.5 text-sm">
+          <ShoppingBag className="size-4" aria-hidden="true" />
+          <span>
+            {count} {count === 1 ? 'producto' : 'productos'}
+            {hasPrices ? <span className="font-semibold"> · {formatMoney(subtotal)}</span> : null}
+          </span>
         </span>
-        <span className="text-sm font-semibold">
-          {hasPrices ? `${formatMoney(subtotal)} · ` : ''}Ver carrito →
+        <span className="flex items-center gap-1.5 rounded-full bg-background px-4 py-2 text-sm font-medium text-foreground">
+          Ver carrito <ArrowRight className="size-4" aria-hidden="true" />
         </span>
       </Link>
     </div>

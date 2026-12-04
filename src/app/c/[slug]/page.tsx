@@ -2,12 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CreditCard, PackageX, SearchX, Store, Truck } from 'lucide-react';
+import { ChevronDown, PackageX, Search, SearchX, Store } from 'lucide-react';
 
-import { LoadingState } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { formatMoney } from '@/lib/format';
 import {
   storefrontService,
   type ProductSort,
@@ -17,7 +14,8 @@ import {
 
 import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
-import { ProductCard } from './_lib/product-card';
+import { buildPerks } from './_lib/perks';
+import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
 const SORT_LABEL: Record<ProductSort, string> = {
   relevance: 'Destacados',
@@ -26,6 +24,18 @@ const SORT_LABEL: Record<ProductSort, string> = {
   name: 'Nombre (A-Z)',
   newest: 'Más nuevos',
 };
+
+const GRID = 'grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4';
+
+function ProductGridSkeleton({ count = 8 }: { count?: number }) {
+  return (
+    <div className={GRID} aria-hidden="true">
+      {Array.from({ length: count }, (_, index) => (
+        <ProductCardSkeleton key={index} />
+      ))}
+    </div>
+  );
+}
 
 export default function StorefrontHomePage() {
   const params = useParams<{ slug: string }>();
@@ -39,7 +49,9 @@ export default function StorefrontHomePage() {
   const [products, setProducts] = useState<StorefrontProduct[]>([]);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   useEffect(() => {
     if (!catalog) return;
@@ -62,6 +74,7 @@ export default function StorefrontHomePage() {
           setProducts(result.items);
           setPage(1);
           setPages(result.pagination.pages);
+          setTotal(result.pagination.total);
         })
         .catch(() => setProducts([]))
         .finally(() => setLoading(false));
@@ -71,160 +84,217 @@ export default function StorefrontHomePage() {
 
   async function loadMore() {
     const next = page + 1;
-    const result = await storefrontService.listProducts(slug, {
-      search: search.trim() || undefined,
-      categoryId: categoryId || undefined,
-      page: next,
-      sort,
-    });
-    setProducts((current) => [...current, ...result.items]);
-    setPage(next);
+    setLoadingMore(true);
+    try {
+      const result = await storefrontService.listProducts(slug, {
+        search: search.trim() || undefined,
+        categoryId: categoryId || undefined,
+        page: next,
+        sort,
+      });
+      setProducts((current) => [...current, ...result.items]);
+      setPage(next);
+    } finally {
+      setLoadingMore(false);
+    }
   }
 
-  if (catalogLoading) return <LoadingState label="Cargando catálogo" />;
+  if (catalogLoading) {
+    return (
+      <div className="space-y-10 px-4 pt-10 sm:px-6">
+        <div className="space-y-3">
+          <div className="h-9 w-64 max-w-full animate-pulse rounded-md bg-secondary" />
+          <div className="h-4 w-96 max-w-full animate-pulse rounded bg-secondary" />
+        </div>
+        <ProductGridSkeleton />
+      </div>
+    );
+  }
 
   if (notFound || !catalog) {
     return (
-      <div className="flex min-h-[70vh] flex-col items-center justify-center gap-3 px-6 text-center">
-        <Store className="size-10 text-muted-foreground" aria-hidden="true" />
-        <h1 className="text-lg font-semibold">Catálogo no disponible</h1>
-        <p className="text-sm text-muted-foreground">
-          Este enlace no existe o el negocio todavía no activó su catálogo público.
+      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 px-6 text-center">
+        <span className="flex size-14 items-center justify-center rounded-full bg-secondary">
+          <Store className="size-6 text-muted-foreground" aria-hidden="true" />
+        </span>
+        <h1 className="font-display text-xl font-semibold tracking-tight">Tienda no disponible</h1>
+        <p className="max-w-sm text-sm text-muted-foreground">
+          Este enlace no existe o el negocio todavía no activó su tienda online.
         </p>
       </div>
     );
   }
 
-  const checkout = catalog.checkout;
-  const onlinePayment = checkout?.paymentMethods.find((m) => m.method === 'MERCADOPAGO');
-  const bestDiscount = Math.max(0, ...(checkout?.paymentMethods.map((m) => m.discountPercent) ?? [0]));
-  const perks = [
-    onlinePayment
-      ? {
-          icon: CreditCard,
-          text:
-            onlinePayment.maxInstallments && onlinePayment.maxInstallments > 1
-              ? `Pagá en hasta ${onlinePayment.maxInstallments} cuotas con Mercado Pago`
-              : 'Pagá online con Mercado Pago',
-        }
-      : null,
-    bestDiscount > 0
-      ? { icon: CreditCard, text: `${bestDiscount}% de descuento pagando por transferencia o efectivo` }
-      : null,
-    checkout?.delivery.freeShippingFrom
-      ? { icon: Truck, text: `Envío gratis desde ${formatMoney(checkout.delivery.freeShippingFrom)}` }
-      : checkout?.delivery.nationwide
-        ? { icon: Truck, text: 'Envíos a todo el país' }
-        : null,
-  ].filter((perk): perk is { icon: typeof Truck; text: string } => perk !== null);
+  const perks = buildPerks(catalog.checkout);
+  const activeCategory = categories.find((category) => category.id === categoryId);
+  const filtering = Boolean(search.trim() || categoryId);
 
   return (
-    <div className="space-y-5 px-4 pt-4 pb-20">
-      <section className="space-y-1.5">
-        <h1 className="text-xl font-semibold sm:text-2xl">{catalog.displayName}</h1>
+    <div className="pb-24">
+      <section className="border-b border-border px-4 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-10">
+        <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+          Tienda online
+        </p>
+        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
+          {catalog.displayName}
+        </h1>
         {catalog.description ? (
-          <p className="max-w-2xl text-sm text-muted-foreground">{catalog.description}</p>
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
+            {catalog.description}
+          </p>
+        ) : null}
+
+        {perks.length > 0 ? (
+          <ul className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:gap-3 lg:grid-cols-4">
+            {perks.map((perk) => (
+              <li
+                key={perk.title}
+                className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-3 sm:gap-3 sm:p-4"
+              >
+                <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-secondary sm:flex">
+                  <perk.icon className="size-4" aria-hidden="true" />
+                </span>
+                <perk.icon className="mt-0.5 size-4 shrink-0 sm:hidden" aria-hidden="true" />
+                <span className="min-w-0">
+                  <span className="block text-xs font-semibold sm:text-sm">{perk.title}</span>
+                  <span className="hidden text-xs leading-relaxed text-muted-foreground sm:block">
+                    {perk.detail}
+                  </span>
+                </span>
+              </li>
+            ))}
+          </ul>
         ) : null}
       </section>
 
-      {perks.length > 0 ? (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4">
-          {perks.map((perk) => (
-            <span
-              key={perk.text}
-              className="flex shrink-0 items-center gap-1.5 rounded-full border border-border bg-secondary/60 px-3 py-1.5 text-xs font-medium"
+      <div className="sticky top-16 z-30 border-b border-border bg-background/90 backdrop-blur-md sm:top-[72px]">
+        <div className="flex items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+          <label className="relative min-w-0 flex-1">
+            <span className="sr-only">Buscar productos</span>
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              placeholder="Buscar productos"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="h-11 w-full rounded-full border border-border bg-card pr-4 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus:border-foreground focus:ring-1 focus:ring-foreground"
+            />
+          </label>
+          <label className="relative shrink-0">
+            <span className="sr-only">Ordenar productos</span>
+            <select
+              value={sort}
+              onChange={(event) => setSort(event.target.value as ProductSort)}
+              className="h-11 w-36 appearance-none rounded-full border border-border bg-card pr-9 pl-4 text-sm outline-none focus:border-foreground sm:w-48"
             >
-              <perk.icon className="size-3.5 text-primary" aria-hidden="true" />
-              {perk.text}
-            </span>
-          ))}
+              {(Object.keys(SORT_LABEL) as ProductSort[]).map((key) => (
+                <option key={key} value={key}>
+                  {SORT_LABEL[key]}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              className="pointer-events-none absolute top-1/2 right-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+          </label>
         </div>
-      ) : null}
 
-      <div className="flex gap-2">
-        <Input
-          type="search"
-          placeholder="Buscar productos…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="h-11 flex-1"
-        />
-        <select
-          value={sort}
-          onChange={(event) => setSort(event.target.value as ProductSort)}
-          className="h-11 shrink-0 rounded-md border border-input bg-background px-2 text-sm"
-          aria-label="Ordenar productos"
-        >
-          {(Object.keys(SORT_LABEL) as ProductSort[]).map((key) => (
-            <option key={key} value={key}>
-              {SORT_LABEL[key]}
-            </option>
-          ))}
-        </select>
+        {categories.length > 0 ? (
+          <nav
+            aria-label="Categorías"
+            className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+          >
+            {[{ id: '', name: 'Todo' }, ...categories].map((category) => {
+              const active = categoryId === category.id;
+              return (
+                <button
+                  key={category.id || 'all'}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setCategoryId(category.id)}
+                  className={`h-9 shrink-0 rounded-full border px-4 text-sm transition-colors ${
+                    active
+                      ? 'border-foreground bg-foreground text-background'
+                      : 'border-border bg-card text-foreground hover:border-foreground/40'
+                  }`}
+                >
+                  {category.name}
+                </button>
+              );
+            })}
+          </nav>
+        ) : null}
       </div>
 
-      {categories.length > 0 ? (
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-          <button
-            type="button"
-            onClick={() => setCategoryId('')}
-            className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${
-              categoryId === '' ? 'bg-primary text-primary-foreground' : 'bg-secondary text-foreground'
-            }`}
-          >
-            Todas
-          </button>
-          {categories.map((category) => (
-            <button
-              key={category.id}
-              type="button"
-              onClick={() => setCategoryId(category.id)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-medium ${
-                categoryId === category.id
-                  ? 'bg-primary text-primary-foreground'
-                  : 'bg-secondary text-foreground'
-              }`}
-            >
-              {category.name}
-            </button>
-          ))}
-        </div>
-      ) : null}
-
-      {loading ? (
-        <LoadingState label="Buscando productos" />
-      ) : products.length === 0 ? (
-        <div className="flex flex-col items-center gap-2 py-16 text-center">
-          {search || categoryId ? (
-            <>
-              <SearchX className="size-8 text-muted-foreground" aria-hidden="true" />
-              <p className="text-sm text-muted-foreground">
-                No encontramos productos para tu búsqueda.
-              </p>
-            </>
-          ) : (
-            <>
-              <PackageX className="size-8 text-muted-foreground" aria-hidden="true" />
-              <p className="text-sm text-muted-foreground">Todavía no hay productos publicados.</p>
-            </>
-          )}
-        </div>
-      ) : (
-        <>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-            {products.map((product) => (
-              <ProductCard key={product.id} slug={slug} product={product} />
-            ))}
-          </div>
-          {page < pages ? (
-            <div className="flex justify-center pb-4">
-              <Button type="button" variant="outline" onClick={() => void loadMore()}>
-                Ver más productos
-              </Button>
-            </div>
+      <section className="px-4 pt-6 sm:px-6 sm:pt-8">
+        <div className="mb-5 flex items-baseline justify-between gap-3">
+          <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">
+            {search.trim()
+              ? `Resultados para “${search.trim()}”`
+              : (activeCategory?.name ?? 'Todos los productos')}
+          </h2>
+          {!loading && products.length > 0 ? (
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {total} {total === 1 ? 'producto' : 'productos'}
+            </span>
           ) : null}
-        </>
-      )}
+        </div>
+
+        {loading ? (
+          <ProductGridSkeleton />
+        ) : products.length === 0 ? (
+          <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border py-20 text-center">
+            {filtering ? (
+              <SearchX className="size-8 text-muted-foreground" aria-hidden="true" />
+            ) : (
+              <PackageX className="size-8 text-muted-foreground" aria-hidden="true" />
+            )}
+            <p className="text-sm text-muted-foreground">
+              {filtering
+                ? 'No encontramos productos para tu búsqueda.'
+                : 'Todavía no hay productos publicados.'}
+            </p>
+            {filtering ? (
+              <Button
+                type="button"
+                variant="outline"
+                className="rounded-full"
+                onClick={() => {
+                  setSearch('');
+                  setCategoryId('');
+                }}
+              >
+                Ver todos los productos
+              </Button>
+            ) : null}
+          </div>
+        ) : (
+          <>
+            <div className={GRID}>
+              {products.map((product, index) => (
+                <ProductCard key={product.id} slug={slug} product={product} priority={index < 4} />
+              ))}
+            </div>
+            {page < pages ? (
+              <div className="flex justify-center pt-10">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full px-8"
+                  disabled={loadingMore}
+                  onClick={() => void loadMore()}
+                >
+                  {loadingMore ? 'Cargando…' : 'Ver más productos'}
+                </Button>
+              </div>
+            ) : null}
+          </>
+        )}
+      </section>
       <CartBar slug={slug} />
     </div>
   );

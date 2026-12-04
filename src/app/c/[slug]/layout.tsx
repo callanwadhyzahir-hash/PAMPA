@@ -1,122 +1,213 @@
 'use client';
 
-import { type ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CreditCard, MessageCircle, ShoppingCart, Store, Truck } from 'lucide-react';
+import { Mail, MessageCircle, ShoppingBag } from 'lucide-react';
 
 import { useStickyDocumentTitle } from '@/hooks/use-document-title';
-import { formatMoney } from '@/lib/format';
 import { buildWhatsAppUrl, normalizeWhatsappDigits } from '@/lib/whatsapp';
 
 import { CartProvider, useCart } from './_lib/cart-context';
 import { CatalogProvider, useCatalog } from './_lib/catalog-context';
+import { buildPerks } from './_lib/perks';
+
+function StoreMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
+  const { catalog } = useCatalog();
+  const name = catalog?.displayName ?? '';
+  const box = size === 'lg' ? 'size-12 text-lg' : 'size-9 text-sm';
+  if (catalog?.logoUrl) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element -- external merchant logo, arbitrary host
+      <img
+        src={catalog.logoUrl}
+        alt={name}
+        className={`${box} shrink-0 rounded-full border border-border object-cover`}
+      />
+    );
+  }
+  return (
+    <span
+      aria-hidden="true"
+      className={`${box} flex shrink-0 items-center justify-center rounded-full bg-foreground font-semibold uppercase text-background`}
+    >
+      {name.trim().charAt(0) || '·'}
+    </span>
+  );
+}
+
+function AnnouncementBar() {
+  const { catalog } = useCatalog();
+  const perks = buildPerks(catalog?.checkout).slice(0, 2);
+  if (perks.length === 0) return null;
+  return (
+    <div className="bg-foreground text-background">
+      <p className="mx-auto flex max-w-6xl items-center justify-center gap-x-6 truncate px-4 py-2 text-center text-[11px] font-medium tracking-wide uppercase sm:text-xs">
+        {perks.map((perk, index) => (
+          <span key={perk.title} className={index > 0 ? 'hidden sm:inline' : undefined}>
+            {perk.title}
+          </span>
+        ))}
+      </p>
+    </div>
+  );
+}
 
 function StorefrontHeader({ slug }: { slug: string }) {
   const { catalog } = useCatalog();
   const { count } = useCart();
-
-  useStickyDocumentTitle(
-    catalog?.displayName ? `${catalog.displayName} · Catálogo` : null,
-  );
-
-  return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur">
-      <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4">
-        <Link href={`/c/${slug}`} className="flex min-w-0 items-center gap-2">
-          {catalog?.logoUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element -- external merchant logo, arbitrary host
-            <img
-              src={catalog.logoUrl}
-              alt={catalog.displayName}
-              className="size-8 shrink-0 rounded-full object-cover"
-            />
-          ) : (
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-              <Store className="size-4" aria-hidden="true" />
-            </span>
-          )}
-          <span className="truncate font-semibold">{catalog?.displayName ?? 'Catálogo'}</span>
-        </Link>
-        <Link
-          href={`/c/${slug}/carrito`}
-          className="relative flex size-10 shrink-0 items-center justify-center rounded-full text-foreground hover:bg-secondary"
-          aria-label={`Carrito, ${count} artículo${count === 1 ? '' : 's'}`}
-        >
-          <ShoppingCart className="size-5" aria-hidden="true" />
-          {count > 0 ? (
-            <span className="absolute -top-0.5 -right-0.5 flex size-4.5 items-center justify-center rounded-full bg-primary text-[10px] font-semibold text-primary-foreground">
-              {count > 9 ? '9+' : count}
-            </span>
-          ) : null}
-        </Link>
-      </div>
-    </header>
-  );
-}
-
-function StorefrontFooter() {
-  const { catalog } = useCatalog();
-  const checkout = catalog?.checkout;
-  const online = checkout?.paymentMethods.some((m) => m.method === 'MERCADOPAGO');
   const whatsapp = normalizeWhatsappDigits(catalog?.whatsapp);
 
+  useStickyDocumentTitle(catalog?.displayName ? `${catalog.displayName} · Tienda online` : null);
+
   return (
-    <footer className="border-t border-border">
-      {checkout ? (
-        <div className="mx-auto grid max-w-5xl gap-3 px-4 py-5 text-xs text-muted-foreground sm:grid-cols-3">
-          <div className="flex items-start gap-2">
-            <CreditCard className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
-            <span>
-              {online
-                ? 'Pagá con tarjeta de crédito, débito, dinero en cuenta o efectivo con Mercado Pago.'
-                : 'Coordinás el pago directamente con el comercio.'}
-            </span>
-          </div>
-          <div className="flex items-start gap-2">
-            <Truck className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
-            <span>
-              {checkout.delivery.nationwide
-                ? 'Envíos a todo el país.'
-                : checkout.delivery.localDelivery
-                  ? 'Envío a domicilio en la zona.'
-                  : 'Retiro en el local.'}
-              {checkout.delivery.freeShippingFrom
-                ? ` Envío gratis desde ${formatMoney(checkout.delivery.freeShippingFrom)}.`
-                : ''}
-            </span>
-          </div>
+    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6">
+        <Link href={`/c/${slug}`} className="flex min-w-0 items-center gap-3">
+          <StoreMark />
+          <span className="truncate font-display text-base font-semibold tracking-tight sm:text-lg">
+            {catalog?.displayName ?? ''}
+          </span>
+        </Link>
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {whatsapp ? (
             <a
               href={buildWhatsAppUrl(whatsapp, `Hola ${catalog?.displayName ?? ''}, tengo una consulta.`)}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex items-start gap-2 hover:text-foreground"
+              className="hidden items-center gap-2 rounded-full px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:flex"
             >
-              <MessageCircle className="mt-0.5 size-4 shrink-0 text-foreground" aria-hidden="true" />
-              <span>¿Dudas? Escribinos por WhatsApp.</span>
+              <MessageCircle className="size-4" aria-hidden="true" />
+              Ayuda
             </a>
           ) : null}
+          <Link
+            href={`/c/${slug}/carrito`}
+            className="relative flex items-center gap-2 rounded-full px-3 py-2 text-sm font-medium transition-colors hover:bg-secondary"
+            aria-label={`Carrito, ${count} artículo${count === 1 ? '' : 's'}`}
+          >
+            <ShoppingBag className="size-5" aria-hidden="true" />
+            <span className="hidden sm:inline">Carrito</span>
+            {count > 0 ? (
+              <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-foreground px-1.5 text-[11px] font-semibold text-background">
+                {count > 99 ? '99+' : count}
+              </span>
+            ) : null}
+          </Link>
         </div>
-      ) : null}
-      <p className="px-4 pb-6 pt-2 text-center text-xs text-muted-foreground">
-        Tienda online gestionada con PAMPA
-      </p>
+      </div>
+    </header>
+  );
+}
+
+function StorefrontFooter({ slug }: { slug: string }) {
+  const { catalog } = useCatalog();
+  const perks = buildPerks(catalog?.checkout);
+  const whatsapp = normalizeWhatsappDigits(catalog?.whatsapp);
+
+  return (
+    <footer className="mt-16 border-t border-border bg-card">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
+        <div className="space-y-3">
+          <Link href={`/c/${slug}`} className="flex items-center gap-3">
+            <StoreMark />
+            <span className="font-display text-lg font-semibold tracking-tight">
+              {catalog?.displayName ?? ''}
+            </span>
+          </Link>
+          {catalog?.description ? (
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">
+              {catalog.description}
+            </p>
+          ) : null}
+        </div>
+
+        {perks.length > 0 ? (
+          <div className="space-y-3">
+            <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+              Comprá tranquilo
+            </h2>
+            <ul className="space-y-2.5 text-sm">
+              {perks.map((perk) => (
+                <li key={perk.title} className="flex items-start gap-2.5">
+                  <perk.icon className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <span>{perk.title}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
+        {whatsapp || catalog?.contactEmail ? (
+          <div className="space-y-3">
+            <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+              Contacto
+            </h2>
+            <ul className="space-y-2.5 text-sm">
+              {whatsapp ? (
+                <li>
+                  <a
+                    href={buildWhatsAppUrl(whatsapp, `Hola ${catalog?.displayName ?? ''}, tengo una consulta.`)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-2.5 hover:underline"
+                  >
+                    <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+                    WhatsApp
+                  </a>
+                </li>
+              ) : null}
+              {catalog?.contactEmail ? (
+                <li>
+                  <a
+                    href={`mailto:${catalog.contactEmail}`}
+                    className="flex items-center gap-2.5 break-all hover:underline"
+                  >
+                    <Mail className="size-4 shrink-0" aria-hidden="true" />
+                    {catalog.contactEmail}
+                  </a>
+                </li>
+              ) : null}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+      <div className="border-t border-border">
+        <p className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-5 text-xs text-muted-foreground sm:flex-row sm:justify-between sm:px-6">
+          <span>
+            © {new Date().getFullYear()} {catalog?.displayName ?? ''}
+          </span>
+          <span>Tienda online con PAMPA</span>
+        </p>
+      </div>
     </footer>
   );
+}
+
+/**
+ * Puts the storefront palette on <body> too, so overscroll areas and portals
+ * (image zoom, dialogs) match the store instead of the ERP's dark theme.
+ */
+function useStorefrontBody() {
+  useEffect(() => {
+    document.body.classList.add('storefront');
+    return () => document.body.classList.remove('storefront');
+  }, []);
 }
 
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
+  useStorefrontBody();
 
   return (
     <CatalogProvider slug={slug}>
       <CartProvider slug={slug}>
-        <div className="flex min-h-full flex-col bg-background">
+        <div className="storefront flex min-h-screen flex-col antialiased">
+          <AnnouncementBar />
           <StorefrontHeader slug={slug} />
-          <main className="mx-auto w-full max-w-5xl flex-1 pb-10">{children}</main>
-          <StorefrontFooter />
+          <main className="mx-auto w-full max-w-6xl flex-1">{children}</main>
+          <StorefrontFooter slug={slug} />
         </div>
       </CartProvider>
     </CatalogProvider>

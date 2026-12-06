@@ -5,8 +5,10 @@ import { useState } from "react";
 
 const links = [
   { href: "#producto", label: "Producto" },
-  { href: "#funciones", label: "Funciones" },
-  { href: "#operacion", label: "Operación" },
+  { href: "#tienda", label: "Tienda online" },
+  { href: "#ia", label: "PAMPA IA" },
+  { href: "#plan", label: "Plan" },
+  { href: "#preguntas", label: "Preguntas" },
 ];
 
 export function LandingHeader() {
@@ -21,7 +23,7 @@ export function LandingHeader() {
           <span className="font-display text-subheading font-medium tracking-[-0.02em] text-phosphor-white">PAMPA</span>
         </a>
 
-        <nav className="hidden items-center gap-8 md:flex" aria-label="Navegación principal">
+        <nav className="hidden items-center gap-7 lg:flex" aria-label="Navegación principal">
           {links.map((link) => (
             <a key={link.href} href={link.href} className="text-body-sm text-sage-60 transition-colors duration-300 ease-out hover:text-phosphor-white">
               {link.label}
@@ -37,13 +39,13 @@ export function LandingHeader() {
             href="/register"
             className="inline-flex items-center justify-center rounded-full bg-lime-pulse px-4 py-2 text-body-sm font-medium text-void-black transition-colors duration-300 ease-out hover:bg-mint-frost"
           >
-            Empezar con PAMPA
+            Crear mi cuenta
           </a>
         </div>
 
         <button
           type="button"
-          className="grid size-10 place-items-center text-phosphor-white md:hidden"
+          className="grid size-10 place-items-center text-phosphor-white lg:hidden"
           aria-label={isOpen ? "Cerrar menú" : "Abrir menú"}
           aria-expanded={isOpen}
           aria-controls="mobile-navigation"
@@ -54,7 +56,7 @@ export function LandingHeader() {
       </div>
 
       {isOpen && (
-        <nav id="mobile-navigation" className="border-t border-phosphor-blue-black bg-ground-iron px-5 py-4 md:hidden" aria-label="Navegación móvil">
+        <nav id="mobile-navigation" className="border-t border-phosphor-blue-black bg-ground-iron px-5 py-4 lg:hidden" aria-label="Navegación móvil">
           <div className="mx-auto grid max-w-[1280px] gap-1">
             {links.map((link) => (
               <a key={link.href} href={link.href} onClick={closeMenu} className="py-3 text-body-sm text-sage-60 hover:text-phosphor-white">
@@ -65,7 +67,7 @@ export function LandingHeader() {
               Iniciar sesión
             </a>
             <a href="/register" onClick={closeMenu} className="mt-2 rounded-full bg-lime-pulse px-4 py-3 text-center text-body-sm font-medium text-void-black">
-              Empezar con PAMPA
+              Crear mi cuenta
             </a>
           </div>
         </nav>

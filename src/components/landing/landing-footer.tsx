@@ -1,3 +1,5 @@
+import { LEGAL } from "@/lib/legal";
+
 export function LandingFooter() {
   return (
     <footer className="bg-ground-iron">
@@ -6,10 +8,12 @@ export function LandingFooter() {
           <p className="font-display text-subheading font-medium tracking-[-0.02em] text-phosphor-white">
             PAMPA<span className="text-lime-pulse">.</span>
           </p>
-          <p className="mt-2 text-sage-60">Gestión comercial para tu negocio</p>
+          <p className="mt-2 text-sage-60">Ventas, stock y tienda online para tu negocio</p>
         </div>
         <div className="text-sage-60">
-          <p>pampa-erp.com</p>
+          <a href={`mailto:${LEGAL.contactEmail}`} className="hover:text-phosphor-white">
+            {LEGAL.contactEmail}
+          </a>
           <nav className="mt-2 flex flex-col gap-1">
             {[
               ["/terminos", "Términos y Condiciones"],

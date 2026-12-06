@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     template: "%s · PAMPA",
   },
   description:
-    "PAMPA centraliza ventas, stock, clientes y pagos en un solo sistema. El sistema desde el que manejás tu negocio.",
+    "PAMPA une punto de venta, stock, clientes y tienda online con Mercado Pago y envíos a todo el país. Con asistente de IA e integración con Mercado Libre.",
   alternates: {
     canonical: "/",
   },
@@ -40,13 +40,13 @@ export const metadata: Metadata = {
     siteName: "PAMPA",
     title: "PAMPA — Gestión comercial para tu negocio",
     description:
-      "Ventas, stock, clientes y pagos en un solo sistema. Escaneá, controlá tu inventario y vendé más rápido con PAMPA.",
+      "Vendé en el local y online con un solo sistema: punto de venta, stock, tienda online con Mercado Pago, envíos y PAMPA IA.",
   },
   twitter: {
     card: "summary_large_image",
     title: "PAMPA — Gestión comercial para tu negocio",
     description:
-      "Ventas, stock, clientes y pagos en un solo sistema. Escaneá, controlá tu inventario y vendé más rápido con PAMPA.",
+      "Vendé en el local y online con un solo sistema: punto de venta, stock, tienda online con Mercado Pago, envíos y PAMPA IA.",
   },
 };
 

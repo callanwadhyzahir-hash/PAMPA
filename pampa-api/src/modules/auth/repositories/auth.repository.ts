@@ -19,6 +19,8 @@ const authenticatedUserSelect = {
       id: true,
       name: true,
       is_active: true,
+      business_vertical: true,
+      business_profile: true,
     },
   },
   user_role: {

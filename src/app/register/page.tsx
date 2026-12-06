@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle, MailCheck } from "lucide-react";
 
 import { AuthShowcase } from "@/components/auth/auth-showcase";
+import { BusinessQuestionnaire, describeBusinessSetup, type BusinessSetup } from "@/components/auth/business-questionnaire";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ApiError } from "@/services/api";
@@ -19,17 +20,20 @@ export default function RegisterPage() {
   const [accepted, setAccepted] = useState(false);
   const [error, setError] = useState("");
   const [registeredEmail, setRegisteredEmail] = useState<string | null>(null);
+  const [business, setBusiness] = useState<BusinessSetup | null>(null);
+  const [editingBusiness, setEditingBusiness] = useState(true);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     setError("");
+    if (!business) return setEditingBusiness(true);
     if (!accepted) return setError("Debés aceptar los Términos y Condiciones y la Política de privacidad.");
     setSubmitting(true);
     try {
       const email = String(form.get("email"));
       const password = String(form.get("password"));
-      await authService.register({ firstName: String(form.get("firstName")), lastName: String(form.get("lastName")), companyName: String(form.get("companyName")), taxId: String(form.get("taxId")), email, password, acceptedTermsVersion: LEGAL.termsVersion });
+      await authService.register({ firstName: String(form.get("firstName")), lastName: String(form.get("lastName")), companyName: String(form.get("companyName")), taxId: String(form.get("taxId")), email, password, acceptedTermsVersion: LEGAL.termsVersion, businessVertical: business.vertical, businessProfile: business.profile });
       // The account is created but unverified — logging in now would fail
       // with EMAIL_NOT_VERIFIED, so we show the "check your email" screen
       // instead of attempting an automatic login.
@@ -48,14 +52,32 @@ export default function RegisterPage() {
         <div className="w-full max-w-md">
           {registeredEmail ? (
             <CheckEmailPanel email={registeredEmail} />
+          ) : editingBusiness || !business ? (
+            <>
+              <BusinessQuestionnaire
+                initial={business}
+                onComplete={(setup) => {
+                  setBusiness(setup);
+                  setEditingBusiness(false);
+                }}
+              />
+              <p className="mt-8 text-center text-sm text-muted-foreground">¿Ya tenés cuenta? <Link className="font-medium text-foreground hover:underline" href="/login">Iniciar sesión</Link></p>
+            </>
           ) : (
             <>
               <h2 className="text-heading-sm font-medium tracking-[-0.02em]">Crear cuenta</h2>
               <p className="mt-2 text-body-sm text-muted-foreground">Configurá tu empresa y empezá a trabajar con PAMPA.</p>
-              <div className="mt-6 rounded-lg border border-success/20 bg-success-bg px-4 py-3 text-body-sm text-success">Sin datos de demostración · un administrador habilita tu cuenta antes de usarla</div>
+              <div className="mt-6 flex items-start justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-3">
+                <div>
+                  <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Tu negocio</p>
+                  <p className="mt-1 text-body-sm text-foreground">{describeBusinessSetup(business)}</p>
+                </div>
+                <button type="button" onClick={() => setEditingBusiness(true)} className="shrink-0 text-body-sm font-medium text-primary hover:underline">Cambiar</button>
+              </div>
+              <div className="mt-3 rounded-lg border border-success/20 bg-success-bg px-4 py-3 text-body-sm text-success">Sin datos de demostración · un administrador habilita tu cuenta antes de usarla</div>
               <form onSubmit={submit} className="mt-6 space-y-4">
                 <div className="grid grid-cols-2 gap-3"><Field name="firstName" label="Nombre" placeholder="Juan" /><Field name="lastName" label="Apellido" placeholder="Pérez" /></div>
-                <Field name="companyName" label="Nombre de tu negocio" placeholder="Ej. Distribuidora Norte" />
+                <Field name="companyName" label="Nombre de tu negocio" placeholder={business.vertical === "APPLE" ? "Ej. iStore Centro" : "Ej. Distribuidora Norte"} />
                 <Field name="taxId" label="CUIT" placeholder="30712345678" inputMode="numeric" />
                 <Field name="email" label="Email" placeholder="nombre@empresa.com" type="email" />
                 <div>

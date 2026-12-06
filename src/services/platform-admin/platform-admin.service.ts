@@ -1,4 +1,5 @@
 import { apiFetch } from "@/services/api";
+import type { AppleBusinessProfile, BusinessVertical } from "@/types/auth";
 
 interface ApiEnvelope<T> {
   data: T;
@@ -68,6 +69,8 @@ export interface PlatformCompanyDetail {
   name: string;
   legalName: string | null;
   taxId: string;
+  businessVertical: BusinessVertical;
+  businessProfile: AppleBusinessProfile | null;
   email: string | null;
   phone: string | null;
   isActive: boolean;

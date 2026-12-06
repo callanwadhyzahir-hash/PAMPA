@@ -1,3 +1,7 @@
+import type {
+  BusinessProfile,
+  BusinessVertical,
+} from '../core/companies/business-profile';
 import type { SecurityContext } from './types/security-context';
 
 export interface AuthenticatedUser {
@@ -10,6 +14,8 @@ export interface AuthenticatedUser {
   company: {
     id: string;
     name: string;
+    businessVertical: BusinessVertical;
+    businessProfile: BusinessProfile;
   };
   roles: string[];
   permissions: string[];

@@ -1,3 +1,12 @@
+export type BusinessVertical = "GENERAL" | "APPLE";
+
+export interface AppleBusinessProfile {
+  activity: "SALES" | "SALES_AND_REPAIR";
+  salesChannel: "RETAIL" | "RETAIL_AND_WHOLESALE" | "WHOLESALE";
+  acceptsTradeIns: boolean;
+  priceCurrency: "ARS" | "USD" | "BOTH";
+}
+
 export interface AuthUser {
   id: string;
   companyId: string;
@@ -8,6 +17,8 @@ export interface AuthUser {
   company: {
     id: string;
     name: string;
+    businessVertical: BusinessVertical;
+    businessProfile: AppleBusinessProfile | null;
   };
   roles: string[];
   permissions: string[];

@@ -239,6 +239,8 @@ model company {
   website                  String?                    @db.VarChar(255)
   logo_url                 String?
   is_active                Boolean                    @default(true)
+  business_vertical        String                     @default("GENERAL") @db.VarChar(20)
+  business_profile         Json?
   created_at               DateTime                   @default(now()) @db.Timestamptz(6)
   updated_at               DateTime                   @default(now()) @db.Timestamptz(6)
   branch                   branch[]

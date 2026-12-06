@@ -346,6 +346,8 @@ export class PlatformAdminRepository {
         email: true,
         phone: true,
         is_active: true,
+        business_vertical: true,
+        business_profile: true,
         created_at: true,
         updated_at: true,
         _count: {
@@ -392,6 +394,8 @@ export class PlatformAdminRepository {
       email: company.email,
       phone: company.phone,
       isActive: company.is_active,
+      businessVertical: company.business_vertical,
+      businessProfile: company.business_profile,
       createdAt: company.created_at,
       updatedAt: company.updated_at,
       counts: {

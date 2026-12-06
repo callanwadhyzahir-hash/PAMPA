@@ -1,17 +1,46 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  IsBoolean,
+  IsDefined,
   IsEmail,
   IsIn,
+  IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
+  ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
+import {
+  APPLE_ACTIVITIES,
+  BUSINESS_VERTICALS,
+  PRICE_CURRENCIES,
+  SALES_CHANNELS,
+  type AppleBusinessProfile,
+  type BusinessVertical,
+} from '../../core/companies/business-profile';
 import { CURRENT_TERMS_VERSION } from '../legal/terms-version';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+export class AppleBusinessProfileDto implements AppleBusinessProfile {
+  @IsIn(APPLE_ACTIVITIES, { message: 'Indicá a qué se dedica tu negocio.' })
+  activity!: AppleBusinessProfile['activity'];
+
+  @IsIn(SALES_CHANNELS, { message: 'Indicá si vendés mayorista o minorista.' })
+  salesChannel!: AppleBusinessProfile['salesChannel'];
+
+  @IsBoolean()
+  acceptsTradeIns!: boolean;
+
+  @IsIn(PRICE_CURRENCIES, {
+    message: 'Indicá en qué moneda manejás tus precios.',
+  })
+  priceCurrency!: AppleBusinessProfile['priceCurrency'];
+}
 
 export class RegisterDto {
   @Transform(trim)
@@ -60,4 +89,16 @@ export class RegisterDto {
     message: 'Debés aceptar los Términos y la Política de privacidad vigentes.',
   })
   acceptedTermsVersion!: string;
+
+  /** Defaults to GENERAL so older clients keep registering unchanged. */
+  @IsOptional()
+  @IsIn(BUSINESS_VERTICALS, { message: 'Elegí el rubro de tu negocio.' })
+  businessVertical?: BusinessVertical;
+
+  /** Required for the APPLE vertical, ignored otherwise. */
+  @ValidateIf((dto: RegisterDto) => dto.businessVertical === 'APPLE')
+  @IsDefined({ message: 'Completá las preguntas sobre tu negocio.' })
+  @ValidateNested()
+  @Type(() => AppleBusinessProfileDto)
+  businessProfile?: AppleBusinessProfileDto;
 }

@@ -2,6 +2,10 @@ import { ConflictException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
+import type {
+  BusinessProfile,
+  BusinessVertical,
+} from '../../core/companies/business-profile';
 import {
   ROLE_PERMISSION_MATRIX,
   SYSTEM_ROLES,
@@ -20,6 +24,8 @@ export class RegistrationRepository {
     email: string;
     passwordHash: string;
     termsVersion: string;
+    businessVertical: BusinessVertical;
+    businessProfile: BusinessProfile;
   }) {
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -63,6 +69,10 @@ export class RegistrationRepository {
             name: input.companyName,
             tax_id: input.taxId,
             is_active: false,
+            business_vertical: input.businessVertical,
+            business_profile: input.businessProfile
+              ? { ...input.businessProfile }
+              : Prisma.DbNull,
           },
         });
         const user = await tx.user.create({

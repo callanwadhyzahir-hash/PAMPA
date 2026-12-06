@@ -22,6 +22,16 @@ export class RegistrationService {
       email: dto.email,
       passwordHash,
       termsVersion: dto.acceptedTermsVersion,
+      businessVertical: dto.businessVertical ?? 'GENERAL',
+      businessProfile:
+        dto.businessVertical === 'APPLE' && dto.businessProfile
+          ? {
+              activity: dto.businessProfile.activity,
+              salesChannel: dto.businessProfile.salesChannel,
+              acceptsTradeIns: dto.businessProfile.acceptsTradeIns,
+              priceCurrency: dto.businessProfile.priceCurrency,
+            }
+          : null,
     });
 
     // Runs after the tenant/OWNER transaction has committed: a transient

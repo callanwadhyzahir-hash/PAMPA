@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { describeBusinessSetup } from "@/components/auth/business-questionnaire";
 import { ApiError } from "@/services/api";
 import {
   platformAdminService,
@@ -90,6 +91,9 @@ export default function AdminCompanyDetailPage() {
           <p className="mt-1 text-body-sm text-muted-foreground">
             Creada el {formatDateTime(company.createdAt)}
             {company.taxId ? ` · CUIT ${company.taxId}` : ""}
+          </p>
+          <p className="mt-1 text-body-sm text-muted-foreground">
+            Rubro: {describeBusinessSetup({ vertical: company.businessVertical, profile: company.businessProfile ?? undefined })}
           </p>
         </div>
         {isOwnCompany ? (

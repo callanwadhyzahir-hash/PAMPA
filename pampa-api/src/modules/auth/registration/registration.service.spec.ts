@@ -80,4 +80,45 @@ describe('RegistrationService', () => {
       }),
     );
   });
+
+  it('stores GENERAL with no profile when the vertical is omitted', async () => {
+    repository.create.mockResolvedValue(createdTenant);
+    const service = new RegistrationService(
+      repository as unknown as RegistrationRepository,
+      { sendVerification: jest.fn() } as unknown as EmailVerificationService,
+    );
+
+    await service.register(dto);
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        businessVertical: 'GENERAL',
+        businessProfile: null,
+      }),
+    );
+  });
+
+  it('stores the Apple onboarding answers for the APPLE vertical', async () => {
+    repository.create.mockResolvedValue(createdTenant);
+    const service = new RegistrationService(
+      repository as unknown as RegistrationRepository,
+      { sendVerification: jest.fn() } as unknown as EmailVerificationService,
+    );
+    const businessProfile = {
+      activity: 'SALES_AND_REPAIR' as const,
+      salesChannel: 'RETAIL_AND_WHOLESALE' as const,
+      acceptsTradeIns: true,
+      priceCurrency: 'USD' as const,
+    };
+
+    await service.register({
+      ...dto,
+      businessVertical: 'APPLE',
+      businessProfile,
+    });
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({ businessVertical: 'APPLE', businessProfile }),
+    );
+  });
 });

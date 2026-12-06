@@ -1,5 +1,5 @@
 import { ApiError, apiFetch } from "@/services/api";
-import type { ApiEnvelope, AuthUser } from "@/types/auth";
+import type { ApiEnvelope, AppleBusinessProfile, AuthUser, BusinessVertical } from "@/types/auth";
 
 /**
  * The global backend exception filter only forwards `message` and `details`
@@ -31,6 +31,8 @@ export interface RegisterAccount {
   email: string;
   password: string;
   acceptedTermsVersion: string;
+  businessVertical: BusinessVertical;
+  businessProfile?: AppleBusinessProfile;
 }
 
 export const authService = {

@@ -3,6 +3,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsIn,
   IsNumber,
   IsOptional,
   IsString,
@@ -10,17 +11,32 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
 export class SaleItemInputDto {
+  /** Not needed for serialized device lines (deviceId). */
+  @ValidateIf((item: SaleItemInputDto) => !item.deviceId)
   @IsUUID()
   productId!: string;
+
+  /** A serialized unit (IMEI) from the Apple vertical: quantity is always 1. */
+  @IsOptional()
+  @IsUUID()
+  deviceId?: string;
+
+  /** Device lines only: retail (default) or wholesale USD price. */
+  @IsOptional()
+  @IsIn(['RETAIL', 'WHOLESALE'])
+  priceList?: 'RETAIL' | 'WHOLESALE';
 
   @IsOptional()
   @IsUUID()
   variantId?: string;
 
+  /** Ignored for device lines (always 1). */
+  @ValidateIf((item: SaleItemInputDto) => !item.deviceId)
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0.001)

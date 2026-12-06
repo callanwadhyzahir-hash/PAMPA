@@ -1,0 +1,134 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+
+import { CurrentSecurityContext } from '../../auth/decorators/current-security-context.decorator';
+import { Public } from '../../auth/decorators/public.decorator';
+import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
+import type { SecurityContext } from '../../auth/types/security-context';
+import { APPLE_PERMISSIONS } from '../apple.permissions';
+import {
+  AddRepairNoteDto,
+  AddRepairPartDto,
+  ChangeRepairStatusDto,
+  ChargeRepairDto,
+  CreateRepairDto,
+  UpdateRepairDto,
+} from './dto/repair.dto';
+import { RepairsService } from './repairs.service';
+
+@ApiTags('Apple')
+@ApiCookieAuth('pampa_access')
+@Controller('apple/repairs')
+export class RepairsController {
+  constructor(private readonly service: RepairsService) {}
+
+  @Get()
+  @RequirePermissions(APPLE_PERMISSIONS.repairsRead)
+  findAll(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Query('status') status?: string,
+    @Query('search') search?: string,
+  ) {
+    return this.service.findAll(context, { status, search });
+  }
+
+  @Get(':id')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsRead)
+  findOne(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.findOne(context, id);
+  }
+
+  @Post()
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  create(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Body() input: CreateRepairDto,
+  ) {
+    return this.service.create(context, input);
+  }
+
+  @Patch(':id')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  update(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateRepairDto,
+  ) {
+    return this.service.update(context, id, input);
+  }
+
+  @Post(':id/status')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  changeStatus(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: ChangeRepairStatusDto,
+  ) {
+    return this.service.changeStatus(context, id, input);
+  }
+
+  @Post(':id/notes')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  addNote(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: AddRepairNoteDto,
+  ) {
+    return this.service.addNote(context, id, input);
+  }
+
+  @Post(':id/parts')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  addPart(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: AddRepairPartDto,
+  ) {
+    return this.service.addPart(context, id, input);
+  }
+
+  @Delete(':id/parts/:partId')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage)
+  removePart(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('partId', ParseUUIDPipe) partId: string,
+  ) {
+    return this.service.removePart(context, id, partId);
+  }
+
+  @Post(':id/charge')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage, 'sales.create')
+  charge(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: ChargeRepairDto,
+  ) {
+    return this.service.charge(context, id, input);
+  }
+}
+
+@ApiTags('Apple')
+@Public()
+@Controller('public/repairs')
+export class PublicRepairsController {
+  constructor(private readonly service: RepairsService) {}
+
+  @Get(':token')
+  track(@Param('token') token: string) {
+    return this.service.track(token.slice(0, 64));
+  }
+}

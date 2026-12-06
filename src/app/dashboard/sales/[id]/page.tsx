@@ -39,6 +39,14 @@ import {
   type Sale,
 } from '@/services/commercial/sales.service';
 import { formatQuantity } from '@/lib/format';
+import { useUsdRate } from '@/components/apple/hooks';
+import {
+  EMPTY_TRADE_IN,
+  TradeInFields,
+  toTradeInInput,
+  tradeInError,
+  type TradeInState,
+} from '@/components/apple/trade-in-fields';
 
 export default function SaleDetailPage() {
   const params = useParams<{ id: string }>();
@@ -51,6 +59,9 @@ export default function SaleDetailPage() {
   const [amount, setAmount] = useState('');
   const [method, setMethod] = useState('CASH');
   const [reference, setReference] = useState('');
+  const [tradeIn, setTradeIn] = useState<TradeInState>(EMPTY_TRADE_IN);
+  const isApple = user?.company.businessVertical === 'APPLE';
+  const { rate } = useUsdRate();
 
   async function load() {
     setLoading(true);
@@ -112,20 +123,35 @@ export default function SaleDetailPage() {
 
   async function pay(event: FormEvent) {
     event.preventDefault();
+    const isTradeIn = method === 'TRADE_IN';
+    if (isTradeIn) {
+      const problem = tradeInError(tradeIn);
+      if (problem) {
+        setError(problem);
+        return;
+      }
+    }
     setSaving(true);
     setError(null);
     try {
       await paymentsService.create(params.id, {
         items: [
-          {
-            method,
-            amount: Number(amount),
-            reference: reference || undefined,
-          },
+          isTradeIn
+            ? {
+                method,
+                amount: Number(tradeIn.amount),
+                tradeIn: toTradeInInput(tradeIn),
+              }
+            : {
+                method,
+                amount: Number(amount),
+                reference: reference || undefined,
+              },
         ],
       });
       setPaymentOpen(false);
       setAmount('');
+      setTradeIn(EMPTY_TRADE_IN);
       await load();
     } catch (reason) {
       setError(message(reason));
@@ -307,7 +333,13 @@ export default function SaleDetailPage() {
         </>
       ) : null}
       <Dialog open={paymentOpen} onOpenChange={setPaymentOpen}>
-        <DialogContent>
+        <DialogContent
+          className={
+            method === 'TRADE_IN'
+              ? 'max-h-[92vh] overflow-y-auto sm:max-w-2xl'
+              : undefined
+          }
+        >
           <form onSubmit={pay}>
             <DialogHeader>
               <DialogTitle>Registrar pago</DialogTitle>
@@ -330,13 +362,27 @@ export default function SaleDetailPage() {
                   <option value="MERCADO_PAGO_MANUAL">
                     Mercado Pago manual
                   </option>
+                  {isApple ? (
+                    <option value="TRADE_IN">
+                      Equipo en parte de pago (canje)
+                    </option>
+                  ) : null}
                   <option value="OTHER">Otro</option>
                 </select>
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              {method === 'TRADE_IN' ? (
+                <TradeInFields
+                  value={tradeIn}
+                  onChange={setTradeIn}
+                  rate={rate}
+                />
+              ) : null}
+              <label
+                className={`space-y-1.5 text-sm font-medium ${method === 'TRADE_IN' ? 'hidden' : ''}`}
+              >
                 <span>Importe</span>
                 <Input
-                  required
+                  required={method !== 'TRADE_IN'}
                   type="number"
                   min="0.01"
                   max={balance}
@@ -345,7 +391,9 @@ export default function SaleDetailPage() {
                   onChange={(event) => setAmount(event.target.value)}
                 />
               </label>
-              <label className="space-y-1.5 text-sm font-medium">
+              <label
+                className={`space-y-1.5 text-sm font-medium ${method === 'TRADE_IN' ? 'hidden' : ''}`}
+              >
                 <span>Referencia</span>
                 <Input
                   value={reference}

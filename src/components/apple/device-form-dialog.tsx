@@ -1,0 +1,280 @@
+'use client';
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { LoaderCircle } from 'lucide-react';
+
+import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import {
+  APPLE_CAPACITIES,
+  APPLE_COLORS,
+  APPLE_MODELS,
+  CONDITION_LABELS,
+  ars,
+  isValidImei,
+  toArs,
+} from '@/lib/apple';
+import {
+  devicesService,
+  type Device,
+  type DeviceCondition,
+  type DeviceGrade,
+  type DeviceInput,
+} from '@/services/apple/apple.service';
+import type { Warehouse } from '@/services/inventory/warehouses.service';
+
+interface FormState {
+  imei: string;
+  serialNumber: string;
+  model: string;
+  capacity: string;
+  color: string;
+  condition: DeviceCondition;
+  grade: string;
+  batteryHealth: string;
+  costUsd: string;
+  priceUsd: string;
+  wholesalePriceUsd: string;
+  warehouseId: string;
+  supplier: string;
+  warrantyDays: string;
+  origin: 'PURCHASE' | 'CONSIGNMENT';
+  notes: string;
+}
+
+const EMPTY: FormState = {
+  imei: '',
+  serialNumber: '',
+  model: '',
+  capacity: '',
+  color: '',
+  condition: 'NEW_SEALED',
+  grade: '',
+  batteryHealth: '',
+  costUsd: '',
+  priceUsd: '',
+  wholesalePriceUsd: '',
+  warehouseId: '',
+  supplier: '',
+  warrantyDays: '365',
+  origin: 'PURCHASE',
+  notes: '',
+};
+
+function fromDevice(device: Device & { notes?: string | null }): FormState {
+  return {
+    imei: device.imei ?? '',
+    serialNumber: device.serial_number ?? '',
+    model: device.model,
+    capacity: device.capacity ?? '',
+    color: device.color ?? '',
+    condition: device.condition,
+    grade: device.grade ?? '',
+    batteryHealth: device.battery_health?.toString() ?? '',
+    costUsd: Number(device.cost_usd).toString(),
+    priceUsd: Number(device.price_usd).toString(),
+    wholesalePriceUsd: device.wholesale_price_usd ? Number(device.wholesale_price_usd).toString() : '',
+    warehouseId: device.warehouse?.id ?? '',
+    supplier: device.supplier ?? '',
+    warrantyDays: device.warranty_days.toString(),
+    origin: device.origin === 'CONSIGNMENT' ? 'CONSIGNMENT' : 'PURCHASE',
+    notes: device.notes ?? '',
+  };
+}
+
+export function DeviceFormDialog({
+  open,
+  onOpenChange,
+  device,
+  warehouses,
+  rate,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  device?: (Device & { notes?: string | null }) | null;
+  warehouses: Warehouse[];
+  rate: number | null;
+  onSaved: (device: Device) => void;
+}) {
+  const [form, setForm] = useState<FormState>(EMPTY);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [keepOpen, setKeepOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => {
+      setError(null);
+      setForm(device ? fromDevice(device) : { ...EMPTY, warehouseId: warehouses.find((w) => w.is_main)?.id ?? warehouses[0]?.id ?? '' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [open, device, warehouses]);
+
+  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => setForm((current) => ({ ...current, [key]: value }));
+  const imeiDigits = form.imei.replace(/\D/g, '');
+  const imeiError = imeiDigits && !isValidImei(imeiDigits) ? (imeiDigits.length === 15 ? 'El dígito verificador no coincide: revisá el IMEI.' : `Tiene ${imeiDigits.length} dígitos, deben ser 15.`) : null;
+  const isNew = form.condition === 'NEW_SEALED' || form.condition === 'NEW_OPEN';
+  const cost = Number(form.costUsd) || 0;
+  const price = Number(form.priceUsd) || 0;
+  const margin = price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (imeiError) return setError(imeiError);
+    if (!imeiDigits && !form.serialNumber.trim()) return setError('Indicá el IMEI o el número de serie.');
+    setSaving(true);
+    setError(null);
+    const input: DeviceInput = {
+      imei: imeiDigits || undefined,
+      serialNumber: form.serialNumber.trim() || undefined,
+      model: form.model.trim(),
+      capacity: form.capacity || undefined,
+      color: form.color || undefined,
+      condition: form.condition,
+      grade: !isNew && form.grade ? (form.grade as DeviceGrade) : undefined,
+      batteryHealth: form.batteryHealth ? Number(form.batteryHealth) : undefined,
+      costUsd: cost,
+      priceUsd: price,
+      wholesalePriceUsd: form.wholesalePriceUsd ? Number(form.wholesalePriceUsd) : undefined,
+      warehouseId: form.warehouseId || undefined,
+      origin: form.origin,
+      supplier: form.supplier.trim() || undefined,
+      warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : undefined,
+      notes: form.notes.trim() || undefined,
+    };
+    try {
+      const saved = device ? await devicesService.update(device.id, input) : await devicesService.create(input);
+      onSaved(saved);
+      if (!device && keepOpen) {
+        // Same batch: keep model, prices and supplier; clear identity fields.
+        setForm((current) => ({ ...current, imei: '', serialNumber: '', batteryHealth: '', notes: '' }));
+        window.setTimeout(() => document.getElementById('device-imei')?.focus(), 0);
+      } else {
+        onOpenChange(false);
+      }
+    } catch (reason) {
+      setError(errorMessage(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-2xl">
+        <form onSubmit={submit} className="space-y-5">
+          <DialogHeader>
+            <DialogTitle>{device ? 'Editar equipo' : 'Cargar equipo'}</DialogTitle>
+            <DialogDescription>Escaneá el IMEI con la pistola o la cámara, o escribilo. Validamos el dígito verificador para evitar errores.</DialogDescription>
+          </DialogHeader>
+
+          <datalist id="apple-models">{APPLE_MODELS.map((model) => <option key={model} value={model} />)}</datalist>
+          <datalist id="apple-colors">{APPLE_COLORS.map((color) => <option key={color} value={color} />)}</datalist>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="IMEI" error={imeiError} hint={imeiDigits.length === 15 && !imeiError ? 'IMEI válido ✓' : 'Marcá *#06# en el equipo para verlo.'}>
+              <Input id="device-imei" autoFocus inputMode="numeric" value={form.imei} onChange={(e) => set('imei', e.target.value)} placeholder="35 123456 789012 3" className="font-mono" />
+            </Field>
+            <Field label="Número de serie" hint="Obligatorio si no tiene IMEI (Mac, AirPods).">
+              <Input value={form.serialNumber} onChange={(e) => set('serialNumber', e.target.value.toUpperCase())} className="font-mono" />
+            </Field>
+            <Field label="Modelo" className="sm:col-span-2">
+              <Input required list="apple-models" value={form.model} onChange={(e) => set('model', e.target.value)} placeholder="iPhone 15 Pro" />
+            </Field>
+            <Field label="Capacidad">
+              <select className={selectClass} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}>
+                <option value="">—</option>
+                {APPLE_CAPACITIES.map((capacity) => <option key={capacity}>{capacity}</option>)}
+              </select>
+            </Field>
+            <Field label="Color">
+              <Input list="apple-colors" value={form.color} onChange={(e) => set('color', e.target.value)} />
+            </Field>
+            <Field label="Condición">
+              <select className={selectClass} value={form.condition} onChange={(e) => set('condition', e.target.value as DeviceCondition)}>
+                {Object.entries(CONDITION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Grado">
+                <select className={selectClass} value={form.grade} disabled={isNew} onChange={(e) => set('grade', e.target.value)}>
+                  <option value="">—</option>
+                  {['A+', 'A', 'B', 'C'].map((grade) => <option key={grade}>{grade}</option>)}
+                </select>
+              </Field>
+              <Field label="Batería %">
+                <Input type="number" min={0} max={100} value={form.batteryHealth} onChange={(e) => set('batteryHealth', e.target.value)} placeholder={isNew ? '100' : '85'} />
+              </Field>
+            </div>
+          </div>
+
+          <div className="rounded-sm border border-border p-4">
+            <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Precios en dólares</p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+              <Field label="Costo USD">
+                <Input required type="number" min={0} step="0.01" value={form.costUsd} onChange={(e) => set('costUsd', e.target.value)} />
+              </Field>
+              <Field label="Precio venta USD" hint={rate && price ? `≈ ${ars(toArs(price, rate))}` : undefined}>
+                <Input required type="number" min={0} step="0.01" value={form.priceUsd} onChange={(e) => set('priceUsd', e.target.value)} />
+              </Field>
+              <Field label="Precio mayorista USD" hint="Para revendedores.">
+                <Input type="number" min={0} step="0.01" value={form.wholesalePriceUsd} onChange={(e) => set('wholesalePriceUsd', e.target.value)} />
+              </Field>
+            </div>
+            {margin !== null ? (
+              <p className={`mt-3 text-sm ${margin < 0 ? 'text-destructive' : 'text-muted-foreground'}`}>
+                Ganancia: USD {(price - cost).toFixed(2)} · margen {margin.toFixed(1)}%
+              </p>
+            ) : null}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Depósito">
+              <select className={selectClass} value={form.warehouseId} onChange={(e) => set('warehouseId', e.target.value)}>
+                <option value="">Sin asignar</option>
+                {warehouses.map((warehouse) => <option key={warehouse.id} value={warehouse.id}>{warehouse.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Proveedor">
+              <Input value={form.supplier} onChange={(e) => set('supplier', e.target.value)} />
+            </Field>
+            <Field label="Garantía (días)">
+              <Input type="number" min={0} max={3650} value={form.warrantyDays} onChange={(e) => set('warrantyDays', e.target.value)} />
+            </Field>
+            <Field label="Origen">
+              <select className={selectClass} value={form.origin} onChange={(e) => set('origin', e.target.value as FormState['origin'])}>
+                <option value="PURCHASE">Compra</option>
+                <option value="CONSIGNMENT">Consignación</option>
+              </select>
+            </Field>
+            <Field label="Notas" className="sm:col-span-2">
+              <Textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Detalles estéticos, accesorios incluidos…" />
+            </Field>
+          </div>
+
+          {error ? <Notice>{error}</Notice> : null}
+
+          <DialogFooter className="flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {!device ? (
+              <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
+                Cargar otro igual (mismo lote)
+              </label>
+            ) : <span />}
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
+              <Button type="submit" variant="lime" disabled={saving}>
+                {saving ? <LoaderCircle className="size-4 animate-spin" /> : null}
+                {device ? 'Guardar cambios' : 'Cargar equipo'}
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

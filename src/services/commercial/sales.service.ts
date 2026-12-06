@@ -1,5 +1,19 @@
 import { apiFetch } from '@/services/api';
 
+export interface TradeInDeviceInput {
+  imei?: string;
+  serialNumber?: string;
+  model: string;
+  capacity?: string;
+  color?: string;
+  condition?: 'NEW_SEALED' | 'NEW_OPEN' | 'USED' | 'REFURBISHED';
+  grade?: 'A+' | 'A' | 'B' | 'C';
+  batteryHealth?: number;
+  priceUsd?: number;
+  needsRepair?: boolean;
+  notes?: string;
+}
+
 interface ApiEnvelope<T> {
   data: T;
 }
@@ -119,9 +133,11 @@ export const salesService = {
     clientId?: string;
     notes?: string;
     items: Array<{
-      productId: string;
+      productId?: string;
+      deviceId?: string;
+      priceList?: 'RETAIL' | 'WHOLESALE';
       variantId?: string;
-      quantity: number;
+      quantity?: number;
       discountPercent?: number;
     }>;
   }) {
@@ -167,7 +183,12 @@ export const paymentsService = {
   async create(
     saleId: string,
     input: {
-      items: Array<{ method: string; amount: number; reference?: string }>;
+      items: Array<{
+        method: string;
+        amount: number;
+        reference?: string;
+        tradeIn?: TradeInDeviceInput;
+      }>;
       notes?: string;
     },
   ) {

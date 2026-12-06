@@ -51,3 +51,26 @@ Fecha: 2026-12-06. Fuente principal: sitio público de CocosCRM (cocoscrm.com, p
 6. **Garantía**: plazo por equipo y comprobante de garantía imprimible.
 7. **Panel personalizado**: menú, textos del dashboard y PAMPA IA con vocabulario del rubro
    (IMEI, batería, canje, reparaciones) según `businessVertical`.
+
+## Implementado (sprint 2026-12-06)
+
+Los 7 puntos de la propuesta están implementados (punto 7 sin PAMPA IA todavía):
+
+- **Backend** (`pampa-api/src/modules/apple`, migración `20261206120000_apple_vertical`): equipos por IMEI con
+  validación Luhn, historial por equipo, cotización USD (manual o dolarapi.com en vivo), venta de equipos dentro de la
+  venta estándar (productos internos `PAMPA-EQUIPO` / `PAMPA-SERVICIO-TECNICO`, precio congelado al crear el borrador),
+  lista mayorista, garantía calculada al confirmar, plan canje como medio de pago `TRADE_IN` (da de alta el usado),
+  órdenes de servicio con estados, repuestos que mueven stock, cobro que genera la venta, seguimiento público
+  `/public/repairs/:token`, resumen `/apple/summary` y `PUT /business-profile`.
+- **Frontend** (`src/app/dashboard/apple`, `src/components/apple`): menú "Apple" solo para `businessVertical = APPLE`
+  (servicio técnico solo con `SALES_AND_REPAIR`), panel en el inicio, stock de equipos con margen y días en stock,
+  alta con "cargar otro igual", importación pegando desde Excel, ficha con certificado de garantía imprimible, POS
+  "Vender equipo" (escaneo de IMEI, accesorios, minorista/mayorista, canje y cobro en un paso), órdenes con checklist
+  de ingreso, comprobante imprimible, WhatsApp con mensaje según estado, página pública `/r/[token]`, consulta por
+  IMEI con estado de garantía, cotizaciones de mercado con un clic, canje en el diálogo de pago y tarjeta "Rubro del
+  negocio" en Mi empresa.
+- **Deploy**: requiere aplicar ambas migraciones y `npm run rbac:bootstrap` en producción antes del push (los permisos
+  `apple.*` no se sincronizan al arrancar).
+
+Pendiente: PAMPA IA con vocabulario del rubro, cobro en USD billete como moneda separada, margen sobre cotización de
+mercado ("blue + $X").

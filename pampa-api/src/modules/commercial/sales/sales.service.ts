@@ -6,10 +6,54 @@ import {
 import { Prisma } from '@prisma/client';
 
 import type { SecurityContext } from '../../auth/types/security-context';
+import {
+  currentUsdRate,
+  money,
+  requireUsdRate,
+} from '../../apple/shared/exchange-rate';
+import {
+  SELLABLE_STATUSES,
+  deviceCode,
+  deviceLabel,
+  type DeviceStatus,
+} from '../../apple/shared/devices';
+import {
+  ensureInternalProduct,
+  isInternalProductCode,
+} from '../../apple/shared/internal-products';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { CreateSaleDto, SaleItemInputDto } from './dto/create-sale.dto';
 import { SaleRepository } from './repositories/sale.repository';
+
+/**
+ * A sale line as the service handles it. The price/name/code overrides are
+ * internal only (repair charges, re-confirming device lines): the HTTP DTO
+ * never exposes them and the global ValidationPipe rejects unknown fields.
+ */
+export type SaleLineInput = SaleItemInputDto & {
+  unitPriceOverride?: Prisma.Decimal;
+  nameOverride?: string;
+  codeOverride?: string;
+};
+
+export type SaleInput = Omit<CreateSaleDto, 'items'> & {
+  items: SaleLineInput[];
+};
+
+interface SaleDevice {
+  id: string;
+  model: string;
+  capacity: string | null;
+  color: string | null;
+  condition: string;
+  grade: string | null;
+  imei: string | null;
+  serial_number: string | null;
+  status: string;
+  price_usd: Prisma.Decimal;
+  wholesale_price_usd: Prisma.Decimal | null;
+}
 
 @Injectable()
 export class SalesService {
@@ -47,7 +91,7 @@ export class SalesService {
   async createTx(
     tx: Parameters<SaleRepository['findProducts']>[0],
     context: SecurityContext,
-    input: CreateSaleDto,
+    input: SaleInput,
   ) {
     await this.assertResources(
       tx,
@@ -89,12 +133,26 @@ export class SalesService {
       const calculation = await this.calculate(
         tx,
         context.companyId,
-        sale.sale_item.map((item) => ({
-          productId: item.product_id,
-          variantId: item.variant_id ?? undefined,
-          quantity: item.quantity.toNumber(),
-          discountPercent: item.discount_percent.toNumber(),
-        })),
+        sale.sale_item.map((item): SaleLineInput => {
+          // Device and internal-service lines keep the price agreed when the
+          // draft was created (USD rate may have moved since).
+          const fixedPrice =
+            item.device_id !== null || isInternalProductCode(item.product.code);
+          return {
+            productId: item.product_id,
+            variantId: item.variant_id ?? undefined,
+            deviceId: item.device_id ?? undefined,
+            quantity: item.quantity.toNumber(),
+            discountPercent: item.discount_percent.toNumber(),
+            ...(fixedPrice
+              ? {
+                  unitPriceOverride: item.unit_price,
+                  nameOverride: item.product_name,
+                  codeOverride: item.product_code,
+                }
+              : {}),
+          };
+        }),
         sale.sale_item.map((item) => item.id),
       );
 
@@ -141,6 +199,8 @@ export class SalesService {
           actorUserId: context.userId,
         });
       }
+
+      await this.markDevicesSold(tx, context, sale, calculation.items);
 
       await this.repository.confirm(
         tx,
@@ -259,6 +319,36 @@ export class SalesService {
           actorUserId: context.userId,
         });
       }
+      for (const item of sale.sale_item) {
+        if (!item.device_id) continue;
+        const released = await tx.device.updateMany({
+          where: {
+            id: item.device_id,
+            company_id: context.companyId,
+            sale_id: sale.id,
+          },
+          data: {
+            status: 'IN_STOCK',
+            sale_id: null,
+            sold_at: null,
+            sold_rate: null,
+            sold_price_usd: null,
+            warranty_until: null,
+            updated_at: new Date(),
+          },
+        });
+        if (released.count) {
+          await tx.device_event.create({
+            data: {
+              company_id: context.companyId,
+              device_id: item.device_id,
+              event_type: 'SALE_CANCELLED',
+              description: `Venta VTA-${this.saleNumber(sale.sale_number)} anulada: el equipo vuelve al stock.`,
+              created_by: context.userId,
+            },
+          });
+        }
+      }
       await this.repository.cancel(
         tx,
         sale.id,
@@ -272,18 +362,26 @@ export class SalesService {
   private async calculate(
     tx: Parameters<SaleRepository['findProducts']>[0],
     companyId: string,
-    inputs: SaleItemInputDto[],
+    inputs: SaleLineInput[],
     existingIds?: string[],
   ) {
-    const uniqueKeys = new Set(
-      inputs.map((item) => `${item.productId}:${item.variantId ?? ''}`),
+    const keys = inputs.map((item) =>
+      item.deviceId
+        ? `device:${item.deviceId}`
+        : `${item.productId}:${item.variantId ?? ''}`,
     );
-    if (uniqueKeys.size !== inputs.length) {
+    if (new Set(keys).size !== inputs.length) {
       throw new ConflictException(
-        'Cada producto (o variante) debe aparecer una sola vez en la venta.',
+        'Cada producto (o variante o equipo) debe aparecer una sola vez en la venta.',
       );
     }
-    const uniqueProductIds = [...new Set(inputs.map((item) => item.productId))];
+    const devices = await this.resolveDevices(tx, companyId, inputs);
+    const lines = inputs.map((input) =>
+      input.deviceId
+        ? { ...input, productId: devices.productId!, quantity: 1 }
+        : input,
+    );
+    const uniqueProductIds = [...new Set(lines.map((item) => item.productId))];
     const products = await this.repository.findProducts(
       tx,
       companyId,
@@ -295,21 +393,33 @@ export class SalesService {
       );
     }
     const byId = new Map(products.map((product) => [product.id, product]));
-    const items = inputs.map((input, index) => {
+    const items = lines.map((input, index) => {
       const product = byId.get(input.productId)!;
-      const variant = input.variantId
-        ? product.product_variant.find((v) => v.id === input.variantId)
+      const device = input.deviceId
+        ? devices.byId.get(input.deviceId)
         : undefined;
-      if (input.variantId && !variant) {
+      const variant =
+        input.variantId && !device
+          ? product.product_variant.find((v) => v.id === input.variantId)
+          : undefined;
+      if (input.variantId && !device && !variant) {
         throw new NotFoundException(
           `La variante seleccionada para ${product.name} ya no está disponible.`,
         );
       }
+      const productName =
+        input.nameOverride ?? (device ? deviceLabel(device) : product.name);
+      const productCode =
+        input.codeOverride ?? (device ? deviceCode(device) : product.code);
       const quantity = new Prisma.Decimal(input.quantity);
-      const unitPrice = product.sale_price;
+      const unitPrice =
+        input.unitPriceOverride ??
+        (device
+          ? devices.priceFor(device, input.priceList)
+          : product.sale_price);
       if (unitPrice.lessThanOrEqualTo(0)) {
         throw new ConflictException(
-          `${product.name} no tiene un precio de venta válido.`,
+          `${productName} no tiene un precio de venta válido.`,
         );
       }
       const discountPercent = new Prisma.Decimal(input.discountPercent ?? 0);
@@ -322,9 +432,10 @@ export class SalesService {
         productId: product.id,
         variantId: variant?.id,
         variantLabel: variant?.label,
+        deviceId: device?.id,
         lineNumber: index + 1,
-        productName: product.name,
-        productCode: product.code,
+        productName,
+        productCode,
         quantity,
         unitPrice,
         taxRate: product.tax_rate,
@@ -357,6 +468,73 @@ export class SalesService {
     };
   }
 
+  /**
+   * Loads the serialized units (IMEI) of a sale. They are priced in USD and
+   * converted with the company's current rate; all of them hang from the
+   * company's internal "device" product.
+   */
+  private async resolveDevices(
+    tx: Parameters<SaleRepository['findProducts']>[0],
+    companyId: string,
+    inputs: SaleLineInput[],
+  ) {
+    const ids = inputs.flatMap((item) =>
+      item.deviceId ? [item.deviceId] : [],
+    );
+    const empty = new Map<string, SaleDevice>();
+    if (!ids.length) {
+      return {
+        byId: empty,
+        productId: undefined,
+        priceFor: (): Prisma.Decimal => new Prisma.Decimal(0),
+      };
+    }
+    const productId = await ensureInternalProduct(tx, companyId, 'DEVICE');
+    const found: SaleDevice[] = await tx.device.findMany({
+      where: { id: { in: ids }, company_id: companyId },
+      select: {
+        id: true,
+        model: true,
+        capacity: true,
+        color: true,
+        condition: true,
+        grade: true,
+        imei: true,
+        serial_number: true,
+        status: true,
+        price_usd: true,
+        wholesale_price_usd: true,
+      },
+    });
+    if (found.length !== ids.length) {
+      throw new NotFoundException(
+        'Uno o más equipos de la venta ya no existen.',
+      );
+    }
+    for (const device of found) {
+      if (!SELLABLE_STATUSES.includes(device.status as DeviceStatus)) {
+        throw new ConflictException(
+          `El equipo ${deviceLabel(device)} (${deviceCode(device)}) no está disponible para la venta.`,
+        );
+      }
+    }
+    const needsRate = inputs.some(
+      (item) => item.deviceId && !item.unitPriceOverride,
+    );
+    const rate = needsRate ? await requireUsdRate(tx, companyId) : undefined;
+    return {
+      byId: new Map(found.map((device) => [device.id, device])),
+      productId,
+      priceFor: (device: SaleDevice, priceList?: 'RETAIL' | 'WHOLESALE') => {
+        const usd =
+          priceList === 'WHOLESALE' && device.wholesale_price_usd
+            ? device.wholesale_price_usd
+            : device.price_usd;
+        return this.money(usd.mul(rate ?? 0));
+      },
+    };
+  }
+
   private async assertResources(
     tx: Parameters<SaleRepository['findResources']>[0],
     companyId: string,
@@ -374,6 +552,65 @@ export class SalesService {
     if (!branch) throw new NotFoundException('Sucursal no encontrada.');
     if (!warehouse) throw new NotFoundException('Depósito no encontrado.');
     if (!client) throw new NotFoundException('Cliente no encontrado.');
+  }
+
+  private async markDevicesSold(
+    tx: Parameters<SaleRepository['findProducts']>[0],
+    context: SecurityContext,
+    sale: { id: string; sale_number: bigint },
+    items: Array<{
+      deviceId?: string;
+      productCode: string;
+      total: Prisma.Decimal;
+    }>,
+  ) {
+    const lines = items.filter((item) => item.deviceId);
+    if (!lines.length) return;
+    const rate = await currentUsdRate(tx, context.companyId);
+    for (const line of lines) {
+      const deviceId = line.deviceId!;
+      await tx.$queryRaw`SELECT id FROM "device" WHERE id = ${deviceId}::uuid FOR UPDATE`;
+      const device = await tx.device.findFirst({
+        where: { id: deviceId, company_id: context.companyId },
+        select: { status: true, warranty_days: true },
+      });
+      if (
+        !device ||
+        !SELLABLE_STATUSES.includes(device.status as DeviceStatus)
+      ) {
+        throw new ConflictException(
+          `El equipo ${line.productCode} ya no está disponible para la venta.`,
+        );
+      }
+      const soldAt = new Date();
+      await tx.device.update({
+        where: { id: deviceId },
+        data: {
+          status: 'SOLD',
+          sale_id: sale.id,
+          sold_at: soldAt,
+          sold_rate: rate,
+          sold_price_usd: rate ? money(line.total.div(rate)) : null,
+          warranty_until: new Date(
+            soldAt.getTime() + device.warranty_days * 24 * 60 * 60 * 1000,
+          ),
+          updated_at: soldAt,
+        },
+      });
+      await tx.device_event.create({
+        data: {
+          company_id: context.companyId,
+          device_id: deviceId,
+          event_type: 'SOLD',
+          description: `Vendido en VTA-${this.saleNumber(sale.sale_number)} por $ ${line.total.toFixed(2)}.`,
+          created_by: context.userId,
+        },
+      });
+    }
+  }
+
+  private saleNumber(value: bigint) {
+    return value.toString().padStart(8, '0');
   }
 
   private money(value: Prisma.Decimal) {

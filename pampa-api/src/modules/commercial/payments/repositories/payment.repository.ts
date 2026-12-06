@@ -81,6 +81,8 @@ export class PaymentRepository {
       select: {
         id: true,
         client_id: true,
+        warehouse_id: true,
+        sale_number: true,
         total: true,
         status: true,
         payment: {

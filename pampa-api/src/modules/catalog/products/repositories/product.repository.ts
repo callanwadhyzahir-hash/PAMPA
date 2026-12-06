@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '@prisma/client';
 
+import { INTERNAL_PRODUCTS } from '../../../apple/shared/internal-products';
 import { PrismaService } from '../../../../database/prisma.service';
 
 const productSelect = {
@@ -58,6 +59,10 @@ interface ProductFilters {
   limit: number;
 }
 
+const INTERNAL_PRODUCT_CODES = Object.values(INTERNAL_PRODUCTS).map(
+  (item) => item.code,
+);
+
 @Injectable()
 export class ProductRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -65,6 +70,8 @@ export class ProductRepository {
   async findAll(companyId: string, filters: ProductFilters) {
     const where: Prisma.productWhereInput = {
       company_id: companyId,
+      // Hidden helper products for IMEI devices and repair services.
+      code: { notIn: INTERNAL_PRODUCT_CODES },
       ...(filters.categoryId ? { category_id: filters.categoryId } : {}),
       ...(filters.isActive === undefined
         ? {}

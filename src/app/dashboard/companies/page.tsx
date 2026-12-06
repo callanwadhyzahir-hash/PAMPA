@@ -6,6 +6,7 @@ import { Building2, Save } from 'lucide-react';
 import { CompanyTypeSelect } from '@/components/domain/master-data/CompanyTypeSelect';
 import { CurrencySelect } from '@/components/domain/master-data/CurrencySelect';
 import { TaxConditionSelect } from '@/components/domain/master-data/TaxConditionSelect';
+import { BusinessProfileCard } from '@/components/apple/business-profile-card';
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -257,6 +258,7 @@ export default function CurrentCompanyPage() {
           </form>
         </CardContent>
       </Card>
+      {user ? <BusinessProfileCard user={user} canUpdate={canUpdate} /> : null}
     </main>
   );
 }

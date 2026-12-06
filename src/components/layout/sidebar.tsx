@@ -15,6 +15,10 @@ type NavigationItem = {
   section?: string;
   /** Pending-work counter shown next to the label (hidden when 0). */
   badge?: number;
+  /** Only shown to companies of this business vertical. */
+  vertical?: "APPLE";
+  /** Only shown when the Apple shop also does repairs. */
+  requiresRepairs?: boolean;
 };
 
 type SidebarProps = {

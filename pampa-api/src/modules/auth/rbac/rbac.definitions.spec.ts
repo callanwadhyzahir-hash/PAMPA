@@ -10,7 +10,7 @@ describe('RBAC definitions', () => {
 
   it('defines unique tenant permissions without platform capabilities', () => {
     expect(new Set(permissionCodes).size).toBe(permissionCodes.length);
-    expect(permissionCodes).toHaveLength(56);
+    expect(permissionCodes).toHaveLength(61);
     expect(
       permissionCodes.some((code) =>
         /^(platform|countries|currencies|company_types|tax_conditions)\./.test(
@@ -37,6 +37,7 @@ describe('RBAC definitions', () => {
   it('keeps CASHIER without refunds and VIEWER empty', () => {
     expect(ROLE_PERMISSION_MATRIX.CASHIER).toEqual([
       'products.read',
+      'apple.devices.read',
       'clients.read',
       'sales.read',
       'payments.read',

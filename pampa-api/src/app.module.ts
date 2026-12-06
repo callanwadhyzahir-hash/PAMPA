@@ -18,6 +18,7 @@ import { StockModule } from './modules/inventory/stock/stock.module';
 import { SmartImportModule } from './modules/inventory/smart-import/smart-import.module';
 import { ClientsModule } from './modules/commercial/clients/clients.module';
 import { SalesModule } from './modules/commercial/sales/sales.module';
+import { AppleModule } from './modules/apple/apple.module';
 import { PaymentsModule } from './modules/commercial/payments/payments.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { FiscalModule } from './modules/fiscal/fiscal.module';
@@ -62,6 +63,7 @@ import { HealthController } from './health.controller';
     OnboardingModule,
     CatalogModule,
     CatalogOrdersModule,
+    AppleModule,
     StorefrontModule,
   ],
   controllers: [HealthController],

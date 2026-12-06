@@ -3,15 +3,84 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
+  IsDefined,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
   Length,
+  Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
+
+import { IsImei } from '../../../apple/shared/is-imei.validator';
+import {
+  DEVICE_CONDITIONS,
+  DEVICE_GRADES,
+} from '../../../apple/shared/devices';
+
+/** The used device the customer hands over as part of the payment. */
+export class TradeInDeviceDto {
+  @IsOptional()
+  @IsImei()
+  imei?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  serialNumber?: string;
+
+  @IsString()
+  @Length(2, 100)
+  model!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  capacity?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  color?: string;
+
+  @IsOptional()
+  @IsIn(DEVICE_CONDITIONS)
+  condition?: (typeof DEVICE_CONDITIONS)[number];
+
+  @IsOptional()
+  @IsIn(DEVICE_GRADES)
+  grade?: (typeof DEVICE_GRADES)[number];
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  batteryHealth?: number;
+
+  /** Suggested resale price in USD (optional, can be set later). */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  priceUsd?: number;
+
+  /** Send it straight to the technical service for a check-up. */
+  @IsOptional()
+  @IsBoolean()
+  needsRepair?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
 
 export class PaymentItemDto {
   @IsIn([
@@ -21,6 +90,7 @@ export class PaymentItemDto {
     'CREDIT_CARD',
     'MERCADO_PAGO_MANUAL',
     'OTHER',
+    'TRADE_IN',
   ])
   method!:
     | 'CASH'
@@ -28,7 +98,8 @@ export class PaymentItemDto {
     | 'DEBIT_CARD'
     | 'CREDIT_CARD'
     | 'MERCADO_PAGO_MANUAL'
-    | 'OTHER';
+    | 'OTHER'
+    | 'TRADE_IN';
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -39,6 +110,13 @@ export class PaymentItemDto {
   @IsString()
   @MaxLength(255)
   reference?: string;
+
+  /** Required for TRADE_IN: the device received ("plan canje"). */
+  @ValidateIf((item: PaymentItemDto) => item.method === 'TRADE_IN')
+  @IsDefined({ message: 'Cargá los datos del equipo recibido en canje.' })
+  @ValidateNested()
+  @Type(() => TradeInDeviceDto)
+  tradeIn?: TradeInDeviceDto;
 }
 
 export class CreatePaymentDto {

@@ -19,7 +19,19 @@ const context: SecurityContext = {
 };
 
 describe('PaymentsService', () => {
-  const tx = {};
+  const tx = {
+    device: {
+      findMany: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockResolvedValue({ id: 'device-a' }),
+      update: jest.fn(),
+    },
+    device_event: { create: jest.fn() },
+    exchange_rate: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ rate: new Prisma.Decimal(1000) }),
+    },
+  };
   const repository = {
     findAll: jest.fn(),
     findById: jest.fn(),
@@ -137,5 +149,72 @@ describe('PaymentsService', () => {
       'sale-a',
       'CONFIRMED',
     );
+  });
+
+  it('adds a trade-in device to stock valued at the credited amount in USD', async () => {
+    repository.findSale.mockResolvedValueOnce({
+      id: 'sale-a',
+      client_id: 'client-a',
+      warehouse_id: 'warehouse-a',
+      sale_number: BigInt(7),
+      total: new Prisma.Decimal(500000),
+      status: 'CONFIRMED',
+      payment: [],
+    });
+    repository.create.mockResolvedValueOnce({ id: 'payment-a' });
+
+    await service.create(context, 'sale-a', {
+      items: [
+        {
+          method: 'TRADE_IN',
+          amount: 250000,
+          tradeIn: {
+            imei: '490154203237518',
+            model: 'iPhone 12',
+            batteryHealth: 84,
+          },
+        },
+      ],
+    });
+
+    const [[call]] = tx.device.create.mock.calls as [
+      [{ data: Record<string, unknown> }],
+    ];
+    expect(call.data).toMatchObject({
+      imei: '490154203237518',
+      origin: 'TRADE_IN',
+      status: 'IN_STOCK',
+      condition: 'USED',
+      warehouse_id: 'warehouse-a',
+      trade_in_payment_id: 'payment-a',
+    });
+    expect(String(call.data.cost_usd)).toBe('250');
+    expect(repository.updateSaleStatus).toHaveBeenCalledWith(
+      tx,
+      'sale-a',
+      'PARTIALLY_PAID',
+    );
+  });
+
+  it('refuses to revert a trade-in payment whose device was already sold', async () => {
+    repository.findByIdTx.mockResolvedValueOnce({
+      id: 'payment-a',
+      sale_id: 'sale-a',
+    });
+    repository.findSale.mockResolvedValueOnce({
+      id: 'sale-a',
+      client_id: null,
+      total: new Prisma.Decimal(100),
+      status: 'PAID',
+      payment: [{ id: 'payment-a', total: new Prisma.Decimal(100) }],
+    });
+    tx.device.findMany.mockResolvedValueOnce([
+      { id: 'device-a', status: 'SOLD' },
+    ]);
+
+    await expect(
+      service.reverse(context, 'payment-a', { reason: 'error' }, 'CANCELLED'),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(repository.cancel).not.toHaveBeenCalled();
   });
 });

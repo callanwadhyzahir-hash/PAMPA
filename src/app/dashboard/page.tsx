@@ -16,6 +16,8 @@ import { StatCard } from "@/components/dashboard/stat-card";
 import { PageContainer } from "@/components/layout/page-container";
 import { ErrorState, LoadingState, ProductImage } from "@/components/pampa-ui";
 import { SetupChecklist } from "@/components/onboarding/setup-checklist";
+import { AppleOverview } from "@/components/apple/apple-overview";
+import { useAuthSession } from "@/hooks/use-auth-session";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,8 @@ import { saleStatusLabel } from "@/lib/sales-presentation";
 import { movementTypeLabel } from "@/lib/labels";
 
 export default function DashboardPage() {
+  const { user } = useAuthSession();
+  const isApple = user?.company.businessVertical === "APPLE";
   const [range, setRange] = useState("month");
   const [branchId, setBranchId] = useState("");
   const [branches, setBranches] = useState<BranchDetail[]>([]);
@@ -110,6 +114,12 @@ export default function DashboardPage() {
           </select>
         </div>
       </div>
+
+      {isApple ? (
+        <AppleOverview
+          offersRepairs={user?.company.businessProfile?.activity === "SALES_AND_REPAIR"}
+        />
+      ) : null}
 
       {loading ? <LoadingState label="Actualizando indicadores" /> : null}
       {error ? (

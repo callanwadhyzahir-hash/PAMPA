@@ -45,6 +45,8 @@ model branch {
   warehouse  warehouse[]
   catalog    catalog[]
 
+  repair_order repair_order[]
+
   @@unique([company_id, code], map: "uq_branch_code")
   @@unique([id, company_id], map: "uq_branch_id_company")
 }
@@ -219,6 +221,8 @@ model client {
   sale            sale[]
   catalog_order   catalog_order[]
 
+  repair_order repair_order[]
+
   @@unique([company_id, code], map: "uq_client_company_code")
   @@unique([id, company_id], map: "uq_client_id_company")
   @@index([business_name], map: "idx_client_business_name")
@@ -261,6 +265,10 @@ model company {
   user_onboarding_progress user_onboarding_progress[]
   catalog                  catalog?
   catalog_order            catalog_order[]
+
+  exchange_rate exchange_rate[]
+  device        device[]
+  repair_order  repair_order[]
 
   @@index([created_at], map: "idx_company_created")
 }
@@ -471,6 +479,8 @@ model payment {
   user                user           @relation(fields: [created_by, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_payment_user_company")
   payment_item        payment_item[]
 
+  trade_in_device device[]
+
   @@index([sale_id], map: "idx_payment_sale")
   @@index([company_id, payment_date], map: "idx_payment_company_date")
 }
@@ -533,6 +543,8 @@ model product {
   catalog_order_item        catalog_order_item[]
   product_variant           product_variant[]
 
+  repair_order_part repair_order_part[]
+
   @@unique([company_id, code], map: "uq_product_company_code")
   @@unique([company_id, barcode], map: "uq_product_company_barcode")
   @@unique([id, company_id], map: "uq_product_id_company")
@@ -587,6 +599,8 @@ model product_variant {
   stock_movement     stock_movement[]
   sale_item          sale_item[]
   catalog_order_item catalog_order_item[]
+
+  repair_order_part repair_order_part[]
 
   @@unique([product_id, label], map: "uq_product_variant_product_label")
   @@unique([id, company_id], map: "uq_product_variant_id_company")
@@ -659,6 +673,9 @@ model sale {
   sale_item           sale_item[]
   catalog_order       catalog_order?
 
+  device       device[]
+  repair_order repair_order[]
+
   @@unique([id, company_id], map: "uq_sale_id_company")
   @@index([client_id], map: "idx_sale_client")
   @@index([company_id], map: "idx_sale_company")
@@ -687,9 +704,13 @@ model sale_item {
   sale             sale             @relation(fields: [sale_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_sale_item_sale_company")
   product_variant  product_variant? @relation(fields: [variant_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_variant_company")
 
+  device_id String? @db.Uuid
+  device    device? @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_device_company")
+
   @@unique([sale_id, line_number], map: "uq_sale_item_line")
   @@index([product_id], map: "idx_sale_item_product")
   @@index([variant_id], map: "idx_sale_item_variant")
+  @@index([device_id], map: "idx_sale_item_device")
 }
 
 model state {
@@ -805,6 +826,8 @@ model user {
   security_event_target    security_event[]           @relation("security_event_target")
   ai_usage_ledger          ai_usage_ledger[]
   user_onboarding_progress user_onboarding_progress[]
+
+  exchange_rate exchange_rate[]
 
   @@unique([id, company_id], map: "uq_user_id_company")
   @@index([branch_id], map: "idx_user_branch")
@@ -931,6 +954,10 @@ model warehouse {
   branch         branch           @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_warehouse_branch_company")
   company        company          @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_warehouse_company")
 
+  device            device[]
+  repair_order      repair_order[]
+  repair_order_part repair_order_part[]
+
   @@unique([company_id, code], map: "uq_warehouse_company_code")
   @@unique([id, company_id], map: "uq_warehouse_id_company")
 }
@@ -1011,4 +1038,156 @@ model user_onboarding_progress {
 
   @@unique([user_id, tour_id], map: "uq_user_onboarding_progress_user_tour")
   @@index([company_id], map: "idx_user_onboarding_progress_company")
+}
+
+model exchange_rate {
+  id         String   @id(map: "pk_exchange_rate") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id String   @db.Uuid
+  currency   String   @default("USD") @db.VarChar(3)
+  rate       Decimal  @db.Decimal(15, 2)
+  source     String   @default("MANUAL") @db.VarChar(30)
+  created_by String   @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  company    company  @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_exchange_rate_company")
+  user       user     @relation(fields: [created_by, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_exchange_rate_user_company")
+
+  @@index([company_id, created_at(sort: Desc)], map: "idx_exchange_rate_company_created")
+}
+
+model device {
+  id                  String         @id(map: "pk_device") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id          String         @db.Uuid
+  warehouse_id        String?        @db.Uuid
+  imei                String?        @db.VarChar(20)
+  serial_number       String?        @db.VarChar(40)
+  model               String         @db.VarChar(100)
+  capacity            String?        @db.VarChar(20)
+  color               String?        @db.VarChar(40)
+  condition           String         @default("NEW_SEALED") @db.VarChar(20)
+  grade               String?        @db.VarChar(5)
+  battery_health      Int?
+  cost_usd            Decimal        @default(0) @db.Decimal(15, 2)
+  price_usd           Decimal        @default(0) @db.Decimal(15, 2)
+  wholesale_price_usd Decimal?       @db.Decimal(15, 2)
+  status              String         @default("IN_STOCK") @db.VarChar(20)
+  origin              String         @default("PURCHASE") @db.VarChar(20)
+  supplier            String?        @db.VarChar(150)
+  notes               String?
+  warranty_days       Int            @default(90)
+  sale_id             String?        @db.Uuid
+  sold_at             DateTime?      @db.Timestamptz(6)
+  sold_price_usd      Decimal?       @db.Decimal(15, 2)
+  sold_rate           Decimal?       @db.Decimal(15, 2)
+  warranty_until      DateTime?      @db.Timestamptz(6)
+  trade_in_payment_id String?        @db.Uuid
+  created_by          String?        @db.Uuid
+  created_at          DateTime       @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime       @default(now()) @db.Timestamptz(6)
+  company             company        @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_device_company")
+  warehouse           warehouse?     @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_device_warehouse_company")
+  sale                sale?          @relation(fields: [sale_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_device_sale_company")
+  trade_in_payment    payment?       @relation(fields: [trade_in_payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_device_trade_in_payment")
+  device_event        device_event[]
+  sale_item           sale_item[]
+  repair_order        repair_order[]
+
+  @@unique([id, company_id], map: "uq_device_id_company")
+  @@index([company_id, status], map: "idx_device_company_status")
+  @@index([company_id, imei], map: "idx_device_company_imei")
+  @@index([company_id, serial_number], map: "idx_device_company_serial")
+}
+
+model device_event {
+  id          String   @id(map: "pk_device_event") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id  String   @db.Uuid
+  device_id   String   @db.Uuid
+  event_type  String   @db.VarChar(30)
+  description String
+  created_by  String?  @db.Uuid
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  device      device   @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_device_event_device_company")
+
+  @@index([device_id, created_at], map: "idx_device_event_device")
+}
+
+model repair_order {
+  id                 String               @id(map: "pk_repair_order") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id         String               @db.Uuid
+  order_number       BigInt               @default(autoincrement())
+  branch_id          String?              @db.Uuid
+  warehouse_id       String?              @db.Uuid
+  client_id          String?              @db.Uuid
+  customer_name      String               @db.VarChar(150)
+  customer_phone     String?              @db.VarChar(50)
+  customer_email     String?              @db.VarChar(255)
+  device_id          String?              @db.Uuid
+  device_model       String               @db.VarChar(100)
+  imei               String?              @db.VarChar(20)
+  device_color       String?              @db.VarChar(40)
+  accessories        String?              @db.VarChar(255)
+  reported_issue     String
+  diagnosis          String?
+  intake_checklist   Json?
+  status             String               @default("RECEIVED") @db.VarChar(25)
+  technician_name    String?              @db.VarChar(100)
+  estimate_amount    Decimal?             @db.Decimal(15, 2)
+  final_amount       Decimal?             @db.Decimal(15, 2)
+  is_warranty        Boolean              @default(false)
+  warranty_days      Int                  @default(90)
+  promised_at        DateTime?            @db.Timestamptz(6)
+  tracking_token     String               @unique(map: "uq_repair_order_tracking_token") @db.VarChar(64)
+  sale_id            String?              @db.Uuid
+  received_at        DateTime             @default(now()) @db.Timestamptz(6)
+  ready_at           DateTime?            @db.Timestamptz(6)
+  delivered_at       DateTime?            @db.Timestamptz(6)
+  created_by         String?              @db.Uuid
+  created_at         DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
+  company            company              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_company")
+  branch             branch?              @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_branch_company")
+  warehouse          warehouse?           @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_warehouse_company")
+  client             client?              @relation(fields: [client_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_client_company")
+  device             device?              @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_device_company")
+  sale               sale?                @relation(fields: [sale_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_sale_company")
+  repair_order_event repair_order_event[]
+  repair_order_part  repair_order_part[]
+
+  @@unique([id, company_id], map: "uq_repair_order_id_company")
+  @@index([company_id, status], map: "idx_repair_order_company_status")
+  @@index([company_id, imei], map: "idx_repair_order_company_imei")
+  @@index([company_id, created_at(sort: Desc)], map: "idx_repair_order_company_created")
+}
+
+model repair_order_event {
+  id                  String       @id(map: "pk_repair_order_event") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id          String       @db.Uuid
+  repair_order_id     String       @db.Uuid
+  status              String?      @db.VarChar(25)
+  note                String?
+  visible_to_customer Boolean      @default(true)
+  created_by          String?      @db.Uuid
+  created_at          DateTime     @default(now()) @db.Timestamptz(6)
+  repair_order        repair_order @relation(fields: [repair_order_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_repair_order_event_order_company")
+
+  @@index([repair_order_id, created_at], map: "idx_repair_order_event_order")
+}
+
+model repair_order_part {
+  id              String           @id(map: "pk_repair_order_part") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id      String           @db.Uuid
+  repair_order_id String           @db.Uuid
+  product_id      String           @db.Uuid
+  variant_id      String?          @db.Uuid
+  warehouse_id    String           @db.Uuid
+  product_name    String           @db.VarChar(200)
+  quantity        Decimal          @db.Decimal(15, 3)
+  unit_cost       Decimal          @default(0) @db.Decimal(15, 2)
+  created_by      String?          @db.Uuid
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  repair_order    repair_order     @relation(fields: [repair_order_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_repair_order_part_order_company")
+  product         product          @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_part_product_company")
+  product_variant product_variant? @relation(fields: [variant_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_part_variant_company")
+  warehouse       warehouse        @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_part_warehouse_company")
+
+  @@index([repair_order_id], map: "idx_repair_order_part_order")
 }

@@ -98,8 +98,13 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
     );
   }
 
+  const offersRepairs =
+    user.company.businessProfile?.activity === "SALES_AND_REPAIR";
   const allowedNavigation = navigation.filter(
-    (item) => !item.permission || user.permissions.includes(item.permission),
+    (item) =>
+      (!item.permission || user.permissions.includes(item.permission)) &&
+      (!item.vertical || user.company.businessVertical === item.vertical) &&
+      (!item.requiresRepairs || offersRepairs),
   );
 
   return (

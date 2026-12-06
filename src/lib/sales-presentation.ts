@@ -22,6 +22,7 @@ const PAYMENT_METHOD_LABELS: Record<string, string> = {
   DEBIT_CARD: 'Tarjeta de débito',
   CREDIT_CARD: 'Tarjeta de crédito',
   MERCADO_PAGO_MANUAL: 'Mercado Pago manual',
+  TRADE_IN: 'Equipo en parte de pago',
   OTHER: 'Otro',
 };
 

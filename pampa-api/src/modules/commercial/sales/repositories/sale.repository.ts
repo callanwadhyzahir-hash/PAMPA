@@ -43,6 +43,7 @@ export const saleDetailSelect = {
       product_id: true,
       variant_id: true,
       variant_label: true,
+      device_id: true,
       line_number: true,
       product_name: true,
       product_code: true,
@@ -52,7 +53,7 @@ export const saleDetailSelect = {
       discount_percent: true,
       subtotal: true,
       total: true,
-      product: { select: { tracks_stock: true, unit: true } },
+      product: { select: { tracks_stock: true, unit: true, code: true } },
     },
   },
   payment: {
@@ -167,6 +168,7 @@ export class SaleRepository {
         productId: string;
         variantId?: string;
         variantLabel?: string;
+        deviceId?: string;
         lineNumber: number;
         productName: string;
         productCode: string;
@@ -213,6 +215,16 @@ export class SaleRepository {
                 },
               },
             },
+            device: item.deviceId
+              ? {
+                  connect: {
+                    id_company_id: {
+                      id: item.deviceId,
+                      company_id: data.companyId,
+                    },
+                  },
+                }
+              : undefined,
           })),
         },
       },

@@ -25,6 +25,9 @@ export function AppleOverview({ offersRepairs }: { offersRepairs: boolean }) {
     devices.withoutPrice ? { text: `${devices.withoutPrice} equipos sin precio de venta.`, href: '/dashboard/apple/devices' } : null,
     devices.aged ? { text: `${devices.aged} equipos llevan más de 60 días en stock.`, href: '/dashboard/apple/devices' } : null,
     devices.lowBattery ? { text: `${devices.lowBattery} equipos con batería por debajo del 80%.`, href: '/dashboard/apple/devices' } : null,
+    summary.warranties?.expiring30d
+      ? { text: `${summary.warranties.expiring30d === 1 ? '1 garantía vence' : `${summary.warranties.expiring30d} garantías vencen`} en los próximos 30 días: buen momento para ofrecer un cambio de equipo.`, href: '/dashboard/apple/warranties?status=EXPIRING' }
+      : null,
     offersRepairs && repairs.overdue ? { text: `${repairs.overdue} reparaciones atrasadas respecto de la fecha prometida.`, href: '/dashboard/apple/repairs' } : null,
   ].filter((alert): alert is { text: string; href: string } => alert !== null);
 

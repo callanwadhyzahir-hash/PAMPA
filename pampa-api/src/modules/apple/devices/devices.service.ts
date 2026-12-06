@@ -387,7 +387,7 @@ export class DevicesService {
           wholesale_price_usd: input.wholesalePriceUsd,
           origin: input.origin ?? 'PURCHASE',
           supplier: input.supplier,
-          warranty_days: input.warrantyDays ?? 90,
+          warranty_days: input.warrantyDays ?? null,
           notes: input.notes,
           created_by: context.userId,
         },

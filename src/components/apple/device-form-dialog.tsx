@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
+import { useWarrantySettings } from '@/components/apple/hooks';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -59,7 +60,7 @@ const EMPTY: FormState = {
   wholesalePriceUsd: '',
   warehouseId: '',
   supplier: '',
-  warrantyDays: '365',
+  warrantyDays: '',
   origin: 'PURCHASE',
   notes: '',
 };
@@ -79,7 +80,7 @@ function fromDevice(device: Device & { notes?: string | null }): FormState {
     wholesalePriceUsd: device.wholesale_price_usd ? Number(device.wholesale_price_usd).toString() : '',
     warehouseId: device.warehouse?.id ?? '',
     supplier: device.supplier ?? '',
-    warrantyDays: device.warranty_days.toString(),
+    warrantyDays: device.warranty_days?.toString() ?? '',
     origin: device.origin === 'CONSIGNMENT' ? 'CONSIGNMENT' : 'PURCHASE',
     notes: device.notes ?? '',
   };
@@ -104,6 +105,7 @@ export function DeviceFormDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
+  const warrantySettings = useWarrantySettings();
 
   useEffect(() => {
     if (!open) return;
@@ -143,7 +145,7 @@ export function DeviceFormDialog({
       warehouseId: form.warehouseId || undefined,
       origin: form.origin,
       supplier: form.supplier.trim() || undefined,
-      warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : undefined,
+      warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : device ? null : undefined,
       notes: form.notes.trim() || undefined,
     };
     try {
@@ -242,8 +244,15 @@ export function DeviceFormDialog({
             <Field label="Proveedor">
               <Input value={form.supplier} onChange={(e) => set('supplier', e.target.value)} />
             </Field>
-            <Field label="Garantía (días)">
-              <Input type="number" min={0} max={3650} value={form.warrantyDays} onChange={(e) => set('warrantyDays', e.target.value)} />
+            <Field
+              label="Garantía (días)"
+              hint={
+                warrantySettings
+                  ? `Vacío = la del negocio para ${CONDITION_LABELS[form.condition].toLowerCase()}: ${warrantySettings.days[form.condition]} días.`
+                  : 'Vacío = la garantía configurada del negocio.'
+              }
+            >
+              <Input type="number" min={0} max={3650} value={form.warrantyDays} onChange={(e) => set('warrantyDays', e.target.value)} placeholder={warrantySettings ? String(warrantySettings.days[form.condition]) : ''} />
             </Field>
             <Field label="Origen">
               <select className={selectClass} value={form.origin} onChange={(e) => set('origin', e.target.value as FormState['origin'])}>

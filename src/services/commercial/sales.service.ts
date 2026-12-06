@@ -19,6 +19,9 @@ interface ApiEnvelope<T> {
 }
 
 export interface SaleItem {
+  /** Serialized Apple device sold on this line, if any. */
+  device_id?: string | null;
+  warranty_days?: number | null;
   id: string;
   product_id: string;
   variant_id: string | null;
@@ -136,6 +139,7 @@ export const salesService = {
       productId?: string;
       deviceId?: string;
       priceList?: 'RETAIL' | 'WHOLESALE';
+      warrantyDays?: number;
       variantId?: string;
       quantity?: number;
       discountPercent?: number;

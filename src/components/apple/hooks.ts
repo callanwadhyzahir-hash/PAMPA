@@ -2,7 +2,12 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { exchangeRateService, type ExchangeRateEntry } from '@/services/apple/apple.service';
+import {
+  exchangeRateService,
+  warrantiesService,
+  type ExchangeRateEntry,
+  type WarrantySettings,
+} from '@/services/apple/apple.service';
 import { warehousesService, type Warehouse } from '@/services/inventory/warehouses.service';
 
 /** Current USD → ARS rate of the company (null until one is loaded). */
@@ -38,4 +43,20 @@ export function useWarehouses() {
     };
   }, []);
   return warehouses;
+}
+
+/** Company warranty defaults (days per condition + terms). */
+export function useWarrantySettings() {
+  const [settings, setSettings] = useState<WarrantySettings | null>(null);
+  useEffect(() => {
+    let active = true;
+    warrantiesService
+      .settings()
+      .then((value) => active && setSettings(value))
+      .catch(() => active && setSettings(null));
+    return () => {
+      active = false;
+    };
+  }, []);
+  return settings;
 }

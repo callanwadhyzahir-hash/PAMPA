@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, BatteryMedium, Pencil, Printer, ShieldCheck, ShoppingCart, Trash2, Wrench } from 'lucide-react';
+import { ArrowLeft, BatteryMedium, Pencil, ShoppingCart, Trash2, Wrench } from 'lucide-react';
 
 import { DeviceFormDialog } from '@/components/apple/device-form-dialog';
-import { Kpi, Notice, PrintSheet, errorMessage, selectClass } from '@/components/apple/fields';
-import { useUsdRate, useWarehouses } from '@/components/apple/hooks';
+import { Kpi, Notice, errorMessage, selectClass } from '@/components/apple/fields';
+import { useUsdRate, useWarehouses, useWarrantySettings } from '@/components/apple/hooks';
+import { WarrantyPanel } from '@/components/apple/warranty-panel';
 import { PageContainer } from '@/components/layout/page-container';
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Badge } from '@/components/ui/badge';
@@ -22,7 +23,6 @@ import {
   REPAIR_STATUS_LABELS,
   ars,
   batteryTone,
-  deviceName,
   formatDate,
   orderNumber,
   toArs,
@@ -30,7 +30,6 @@ import {
   warrantyState,
 } from '@/lib/apple';
 import { devicesService, type DeviceDetail } from '@/services/apple/apple.service';
-import { companiesService } from '@/services/company/companies.service';
 
 type ManualStatus = 'IN_STOCK' | 'RESERVED' | 'IN_REPAIR' | 'RETURNED';
 
@@ -41,7 +40,7 @@ export default function DeviceDetailPage() {
   const { rate } = useUsdRate();
   const warehouses = useWarehouses();
   const [device, setDevice] = useState<DeviceDetail | null>(null);
-  const [company, setCompany] = useState<{ name: string; legal_name: string | null; tax_id: string; phone: string | null; email: string | null } | null>(null);
+  const warrantySettings = useWarrantySettings();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -61,7 +60,6 @@ export default function DeviceDetailPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    companiesService.getCurrent().then(setCompany).catch(() => setCompany(null));
     return () => window.clearTimeout(timer);
   }, [load]);
 
@@ -123,11 +121,6 @@ export default function DeviceDetailPage() {
               <ShoppingCart className="size-4" /> Vender
             </Button>
           ) : null}
-          {device.status === 'SOLD' ? (
-            <Button variant="outline" onClick={() => window.print()}>
-              <Printer className="size-4" /> Certificado de garantía
-            </Button>
-          ) : null}
           {canManage ? (
             <Button variant="outline" onClick={() => setEditing(true)}>
               <Pencil className="size-4" /> Editar
@@ -152,6 +145,8 @@ export default function DeviceDetailPage() {
         )}
       </div>
 
+      <WarrantyPanel key={`${device.id}-${device.status}`} deviceId={device.id} title="Garantías de este equipo" />
+
       <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
         <Card>
           <CardHeader><CardTitle>Ficha del equipo</CardTitle></CardHeader>
@@ -168,7 +163,13 @@ export default function DeviceDetailPage() {
               <dt className="text-muted-foreground">Ingresó</dt>
               <dd>{formatDate(device.created_at)}</dd>
               <dt className="text-muted-foreground">Garantía que otorgás</dt>
-              <dd>{device.warranty_days} días</dd>
+              <dd>
+                {device.warranty_days !== null
+                  ? `${device.warranty_days} días`
+                  : warrantySettings
+                    ? `${warrantySettings.days[device.condition]} días (la del negocio)`
+                    : 'La del negocio'}
+              </dd>
               {device.sale ? (
                 <>
                   <dt className="text-muted-foreground">Venta</dt>
@@ -243,50 +244,6 @@ export default function DeviceDetailPage() {
 
       <DeviceFormDialog open={editing} onOpenChange={setEditing} device={device} warehouses={warehouses} rate={rate} onSaved={() => void load()} />
 
-      {device.status === 'SOLD' ? (
-        <PrintSheet>
-          <div className="flex items-start justify-between border-b border-gray-300 pb-4">
-            <div>
-              <p className="text-lg font-semibold">{company?.legal_name || company?.name || 'Comercio'}</p>
-              {company?.tax_id ? <p className="text-gray-600">CUIT {company.tax_id}</p> : null}
-              {company?.phone ? <p className="text-gray-600">{company.phone}</p> : null}
-            </div>
-            <div className="text-right">
-              <p className="flex items-center justify-end gap-1 text-base font-semibold"><ShieldCheck className="size-4" /> Certificado de garantía</p>
-              <p className="text-gray-600">Fecha de venta: {formatDate(device.sold_at)}</p>
-              {device.sale ? <p className="text-gray-600">Comprobante VTA-{String(device.sale.sale_number).padStart(8, '0')}</p> : null}
-            </div>
-          </div>
-          <table className="mt-5 w-full text-left">
-            <tbody>
-              {[
-                ['Cliente', clientName || 'Consumidor final'],
-                ['Equipo', deviceName(device)],
-                ['Condición', `${CONDITION_LABELS[device.condition]}${device.grade ? ` (grado ${device.grade})` : ''}`],
-                [device.imei ? 'IMEI' : 'N.º de serie', device.imei ?? device.serial_number ?? '—'],
-                ['Batería al momento de la venta', device.battery_health !== null ? `${device.battery_health}%` : '—'],
-                ['Plazo de garantía', `${device.warranty_days} días`],
-                ['Válida hasta', formatDate(device.warranty_until)],
-              ].map(([label, value]) => (
-                <tr key={label} className="border-b border-gray-200">
-                  <th className="w-1/3 py-2 font-medium text-gray-600">{label}</th>
-                  <td className="py-2">{value}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="mt-6 space-y-2 text-xs text-gray-700">
-            <p className="font-semibold">Condiciones</p>
-            <p>La garantía cubre fallas de funcionamiento no provocadas por el uso. No cubre golpes, humedad, pantallas o vidrios rotos, equipos abiertos o intervenidos por terceros, ni el desgaste normal de la batería.</p>
-            <p>Para hacerla valer presentá este certificado y el equipo con el mismo IMEI / número de serie. El diagnóstico se realiza en nuestro servicio técnico.</p>
-            <p>Esta garantía no afecta los derechos que te otorga la Ley 24.240 de Defensa del Consumidor.</p>
-          </div>
-          <div className="mt-14 grid grid-cols-2 gap-10 text-center text-xs text-gray-600">
-            <p className="border-t border-gray-400 pt-2">Firma del vendedor</p>
-            <p className="border-t border-gray-400 pt-2">Firma del cliente</p>
-          </div>
-        </PrintSheet>
-      ) : null}
     </PageContainer>
   );
 }

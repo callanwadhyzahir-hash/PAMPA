@@ -26,7 +26,8 @@ export interface Device {
   status: DeviceStatus;
   origin: DeviceOrigin;
   supplier: string | null;
-  warranty_days: number;
+  /** Null = the company default for its condition. */
+  warranty_days: number | null;
   sold_at: string | null;
   sold_price_usd: string | null;
   warranty_until: string | null;
@@ -71,7 +72,7 @@ export interface DeviceInput {
   warehouseId?: string;
   origin?: 'PURCHASE' | 'CONSIGNMENT';
   supplier?: string;
-  warrantyDays?: number;
+  warrantyDays?: number | null;
   notes?: string;
 }
 
@@ -252,6 +253,63 @@ export interface AppleSummary {
     revenue30d: string;
     profit30d: string;
   };
+  warranties: { active: number; expiring30d: number };
+}
+
+export type WarrantyState = 'ACTIVE' | 'EXPIRED' | 'VOID';
+
+export interface Warranty {
+  id: string;
+  warranty_number: string;
+  device_id: string;
+  sale_id: string;
+  client_id: string | null;
+  customer_name: string;
+  customer_document: string | null;
+  customer_phone: string | null;
+  customer_email: string | null;
+  device_description: string;
+  imei: string | null;
+  serial_number: string | null;
+  condition: DeviceCondition;
+  grade: string | null;
+  battery_health: number | null;
+  days: number;
+  starts_at: string;
+  ends_at: string;
+  public_token: string;
+  status: 'ACTIVE' | 'VOID';
+  voided_at: string | null;
+  void_reason: string | null;
+  created_at: string;
+  sale: { sale_number: string };
+  state: WarrantyState;
+  days_left: number;
+  terms?: string;
+}
+
+export interface WarrantySettings {
+  days: Record<DeviceCondition, number>;
+  terms: string;
+}
+
+export interface PublicWarranty {
+  number: string;
+  state: WarrantyState;
+  daysLeft: number;
+  customerName: string;
+  device: string;
+  imei: string | null;
+  serialNumber: string | null;
+  condition: DeviceCondition;
+  grade: string | null;
+  batteryHealth: number | null;
+  days: number;
+  startsAt: string;
+  endsAt: string;
+  terms: string;
+  saleNumber: string;
+  shop: { name: string; taxId: string; phone: string | null; email: string | null };
 }
 
 const json = (method: string, body?: unknown): RequestInit => ({
@@ -366,5 +424,37 @@ export const repairsService = {
   },
   async track(token: string) {
     return (await apiFetch<ApiEnvelope<PublicRepair>>(`/public/repairs/${encodeURIComponent(token)}`)).data;
+  },
+};
+
+export const warrantiesService = {
+  async list(params?: { status?: string; search?: string; saleId?: string; deviceId?: string }) {
+    const query = new URLSearchParams();
+    for (const [key, value] of Object.entries(params ?? {})) if (value) query.set(key, value);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return (
+      await apiFetch<ApiEnvelope<{ warranties: Warranty[]; counts: Record<string, number> }>>(
+        `/apple/warranties${suffix}`,
+      )
+    ).data;
+  },
+  async get(id: string) {
+    return (await apiFetch<ApiEnvelope<Warranty>>(`/apple/warranties/${id}`)).data;
+  },
+  async settings() {
+    return (
+      await apiFetch<ApiEnvelope<WarrantySettings & { defaults: WarrantySettings }>>('/apple/warranties/settings')
+    ).data;
+  },
+  async updateSettings(input: WarrantySettings) {
+    return (
+      await apiFetch<ApiEnvelope<WarrantySettings & { defaults: WarrantySettings }>>(
+        '/apple/warranties/settings',
+        json('PUT', input),
+      )
+    ).data;
+  },
+  async publicCertificate(token: string) {
+    return (await apiFetch<ApiEnvelope<PublicWarranty>>(`/public/warranties/${encodeURIComponent(token)}`)).data;
   },
 };

@@ -40,6 +40,7 @@ import {
 } from '@/services/commercial/sales.service';
 import { formatQuantity } from '@/lib/format';
 import { useUsdRate } from '@/components/apple/hooks';
+import { WarrantyPanel } from '@/components/apple/warranty-panel';
 import {
   EMPTY_TRADE_IN,
   TradeInFields,
@@ -62,6 +63,17 @@ export default function SaleDetailPage() {
   const [tradeIn, setTradeIn] = useState<TradeInState>(EMPTY_TRADE_IN);
   const isApple = user?.company.businessVertical === 'APPLE';
   const { rate } = useUsdRate();
+  const [autoPrintWarranty, setAutoPrintWarranty] = useState(false);
+
+  useEffect(() => {
+    // Coming from the device POS with "imprimir garantía": print it right away.
+    const timer = window.setTimeout(() => {
+      setAutoPrintWarranty(
+        new URLSearchParams(window.location.search).get('print') === 'warranty',
+      );
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function load() {
     setLoading(true);
@@ -322,6 +334,15 @@ export default function SaleDetailPage() {
           </div>
         </CardContent>
       </Card>
+      {isApple &&
+      sale.status !== 'DRAFT' &&
+      sale.sale_item.some((item) => item.device_id) ? (
+        <WarrantyPanel
+          key={`${sale.id}-${sale.status}`}
+          saleId={sale.id}
+          autoPrint={autoPrintWarranty}
+        />
+      ) : null}
       {sale.invoice ? (
         <>
           {sale.invoice.fiscal_provider === 'MOCK' ? (

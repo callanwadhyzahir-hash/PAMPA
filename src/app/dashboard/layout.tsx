@@ -63,6 +63,14 @@ const navigation: NavigationItem[] = [
     requiresRepairs: true,
   },
   {
+    label: "Garantías",
+    href: "/dashboard/apple/warranties",
+    icon: ShieldCheck,
+    permission: "apple.devices.read",
+    section: "Apple",
+    vertical: "APPLE",
+  },
+  {
     label: "Consulta IMEI",
     href: "/dashboard/apple/lookup",
     icon: ScanSearch,

@@ -3,10 +3,10 @@
 import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { LoaderCircle, Package, RefreshCcw, ScanLine, ShoppingCart, Trash2, UserRound, X } from 'lucide-react';
+import { LoaderCircle, Package, RefreshCcw, ScanLine, ShieldCheck, ShoppingCart, Trash2, UserRound, X } from 'lucide-react';
 
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
-import { useUsdRate, useWarehouses } from '@/components/apple/hooks';
+import { useUsdRate, useWarehouses, useWarrantySettings } from '@/components/apple/hooks';
 import { EMPTY_TRADE_IN, TradeInFields, toTradeInInput, tradeInError, type TradeInState } from '@/components/apple/trade-in-fields';
 import { SectionTitle } from '@/components/dashboard/section-title';
 import { PageContainer } from '@/components/layout/page-container';
@@ -71,6 +71,9 @@ function SellDevicePage() {
   const [tradeIn, setTradeIn] = useState<TradeInState>(EMPTY_TRADE_IN);
   const [method, setMethod] = useState('CASH');
   const [payNow, setPayNow] = useState(true);
+  const warrantySettings = useWarrantySettings();
+  const [warrantyOverrides, setWarrantyOverrides] = useState<Record<string, string>>({});
+  const [printWarranty, setPrintWarranty] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const wholesaleEnabled = user?.company.businessProfile?.salesChannel !== 'RETAIL';
@@ -138,6 +141,12 @@ function SellDevicePage() {
     return () => window.clearTimeout(timer);
   }, [clientSearch]);
 
+  /** Warranty a unit gets if the seller does not change it: its own, else the shop default. */
+  function defaultWarrantyDays(device: Device): number | null {
+    if (device.warranty_days !== null) return device.warranty_days;
+    return warrantySettings ? warrantySettings.days[device.condition] : null;
+  }
+
   function addDevice(device: Device) {
     if (device.status !== 'IN_STOCK' && device.status !== 'RESERVED') {
       setError(`${device.model} no está disponible (estado: ${device.status}).`);
@@ -195,7 +204,14 @@ function SellDevicePage() {
         warehouseId,
         clientId: client?.id,
         items: [
-          ...devices.map((device) => ({ deviceId: device.id, priceList })),
+          ...devices.map((device) => {
+            const override = warrantyOverrides[device.id];
+            return {
+              deviceId: device.id,
+              priceList,
+              ...(override !== undefined && override !== '' ? { warrantyDays: Number(override) } : {}),
+            };
+          }),
           ...accessories.map((line) => ({ productId: line.product.id, quantity: line.quantity })),
         ],
       });
@@ -209,7 +225,7 @@ function SellDevicePage() {
       const rest = Math.round((total - (items[0]?.amount ?? 0)) * 100) / 100;
       if (payNow && rest > 0) items.push({ method, amount: rest });
       if (items.length) await paymentsService.create(draft.id, { items });
-      router.push(`/dashboard/sales/${draft.id}`);
+      router.push(`/dashboard/sales/${draft.id}${printWarranty && devices.length ? '?print=warranty' : ''}`);
     } catch (reason) {
       setError(
         saleId
@@ -279,8 +295,21 @@ function SellDevicePage() {
                     <p className="font-medium">{deviceName(device)}</p>
                     <p className="text-xs text-muted-foreground">
                       <span className="font-mono">{device.imei ?? device.serial_number}</span> · {CONDITION_LABELS[device.condition]}
-                      {device.battery_health !== null ? ` · batería ${device.battery_health}%` : ''} · garantía {device.warranty_days} días
+                      {device.battery_health !== null ? ` · batería ${device.battery_health}%` : ''}
                     </p>
+                    <label className="mt-1.5 inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <ShieldCheck className="size-3.5 text-success" /> Garantía
+                      <Input
+                        type="number"
+                        min={0}
+                        max={3650}
+                        className="h-7 w-20 text-xs"
+                        value={warrantyOverrides[device.id] ?? (defaultWarrantyDays(device)?.toString() ?? '')}
+                        onChange={(e) => setWarrantyOverrides((current) => ({ ...current, [device.id]: e.target.value }))}
+                        aria-label={`Días de garantía de ${device.model}`}
+                      />
+                      días{warrantyOverrides[device.id] === '0' ? ' (sin garantía)' : ''}
+                    </label>
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-right">
@@ -448,6 +477,13 @@ function SellDevicePage() {
             ) : (
               <p className="text-xs text-muted-foreground">La venta queda confirmada con saldo pendiente (cuenta corriente o seña).</p>
             )}
+
+            {devices.length ? (
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={printWarranty} onChange={(e) => setPrintWarranty(e.target.checked)} />
+                Imprimir la garantía al confirmar
+              </label>
+            ) : null}
 
             {error ? <Notice>{error}</Notice> : null}
 

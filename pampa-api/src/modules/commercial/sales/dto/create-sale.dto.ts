@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -30,6 +31,17 @@ export class SaleItemInputDto {
   @IsOptional()
   @IsIn(['RETAIL', 'WHOLESALE'])
   priceList?: 'RETAIL' | 'WHOLESALE';
+
+  /**
+   * Device lines only: warranty days for this sale, overriding the unit's
+   * and the company's default (0 = sold without warranty).
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  warrantyDays?: number;
 
   @IsOptional()
   @IsUUID()

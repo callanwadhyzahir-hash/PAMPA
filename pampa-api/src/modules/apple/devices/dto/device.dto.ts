@@ -104,7 +104,8 @@ export class CreateDeviceDto {
   @IsInt()
   @Min(0)
   @Max(3650)
-  warrantyDays?: number;
+  /** Null or omitted = the company default for the unit's condition. */
+  warrantyDays?: number | null;
 
   @IsOptional()
   @Transform(trim)

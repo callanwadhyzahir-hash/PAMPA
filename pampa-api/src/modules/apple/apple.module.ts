@@ -13,8 +13,13 @@ import {
   RepairsController,
 } from './repairs/repairs.controller';
 import { RepairsService } from './repairs/repairs.service';
+import {
+  PublicWarrantiesController,
+  WarrantiesController,
+} from './warranties/warranties.controller';
+import { WarrantiesService } from './warranties/warranties.service';
 
-/** iPhone / Apple vertical: IMEI stock, USD rates, trade-ins, repairs. */
+/** iPhone / Apple vertical: IMEI stock, USD rates, trade-ins, repairs, warranties. */
 @Module({
   imports: [SalesModule, StockModule],
   controllers: [
@@ -23,12 +28,15 @@ import { RepairsService } from './repairs/repairs.service';
     ExchangeRateController,
     RepairsController,
     PublicRepairsController,
+    WarrantiesController,
+    PublicWarrantiesController,
   ],
   providers: [
     AppleSummaryService,
     DevicesService,
     ExchangeRateService,
     RepairsService,
+    WarrantiesService,
   ],
 })
 export class AppleModule {}

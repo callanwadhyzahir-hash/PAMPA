@@ -21,6 +21,12 @@ import {
   ensureInternalProduct,
   isInternalProductCode,
 } from '../../apple/shared/internal-products';
+import {
+  issueDeviceWarranty,
+  readWarrantySettings,
+  resolveWarrantyDays,
+  voidSaleWarranties,
+} from '../../apple/shared/warranties';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { CreateSaleDto, SaleItemInputDto } from './dto/create-sale.dto';
@@ -142,6 +148,7 @@ export class SalesService {
             productId: item.product_id,
             variantId: item.variant_id ?? undefined,
             deviceId: item.device_id ?? undefined,
+            warrantyDays: item.warranty_days ?? undefined,
             quantity: item.quantity.toNumber(),
             discountPercent: item.discount_percent.toNumber(),
             ...(fixedPrice
@@ -319,6 +326,12 @@ export class SalesService {
           actorUserId: context.userId,
         });
       }
+      const voided = await voidSaleWarranties(
+        tx,
+        context.companyId,
+        sale.id,
+        `Venta anulada: ${this.required(input.reason)}`,
+      );
       for (const item of sale.sale_item) {
         if (!item.device_id) continue;
         const released = await tx.device.updateMany({
@@ -343,7 +356,7 @@ export class SalesService {
               company_id: context.companyId,
               device_id: item.device_id,
               event_type: 'SALE_CANCELLED',
-              description: `Venta VTA-${this.saleNumber(sale.sale_number)} anulada: el equipo vuelve al stock.`,
+              description: `Venta VTA-${this.saleNumber(sale.sale_number)} anulada: el equipo vuelve al stock${voided.count ? ' y su garantía queda anulada' : ''}.`,
               created_by: context.userId,
             },
           });
@@ -433,6 +446,7 @@ export class SalesService {
         variantId: variant?.id,
         variantLabel: variant?.label,
         deviceId: device?.id,
+        warrantyDays: device ? input.warrantyDays : undefined,
         lineNumber: index + 1,
         productName,
         productCode,
@@ -557,9 +571,10 @@ export class SalesService {
   private async markDevicesSold(
     tx: Parameters<SaleRepository['findProducts']>[0],
     context: SecurityContext,
-    sale: { id: string; sale_number: bigint },
+    sale: { id: string; sale_number: bigint; client_id: string | null },
     items: Array<{
       deviceId?: string;
+      warrantyDays?: number;
       productCode: string;
       total: Prisma.Decimal;
     }>,
@@ -567,12 +582,13 @@ export class SalesService {
     const lines = items.filter((item) => item.deviceId);
     if (!lines.length) return;
     const rate = await currentUsdRate(tx, context.companyId);
+    const settings = await readWarrantySettings(tx, context.companyId);
     for (const line of lines) {
       const deviceId = line.deviceId!;
       await tx.$queryRaw`SELECT id FROM "device" WHERE id = ${deviceId}::uuid FOR UPDATE`;
       const device = await tx.device.findFirst({
         where: { id: deviceId, company_id: context.companyId },
-        select: { status: true, warranty_days: true },
+        select: { status: true, warranty_days: true, condition: true },
       });
       if (
         !device ||
@@ -583,6 +599,12 @@ export class SalesService {
         );
       }
       const soldAt = new Date();
+      const warrantyDays = resolveWarrantyDays(
+        settings,
+        device.condition,
+        device.warranty_days,
+        line.warrantyDays,
+      );
       await tx.device.update({
         where: { id: deviceId },
         data: {
@@ -591,18 +613,32 @@ export class SalesService {
           sold_at: soldAt,
           sold_rate: rate,
           sold_price_usd: rate ? money(line.total.div(rate)) : null,
-          warranty_until: new Date(
-            soldAt.getTime() + device.warranty_days * 24 * 60 * 60 * 1000,
-          ),
+          warranty_until: warrantyDays
+            ? new Date(soldAt.getTime() + warrantyDays * 24 * 60 * 60 * 1000)
+            : null,
           updated_at: soldAt,
         },
       });
+      // The certificate is issued automatically with the sale: the seller
+      // only prints it or sends the link, nothing to fill in by hand.
+      const warranty = warrantyDays
+        ? await issueDeviceWarranty(tx, {
+            companyId: context.companyId,
+            userId: context.userId,
+            saleId: sale.id,
+            clientId: sale.client_id,
+            deviceId,
+            days: warrantyDays,
+            startsAt: soldAt,
+            terms: settings.terms,
+          })
+        : null;
       await tx.device_event.create({
         data: {
           company_id: context.companyId,
           device_id: deviceId,
           event_type: 'SOLD',
-          description: `Vendido en VTA-${this.saleNumber(sale.sale_number)} por $ ${line.total.toFixed(2)}.`,
+          description: `Vendido en VTA-${this.saleNumber(sale.sale_number)} por $ ${line.total.toFixed(2)}${warranty ? ` con ${warrantyDays} días de garantía (GAR-${warranty.warranty_number.toString().padStart(6, '0')})` : ' sin garantía'}.`,
           created_by: context.userId,
         },
       });

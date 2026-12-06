@@ -260,9 +260,19 @@
    sales/[id]/page.tsx) — printing a sale used to print the whole
    dashboard page around it. */
 @media print {
-  body:has(#sale-receipt-print) > *:not(#sale-receipt-print) {
+  body:not(.printing-warranty):has(#sale-receipt-print) > *:not(#sale-receipt-print) {
     display: none !important;
   }
+}
+
+/* Warranty certificates: printed only on demand (printWarrantySheet adds the
+   body class), so they never mix with the sale receipt sheet above. */
+#warranty-print { display: none; }
+@media print {
+  body.printing-warranty > *:not(#warranty-print) { display: none !important; }
+  body.printing-warranty #warranty-print { display: block !important; }
+  #warranty-print .warranty-sheet { break-after: page; }
+  #warranty-print .warranty-sheet:last-child { break-after: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

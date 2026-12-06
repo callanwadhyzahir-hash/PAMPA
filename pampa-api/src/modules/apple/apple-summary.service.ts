@@ -90,6 +90,22 @@ export class AppleSummaryService {
       sold.map((device) => device.sold_price_usd ?? new Prisma.Decimal(0)),
     );
     const soldCost = sum(sold.map((device) => device.cost_usd));
+    const [activeWarranties, expiringWarranties] = await Promise.all([
+      this.prisma.device_warranty.count({
+        where: {
+          company_id: companyId,
+          status: 'ACTIVE',
+          ends_at: { gte: new Date(now) },
+        },
+      }),
+      this.prisma.device_warranty.count({
+        where: {
+          company_id: companyId,
+          status: 'ACTIVE',
+          ends_at: { gte: new Date(now), lte: new Date(now + 30 * DAY) },
+        },
+      }),
+    ]);
 
     return {
       rate,
@@ -138,6 +154,10 @@ export class AppleSummaryService {
         delivered30d: deliveredRepairs.length,
         revenue30d: repairRevenue,
         profit30d: repairRevenue.minus(repairParts),
+      },
+      warranties: {
+        active: activeWarranties,
+        expiring30d: expiringWarranties,
       },
     };
   }

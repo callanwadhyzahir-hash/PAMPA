@@ -44,6 +44,7 @@ export const saleDetailSelect = {
       variant_id: true,
       variant_label: true,
       device_id: true,
+      warranty_days: true,
       line_number: true,
       product_name: true,
       product_code: true,
@@ -169,6 +170,7 @@ export class SaleRepository {
         variantId?: string;
         variantLabel?: string;
         deviceId?: string;
+        warrantyDays?: number;
         lineNumber: number;
         productName: string;
         productCode: string;
@@ -215,6 +217,7 @@ export class SaleRepository {
                 },
               },
             },
+            warranty_days: item.deviceId ? (item.warrantyDays ?? null) : null,
             device: item.deviceId
               ? {
                   connect: {

@@ -196,3 +196,34 @@ export function trackingUrl(token: string): string {
   const origin = typeof window === 'undefined' ? 'https://pampa-erp.com' : window.location.origin;
   return `${origin}/r/${token}`;
 }
+
+export function warrantyNumber(value: string | number): string {
+  return `GAR-${String(value).padStart(6, '0')}`;
+}
+
+export function warrantyUrl(token: string): string {
+  const origin = typeof window === 'undefined' ? 'https://pampa-erp.com' : window.location.origin;
+  return `${origin}/g/${token}`;
+}
+
+export const WARRANTY_STATE_LABELS = {
+  ACTIVE: 'Vigente',
+  EXPIRED: 'Vencida',
+  VOID: 'Anulada',
+} as const;
+
+export const WARRANTY_STATE_VARIANT: Record<keyof typeof WARRANTY_STATE_LABELS, BadgeVariant> = {
+  ACTIVE: 'success',
+  EXPIRED: 'default',
+  VOID: 'danger',
+};
+
+/** Prefilled WhatsApp message that delivers the certificate link. */
+export function warrantyWhatsappText(
+  warranty: { customer_name: string; device_description: string; days: number; ends_at: string; public_token: string; warranty_number: string },
+  shop: string,
+): string {
+  const firstName = warranty.customer_name === 'Consumidor final' ? '' : ` ${warranty.customer_name.split(' ')[0]}`;
+  return `¡Hola${firstName}! Gracias por tu compra en ${shop}. Este es el certificado de garantía de tu ${warranty.device_description}: ${warranty.days} días, válida hasta el ${formatDate(warranty.ends_at)} (${warrantyNumber(warranty.warranty_number)}). Guardalo, lo podés ver cuando quieras acá: ${warrantyUrl(warranty.public_token)}`;
+}
+

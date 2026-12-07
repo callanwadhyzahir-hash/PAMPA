@@ -144,7 +144,7 @@ export default function StorefrontDevicePage() {
 
       <div className="grid gap-8 md:grid-cols-2 md:gap-12 lg:gap-16">
         <div className="space-y-3 md:sticky md:top-28 md:self-start">
-          <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-2xl border border-border bg-white p-6">
+          <div className="flex aspect-[4/5] items-center justify-center overflow-hidden rounded-[18px] bg-secondary p-8">
             {current ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={current} alt={device.title} className={`size-full ${isOwnPhoto ? 'object-cover' : 'object-contain'}`} />
@@ -175,7 +175,7 @@ export default function StorefrontDevicePage() {
         <div className="space-y-7">
           <div className="space-y-3">
             <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">{device.conditionLabel}</p>
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">{device.title}</h1>
+            <h1 className="font-display text-3xl font-semibold tracking-tight text-balance sm:text-5xl">Comprar {device.title}</h1>
             {device.priceArs ? (
               <div className="space-y-0.5">
                 <p className="text-2xl font-semibold tracking-tight sm:text-3xl">{formatMoney(device.priceArs)}</p>

@@ -40,6 +40,19 @@ function AnnouncementBar() {
   const { catalog } = useCatalog();
   const perks = buildPerks(catalog?.checkout).slice(0, 2);
   if (perks.length === 0) return null;
+  if (catalog?.showDevices) {
+    return (
+      <div className="bg-secondary">
+        <p className="mx-auto flex max-w-[980px] items-center justify-center gap-x-6 truncate px-4 py-3 text-center text-xs sm:text-sm">
+          {perks.map((perk, index) => (
+            <span key={perk.title} className={index > 0 ? 'hidden sm:inline' : undefined}>
+              {perk.title}
+            </span>
+          ))}
+        </p>
+      </div>
+    );
+  }
   return (
     <div className="bg-foreground text-background">
       <p className="mx-auto flex max-w-6xl items-center justify-center gap-x-6 truncate px-4 py-2 text-center text-[11px] font-medium tracking-wide uppercase sm:text-xs">
@@ -59,6 +72,54 @@ function StorefrontHeader({ slug }: { slug: string }) {
   const whatsapp = normalizeWhatsappDigits(catalog?.whatsapp);
 
   useStickyDocumentTitle(catalog?.displayName ? `${catalog.displayName} · Tienda online` : null);
+
+  if (catalog?.showDevices) {
+    return (
+      <header className="sticky top-0 z-40 bg-[rgb(251_251_253/0.8)] backdrop-blur-xl backdrop-saturate-[1.8]">
+        <nav className="mx-auto flex h-12 max-w-[1024px] items-center justify-between gap-4 px-4 text-xs text-foreground/80 sm:px-6">
+          <Link href={`/c/${slug}`} className="flex min-w-0 items-center gap-2 font-semibold text-foreground">
+            {catalog.logoUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- external merchant logo
+              <img src={catalog.logoUrl} alt="" className="size-6 rounded-full object-cover" />
+            ) : null}
+            <span className="truncate text-sm">{catalog.displayName}</span>
+          </Link>
+          <div className="flex items-center gap-5 sm:gap-7">
+            <Link href={`/c/${slug}#iphone`} className="hidden hover:text-foreground sm:inline">
+              iPhone
+            </Link>
+            {catalog.tradeInEnabled ? (
+              <Link href={`/c/${slug}/plan-canje`} className="hidden hover:text-foreground sm:inline">
+                Plan canje
+              </Link>
+            ) : null}
+            {whatsapp ? (
+              <a
+                href={buildWhatsAppUrl(whatsapp, `Hola ${catalog.displayName}, tengo una consulta.`)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="hidden hover:text-foreground sm:inline"
+              >
+                Ayuda
+              </a>
+            ) : null}
+            <Link
+              href={`/c/${slug}/carrito`}
+              className="relative flex items-center hover:text-foreground"
+              aria-label={`Bolsa, ${count} artículo${count === 1 ? '' : 's'}`}
+            >
+              <ShoppingBag className="size-[18px]" strokeWidth={1.5} aria-hidden="true" />
+              {count > 0 ? (
+                <span className="absolute -right-2 -bottom-1.5 flex size-4 items-center justify-center rounded-full bg-foreground text-[10px] font-semibold text-background">
+                  {count > 9 ? '9+' : count}
+                </span>
+              ) : null}
+            </Link>
+          </div>
+        </nav>
+      </header>
+    );
+  }
 
   return (
     <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
@@ -106,7 +167,7 @@ function StorefrontFooter({ slug }: { slug: string }) {
   const whatsapp = normalizeWhatsappDigits(catalog?.whatsapp);
 
   return (
-    <footer className="mt-16 border-t border-border bg-card">
+    <footer className={`mt-16 border-t border-border ${catalog?.showDevices ? 'bg-secondary text-xs' : 'bg-card'}`}>
       <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[1.4fr_1fr_1fr]">
         <div className="space-y-3">
           <Link href={`/c/${slug}`} className="flex items-center gap-3">
@@ -195,6 +256,26 @@ function useStorefrontBody() {
   }, []);
 }
 
+function StorefrontShell({ slug, children }: { slug: string; children: ReactNode }) {
+  const { catalog } = useCatalog();
+  const apple = Boolean(catalog?.showDevices);
+  useEffect(() => {
+    if (!apple) return;
+    document.body.classList.add('storefront-apple');
+    return () => document.body.classList.remove('storefront-apple');
+  }, [apple]);
+
+  return (
+    <div className={`storefront flex min-h-screen flex-col antialiased ${apple ? 'storefront-apple' : ''}`}>
+      {apple ? null : <AnnouncementBar />}
+      <StorefrontHeader slug={slug} />
+      {apple ? <AnnouncementBar /> : null}
+      <main className={`mx-auto w-full flex-1 ${apple ? 'max-w-[1280px]' : 'max-w-6xl'}`}>{children}</main>
+      <StorefrontFooter slug={slug} />
+    </div>
+  );
+}
+
 export default function StorefrontLayout({ children }: { children: ReactNode }) {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
@@ -203,12 +284,7 @@ export default function StorefrontLayout({ children }: { children: ReactNode }) 
   return (
     <CatalogProvider slug={slug}>
       <CartProvider slug={slug}>
-        <div className="storefront flex min-h-screen flex-col antialiased">
-          <AnnouncementBar />
-          <StorefrontHeader slug={slug} />
-          <main className="mx-auto w-full max-w-6xl flex-1">{children}</main>
-          <StorefrontFooter slug={slug} />
-        </div>
+        <StorefrontShell slug={slug}>{children}</StorefrontShell>
       </CartProvider>
     </CatalogProvider>
   );

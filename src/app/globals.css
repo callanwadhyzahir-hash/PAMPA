@@ -237,6 +237,61 @@
 
 .storefront ::selection { background: #141414; color: #ffffff; }
 
+/* iPhone stores (catalog shows IMEI devices): Apple Store-like look —
+   white / #f5f5f7 surfaces, #1d1d1f type, blue pill CTAs, system SF font. */
+.storefront.storefront-apple,
+.dark .storefront.storefront-apple {
+  --background: #ffffff;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --surface: #ffffff;
+  --surface-elevated: #ffffff;
+  --primary: #0071e3;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f7;
+  --secondary-foreground: #1d1d1f;
+  --muted: #f5f5f7;
+  --muted-foreground: #6e6e73;
+  --accent: #f5f5f7;
+  --accent-foreground: #1d1d1f;
+  --border: #d2d2d7;
+  --ring: #0071e3;
+  --success: #008009;
+  --warning: #b64400;
+  --destructive: #e30000;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  letter-spacing: -0.01em;
+}
+.storefront-apple h1,
+.storefront-apple h2,
+.storefront-apple h3,
+.storefront-apple h4,
+.storefront-apple .font-display {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-feature-settings: normal;
+  letter-spacing: -0.015em;
+}
+.storefront-apple ::selection { background: #b4d5fe; color: #1d1d1f; }
+.storefront-apple .apple-link { color: #0066cc; }
+.storefront-apple .apple-link:hover { text-decoration: underline; }
+.storefront-apple .apple-card {
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 2px 4px 12px rgb(0 0 0 / 8%);
+  transition: box-shadow 0.3s cubic-bezier(0, 0, 0.5, 1), transform 0.3s cubic-bezier(0, 0, 0.5, 1);
+}
+.storefront-apple .apple-card:hover {
+  box-shadow: 2px 4px 16px rgb(0 0 0 / 16%);
+  transform: scale3d(1.01, 1.01, 1.01);
+}
+.storefront-apple .apple-scroller {
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 1rem;
+}
+.storefront-apple .apple-scroller::-webkit-scrollbar { display: none; }
+.storefront-apple .apple-scroller > * { scroll-snap-align: start; }
+
 @layer base {
   * { @apply border-border; }
   html { @apply font-sans; color-scheme: light; }

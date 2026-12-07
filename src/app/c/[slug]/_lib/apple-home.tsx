@@ -68,10 +68,34 @@ function Shelf({ title, tagline, children }: { title: string; tagline: string; c
   );
 }
 
-export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catalog: StorefrontCatalog; devices: StorefrontDevice[] }) {
+export const ACCESSORIES_ANCHOR = 'accesorios';
+
+export function AppleStoreHome({
+  slug,
+  catalog,
+  devices,
+  hasAccessories = false,
+}: {
+  slug: string;
+  catalog: StorefrontCatalog;
+  devices: StorefrontDevice[];
+  /** The store also sells regular products (accessories). */
+  hasAccessories?: boolean;
+}) {
   const whatsapp = normalizeWhatsappDigits(catalog.whatsapp);
   const models = groupByModel(devices);
   const categories = groupByCategory(devices);
+  const tiles = [
+    ...categories.map((entry) => ({
+      key: entry.value,
+      label: entry.label,
+      href: `#${categoryAnchor(entry.value)}`,
+      image: groupByModel(entry.devices)[0]?.image ?? null,
+    })),
+    ...(hasAccessories
+      ? [{ key: 'ACCESSORIES', label: 'Accesorios', href: `#${ACCESSORIES_ANCHOR}`, image: '/apple-accessories/adaptador-20w.webp' }]
+      : []),
+  ];
   const onlyIphone = categories.length <= 1 && (categories[0]?.value ?? 'IPHONE') === 'IPHONE';
   const latest = [...devices].sort((a, b) => Number(NEW_CONDITIONS.has(b.condition)) - Number(NEW_CONDITIONS.has(a.condition))).slice(0, 12);
   const perks = buildPerks(catalog.checkout);
@@ -105,14 +129,14 @@ export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catal
         ) : null}
       </section>
 
-      {categories.length > 1 ? (
+      {tiles.length > 1 ? (
         <nav id="productos" aria-label="Categorías" className="apple-scroller flex scroll-mt-16 gap-8 overflow-x-auto px-4 pt-10 pb-4 sm:px-6">
-          {categories.map((entry) => {
-            const image = groupByModel(entry.devices)[0]?.image ?? null;
+          {tiles.map((entry) => {
+            const image = entry.image;
             return (
               <Link
-                key={entry.value}
-                href={`#${categoryAnchor(entry.value)}`}
+                key={entry.key}
+                href={entry.href}
                 className="flex w-[110px] shrink-0 flex-col items-center gap-3 text-center text-sm font-semibold"
               >
                 <span className="flex h-[78px] items-end">

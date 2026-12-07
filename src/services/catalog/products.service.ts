@@ -60,6 +60,8 @@ export interface ProductInput {
   taxRate?: number;
   tracksStock?: boolean;
   isActive?: boolean;
+  /** Publish in the online store on creation. */
+  catalogVisible?: boolean;
 }
 
 export interface ProductVariant {

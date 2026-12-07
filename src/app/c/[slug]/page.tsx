@@ -17,7 +17,7 @@ import {
 import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
-import { AppleStoreHome, categoryAnchor, groupByCategory, modelAnchor } from './_lib/apple-home';
+import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory, modelAnchor } from './_lib/apple-home';
 import { buildPerks } from './_lib/perks';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
@@ -152,7 +152,7 @@ export default function StorefrontHomePage() {
 
   return (
     <div className="pb-24">
-      {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} /> : (
+      {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
       <section className="border-b border-border px-4 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-10">
         <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
           Tienda online
@@ -315,12 +315,12 @@ export default function StorefrontHomePage() {
       ) : null}
 
       {hideEmptyProducts ? null : (
-      <section className="px-4 pt-6 sm:px-6 sm:pt-8">
+      <section id={apple ? ACCESSORIES_ANCHOR : undefined} className="scroll-mt-32 px-4 pt-6 sm:px-6 sm:pt-8">
         <div className="mb-5 flex items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">
             {search.trim()
               ? `Resultados para “${search.trim()}”`
-              : (activeCategory?.name ?? 'Todos los productos')}
+              : (activeCategory?.name ?? (apple ? 'Accesorios.' : 'Todos los productos'))}
           </h2>
           {!loading && products.length > 0 ? (
             <span className="shrink-0 text-xs text-muted-foreground">

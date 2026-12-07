@@ -1,0 +1,176 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { createHmac, timingSafeEqual } from 'node:crypto';
+
+import { AgentEngineService } from '../agent-engine.service';
+import { AgentsRepository } from '../agents.repository';
+import { WhatsappClient } from './whatsapp.client';
+import { WhatsappConfigService } from './whatsapp.config';
+
+/** Subset of the Cloud API webhook payload PAMPA reads. */
+export interface WhatsappWebhookPayload {
+  object?: string;
+  entry?: {
+    changes?: {
+      field?: string;
+      value?: {
+        metadata?: { phone_number_id?: string };
+        contacts?: { wa_id?: string; profile?: { name?: string } }[];
+        messages?: {
+          id?: string;
+          from?: string;
+          type?: string;
+          text?: { body?: string };
+          button?: { text?: string };
+          interactive?: {
+            button_reply?: { title?: string };
+            list_reply?: { title?: string };
+          };
+        }[];
+      };
+    }[];
+  }[];
+}
+
+export interface IncomingWhatsappMessage {
+  phoneNumberId: string;
+  messageId: string;
+  from: string;
+  contactName?: string;
+  /** null for media/unsupported types. */
+  text: string | null;
+}
+
+const UNSUPPORTED_REPLY =
+  'Por ahora solo puedo leer mensajes de texto. ¿Me lo escribís?';
+const FAILURE_REPLY =
+  'Perdón, tuve un problema para responderte. En un rato te escribe alguien del equipo.';
+
+export function extractMessages(
+  payload: WhatsappWebhookPayload,
+): IncomingWhatsappMessage[] {
+  if (payload?.object !== 'whatsapp_business_account') return [];
+  const result: IncomingWhatsappMessage[] = [];
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      if (change.field !== 'messages') continue;
+      const value = change.value;
+      const phoneNumberId = value?.metadata?.phone_number_id;
+      if (!phoneNumberId) continue;
+      for (const message of value?.messages ?? []) {
+        if (!message.id || !message.from) continue;
+        const contact = value?.contacts?.find(
+          (item) => item.wa_id === message.from,
+        );
+        const text =
+          message.text?.body ??
+          message.button?.text ??
+          message.interactive?.button_reply?.title ??
+          message.interactive?.list_reply?.title ??
+          null;
+        result.push({
+          phoneNumberId,
+          messageId: message.id,
+          from: message.from,
+          contactName: contact?.profile?.name,
+          text: text?.trim() ? text : null,
+        });
+      }
+    }
+  }
+  return result;
+}
+
+@Injectable()
+export class WhatsappWebhookService {
+  private readonly logger = new Logger(WhatsappWebhookService.name);
+
+  constructor(
+    private readonly config: WhatsappConfigService,
+    private readonly client: WhatsappClient,
+    private readonly repository: AgentsRepository,
+    private readonly engine: AgentEngineService,
+  ) {}
+
+  /** Meta's subscription handshake (GET hub.mode=subscribe). */
+  verifySubscription(mode?: string, token?: string): boolean {
+    return (
+      mode === 'subscribe' &&
+      Boolean(this.config.verifyToken) &&
+      typeof token === 'string' &&
+      safeEqual(token, this.config.verifyToken!)
+    );
+  }
+
+  /** X-Hub-Signature-256 = sha256 HMAC of the raw body with the app secret. */
+  isValidSignature(rawBody: Buffer | undefined, header?: string): boolean {
+    if (!this.config.appSecret || !rawBody || !header?.startsWith('sha256=')) {
+      return false;
+    }
+    const expected = createHmac('sha256', this.config.appSecret)
+      .update(rawBody)
+      .digest('hex');
+    return safeEqual(header.slice('sha256='.length), expected);
+  }
+
+  /** Runs after the webhook already answered 200 — never throws. */
+  async process(payload: WhatsappWebhookPayload): Promise<void> {
+    for (const message of extractMessages(payload)) {
+      try {
+        await this.handle(message);
+      } catch (error) {
+        this.logger.error(
+          `WhatsApp message handling failed: ${error instanceof Error ? error.constructor.name : 'unknown'}`,
+        );
+      }
+    }
+  }
+
+  private async handle(message: IncomingWhatsappMessage) {
+    const agent = await this.repository.findAgentByWhatsappPhone(
+      message.phoneNumberId,
+    );
+    if (!agent || !agent.is_active) return;
+    if (!this.config.canSend) {
+      this.logger.warn('WhatsApp message received but no access token set.');
+      return;
+    }
+    if (await this.repository.messageExists(message.messageId)) return;
+
+    void this.client.markRead(message.phoneNumberId, message.messageId);
+
+    if (message.text === null) {
+      await this.client.sendText(
+        message.phoneNumberId,
+        message.from,
+        UNSUPPORTED_REPLY,
+      );
+      return;
+    }
+
+    let reply: string;
+    try {
+      const result = await this.engine.handleIncoming({
+        agentId: agent.id,
+        channel: 'WHATSAPP',
+        contactKey: message.from,
+        contactName: message.contactName,
+        text: message.text,
+        externalId: message.messageId,
+      });
+      if (result.duplicate) return;
+      reply = result.reply;
+    } catch (error) {
+      this.logger.warn(
+        `Agent turn failed for WhatsApp message: ${error instanceof Error ? error.constructor.name : 'unknown'}`,
+      );
+      reply = FAILURE_REPLY;
+    }
+    await this.client.sendText(message.phoneNumberId, message.from, reply);
+  }
+}
+
+function safeEqual(a: string, b: string): boolean {
+  const left = Buffer.from(a);
+  const right = Buffer.from(b);
+  return left.length === right.length && timingSafeEqual(left, right);
+}

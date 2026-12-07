@@ -1262,20 +1262,22 @@ model device_warranty {
 /// historial de agent_message es la única conversación que PAMPA persiste
 /// (retención 90 días) — ver docs/pampa-agents.md.
 model agent {
-  id               String               @id(map: "pk_agent") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  owner_company_id String               @db.Uuid
-  name             String               @db.VarChar(80)
-  is_active        Boolean              @default(true)
-  tone             String               @default("") @db.VarChar(1000)
-  knowledge        String               @default("") @db.Text
+  id                       String               @id(map: "pk_agent") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  owner_company_id         String               @db.Uuid
+  name                     String               @db.VarChar(80)
+  is_active                Boolean              @default(true)
+  tone                     String               @default("") @db.VarChar(1000)
+  knowledge                String               @default("") @db.Text
   /// Empresa cuyos datos (solo lectura) se usan en el modo DEMO.
-  demo_company_id  String?              @db.Uuid
-  created_at       DateTime             @default(now()) @db.Timestamptz(6)
-  updated_at       DateTime             @default(now()) @db.Timestamptz(6)
-  owner_company    company              @relation("agent_owner", fields: [owner_company_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_owner_company")
-  demo_company     company?             @relation("agent_demo", fields: [demo_company_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agent_demo_company")
-  conversations    agent_conversation[]
-  leads            agent_lead[]
+  demo_company_id          String?              @db.Uuid
+  /// WhatsApp Cloud API phone_number_id que atiende este agente.
+  whatsapp_phone_number_id String?              @unique(map: "uq_agent_whatsapp_phone_number") @db.VarChar(40)
+  created_at               DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime             @default(now()) @db.Timestamptz(6)
+  owner_company            company              @relation("agent_owner", fields: [owner_company_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_owner_company")
+  demo_company             company?             @relation("agent_demo", fields: [demo_company_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agent_demo_company")
+  conversations            agent_conversation[]
+  leads                    agent_lead[]
 
   @@index([owner_company_id], map: "idx_agent_owner_company")
 }
@@ -1308,6 +1310,8 @@ model agent_message {
   /// 'user' | 'assistant'
   role            String             @db.VarChar(12)
   content         String             @db.Text
+  /// Id del mensaje en el canal (wamid de WhatsApp) — evita responder dos veces un reintento del webhook.
+  external_id     String?            @unique(map: "uq_agent_message_external") @db.VarChar(160)
   created_at      DateTime           @default(now()) @db.Timestamptz(6)
   conversation    agent_conversation @relation(fields: [conversation_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_message_conversation")
 

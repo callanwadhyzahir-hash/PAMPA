@@ -19,9 +19,13 @@ export interface IncomingMessage {
   contactKey: string;
   contactName?: string;
   text: string;
+  /** Channel message id (WhatsApp wamid) — a re-delivered id is ignored. */
+  externalId?: string;
 }
 
+/** `duplicate: true` means the channel re-delivered a message already handled — nothing must be sent. */
 export interface AgentReply {
+  duplicate?: boolean;
   conversationId: string;
   reply: string;
   needsHuman: boolean;
@@ -61,6 +65,23 @@ export class AgentEngineService {
       HISTORY_MESSAGES,
     );
 
+    // Claim the incoming message first (dedupe on externalId), then think.
+    const claimed = await this.repository.addMessage(
+      conversation.id,
+      'user',
+      text,
+      message.externalId,
+    );
+    if (!claimed) {
+      return {
+        duplicate: true,
+        conversationId: conversation.id,
+        reply: '',
+        needsHuman: conversation.needs_human,
+        creditsUsed: 0,
+      };
+    }
+
     const toolContext: AgentToolContext = {
       agentId: agent.id,
       conversationId: conversation.id,
@@ -83,7 +104,11 @@ export class AgentEngineService {
       },
     });
 
-    await this.repository.appendExchange(conversation.id, text, result.reply);
+    await this.repository.addMessage(
+      conversation.id,
+      'assistant',
+      result.reply,
+    );
     const updated = await this.repository.findConversation(
       agent.id,
       conversation.id,

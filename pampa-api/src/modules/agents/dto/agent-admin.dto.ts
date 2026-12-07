@@ -47,6 +47,12 @@ export class UpdateAgentDto {
   @ValidateIf((_, value) => value !== null)
   @IsUUID()
   demoCompanyId?: string | null;
+
+  /** WhatsApp Cloud API phone_number_id (digits). null disconnects WhatsApp. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Matches(/^\d{5,40}$/)
+  whatsappPhoneNumberId?: string | null;
 }
 
 export class SimulatorMessageDto {

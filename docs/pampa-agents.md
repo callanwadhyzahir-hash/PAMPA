@@ -1,6 +1,6 @@
 # PAMPA — Agentes conversacionales (WhatsApp)
 
-Estado: **Parte A** (motor + simulador + leads). Parte B (modo DEMO, visor de conversaciones, purga a 90 días) y Parte C (canal WhatsApp Cloud API) pendientes.
+Estado: **Parte A** (motor + simulador + leads) y **Parte C** (canal WhatsApp Cloud API) hechas. Parte B (modo DEMO, purga a 90 días) pendiente.
 
 ## Idea
 
@@ -28,6 +28,14 @@ Un motor único, independiente del canal. `AgentEngineService.handleIncoming()` 
 
 Frontend: `/admin/agents` (simulador estilo WhatsApp, leads, configuración).
 
-## Meta / WhatsApp (Parte C)
+## Canal WhatsApp (Parte C)
+
+- Webhook público `GET/POST /webhooks/whatsapp` (`WhatsappWebhookController`). `GET` = handshake con `WHATSAPP_VERIFY_TOKEN`; `POST` exige `X-Hub-Signature-256` (HMAC del raw body con `WHATSAPP_APP_SECRET`; `main.ts` usa `rawBody: true`), responde 200 al instante y procesa después.
+- El agente se elige por `agent.whatsapp_phone_number_id` (se carga en `/admin/agents` → Configuración). El contacto es el `wa_id`.
+- Dedupe: el mensaje entrante se guarda con `external_id` (wamid, único) **antes** de llamar a la IA; un reintento de Meta choca con el índice y no se responde dos veces.
+- Envío por Graph API con `WHATSAPP_ACCESS_TOKEN` (token permanente de usuario del sistema). Argentina: el `wa_id` 549… se envía como 54… (sin el 9). Media/audio → respuesta pidiendo texto; si la IA falla → mensaje de respaldo.
+- Variables en Railway: `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_ACCESS_TOKEN`, opcional `WHATSAPP_GRAPH_VERSION` (default v25.0).
+
+## Meta / WhatsApp
 
 App de Meta "PAMPA Agent" (id 1659691895632973), número de prueba +1 555 632 4849 (Phone Number ID 1543148082204989, WABA 1164505492699698). Envíos bloqueados (error 131031, `BUSINESS_VERIFICATION_NEEDED`) hasta verificar el portfolio comercial, que requiere el alta en ARCA. El token permanente va como variable de entorno en Railway, nunca en el repo.

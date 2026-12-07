@@ -19,6 +19,7 @@ export interface AgentConfig {
   knowledge: string;
   ownerCompany: AgentCompanyRef;
   demoCompany: AgentCompanyRef | null;
+  whatsappPhoneNumberId: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -91,7 +92,14 @@ export const agentsAdminService = {
 
   async update(
     id: string,
-    input: Partial<{ name: string; isActive: boolean; tone: string; knowledge: string; demoCompanyId: string | null }>,
+    input: Partial<{
+      name: string;
+      isActive: boolean;
+      tone: string;
+      knowledge: string;
+      demoCompanyId: string | null;
+      whatsappPhoneNumberId: string | null;
+    }>,
   ) {
     return (
       await apiFetch<ApiEnvelope<AgentConfig>>(`${base}/${id}`, {

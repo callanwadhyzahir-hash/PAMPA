@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 
@@ -31,6 +32,7 @@ export interface AgentConfigInput {
   tone?: string;
   knowledge?: string;
   demoCompanyId?: string | null;
+  whatsappPhoneNumberId?: string | null;
 }
 
 @Injectable()
@@ -89,6 +91,7 @@ export class AgentsRepository {
         tone: data.tone,
         knowledge: data.knowledge,
         demo_company_id: data.demoCompanyId,
+        whatsapp_phone_number_id: data.whatsappPhoneNumberId,
         updated_at: new Date(),
       },
     });
@@ -147,34 +150,53 @@ export class AgentsRepository {
     return rows.reverse();
   }
 
-  async appendExchange(
+  /**
+   * Stores one message. With `externalId` (WhatsApp wamid) the unique index
+   * makes this the dedupe point: returns false when the channel re-delivered
+   * a message we already have, so the caller must not answer it again.
+   */
+  async addMessage(
     conversationId: string,
-    userText: string,
-    assistantText: string,
-  ) {
-    const now = Date.now();
-    await this.prisma.$transaction([
-      this.prisma.agent_message.create({
+    role: 'user' | 'assistant',
+    content: string,
+    externalId?: string,
+  ): Promise<boolean> {
+    try {
+      await this.prisma.agent_message.create({
         data: {
           conversation_id: conversationId,
-          role: 'user',
-          content: userText,
-          created_at: new Date(now),
+          role,
+          content,
+          external_id: externalId,
         },
-      }),
-      this.prisma.agent_message.create({
-        data: {
-          conversation_id: conversationId,
-          role: 'assistant',
-          content: assistantText,
-          created_at: new Date(now + 1),
-        },
-      }),
-      this.prisma.agent_conversation.update({
-        where: { id: conversationId },
-        data: { last_message_at: new Date(now + 1) },
-      }),
-    ]);
+      });
+    } catch (error) {
+      if (
+        externalId &&
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        return false;
+      }
+      throw error;
+    }
+    await this.prisma.agent_conversation.update({
+      where: { id: conversationId },
+      data: { last_message_at: new Date() },
+    });
+    return true;
+  }
+
+  messageExists(externalId: string) {
+    return this.prisma.agent_message
+      .count({ where: { external_id: externalId } })
+      .then((count) => count > 0);
+  }
+
+  findAgentByWhatsappPhone(phoneNumberId: string) {
+    return this.prisma.agent.findUnique({
+      where: { whatsapp_phone_number_id: phoneNumberId },
+    });
   }
 
   deleteConversation(conversationId: string) {

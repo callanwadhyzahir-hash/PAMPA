@@ -1,0 +1,202 @@
+import { createHmac } from 'node:crypto';
+
+import type { AgentEngineService } from '../agent-engine.service';
+import type { AgentsRepository } from '../agents.repository';
+import { splitWhatsappText, toWhatsappRecipient } from './whatsapp.client';
+import type { WhatsappClient } from './whatsapp.client';
+import type { WhatsappConfigService } from './whatsapp.config';
+import {
+  extractMessages,
+  WhatsappWebhookService,
+  type WhatsappWebhookPayload,
+} from './whatsapp-webhook.service';
+
+function payload(
+  message: Record<string, unknown>,
+  phoneNumberId = '1543148082204989',
+): WhatsappWebhookPayload {
+  return {
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        changes: [
+          {
+            field: 'messages',
+            value: {
+              metadata: { phone_number_id: phoneNumberId },
+              contacts: [
+                { wa_id: '5491158696318', profile: { name: 'Martín' } },
+              ],
+              messages: [{ id: 'wamid.1', from: '5491158696318', ...message }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function setup(
+  options: {
+    agent?: unknown;
+    exists?: boolean;
+    reply?: unknown;
+    canSend?: boolean;
+  } = {},
+) {
+  const config = {
+    verifyToken: 'verify-me',
+    appSecret: 'app-secret',
+    canSend: options.canSend ?? true,
+  };
+  const client = {
+    sendText: jest.fn().mockResolvedValue(undefined),
+    markRead: jest.fn().mockResolvedValue(undefined),
+  };
+  const repository = {
+    findAgentByWhatsappPhone: jest
+      .fn()
+      .mockResolvedValue(
+        'agent' in options ? options.agent : { id: 'agent-1', is_active: true },
+      ),
+    messageExists: jest.fn().mockResolvedValue(options.exists ?? false),
+  };
+  const engine = {
+    handleIncoming: jest.fn().mockImplementation(() =>
+      options.reply instanceof Error
+        ? Promise.reject(options.reply)
+        : Promise.resolve(
+            options.reply ?? {
+              conversationId: 'conv-1',
+              reply: '¡Hola Martín!',
+              needsHuman: false,
+              creditsUsed: 1,
+            },
+          ),
+    ),
+  };
+  const service = new WhatsappWebhookService(
+    config as unknown as WhatsappConfigService,
+    client as unknown as WhatsappClient,
+    repository as unknown as AgentsRepository,
+    engine as unknown as AgentEngineService,
+  );
+  return { service, client, repository, engine };
+}
+
+describe('WhatsApp webhook', () => {
+  it('verifies the subscription only with the configured token', () => {
+    const { service } = setup();
+    expect(service.verifySubscription('subscribe', 'verify-me')).toBe(true);
+    expect(service.verifySubscription('subscribe', 'wrong')).toBe(false);
+    expect(service.verifySubscription('unsubscribe', 'verify-me')).toBe(false);
+  });
+
+  it('accepts only bodies signed with the app secret', () => {
+    const { service } = setup();
+    const body = Buffer.from('{"object":"whatsapp_business_account"}');
+    const signature = `sha256=${createHmac('sha256', 'app-secret').update(body).digest('hex')}`;
+    expect(service.isValidSignature(body, signature)).toBe(true);
+    expect(service.isValidSignature(Buffer.from('{}'), signature)).toBe(false);
+    expect(service.isValidSignature(body, undefined)).toBe(false);
+  });
+
+  it('extracts text, button and interactive replies; media has no text', () => {
+    expect(
+      extractMessages(payload({ type: 'text', text: { body: 'Hola' } }))[0],
+    ).toEqual({
+      phoneNumberId: '1543148082204989',
+      messageId: 'wamid.1',
+      from: '5491158696318',
+      contactName: 'Martín',
+      text: 'Hola',
+    });
+    expect(
+      extractMessages(
+        payload({
+          type: 'interactive',
+          interactive: { button_reply: { title: 'Ver demo' } },
+        }),
+      )[0].text,
+    ).toBe('Ver demo');
+    expect(extractMessages(payload({ type: 'image' }))[0].text).toBeNull();
+    expect(extractMessages({ object: 'page' })).toEqual([]);
+  });
+
+  it('answers a text message through the engine', async () => {
+    const { service, client, engine } = setup();
+    await service.process(payload({ type: 'text', text: { body: 'Hola' } }));
+
+    expect(engine.handleIncoming).toHaveBeenCalledWith({
+      agentId: 'agent-1',
+      channel: 'WHATSAPP',
+      contactKey: '5491158696318',
+      contactName: 'Martín',
+      text: 'Hola',
+      externalId: 'wamid.1',
+    });
+    expect(client.sendText).toHaveBeenCalledWith(
+      '1543148082204989',
+      '5491158696318',
+      '¡Hola Martín!',
+    );
+  });
+
+  it('ignores numbers with no active agent and already-handled messages', async () => {
+    const none = setup({ agent: null });
+    await none.service.process(payload({ text: { body: 'Hola' } }));
+    expect(none.engine.handleIncoming).not.toHaveBeenCalled();
+
+    const seen = setup({ exists: true });
+    await seen.service.process(payload({ text: { body: 'Hola' } }));
+    expect(seen.engine.handleIncoming).not.toHaveBeenCalled();
+    expect(seen.client.sendText).not.toHaveBeenCalled();
+  });
+
+  it('does not reply to a duplicate the engine detected', async () => {
+    const { service, client } = setup({
+      reply: {
+        duplicate: true,
+        reply: '',
+        conversationId: 'c',
+        needsHuman: false,
+        creditsUsed: 0,
+      },
+    });
+    await service.process(payload({ text: { body: 'Hola' } }));
+    expect(client.sendText).not.toHaveBeenCalled();
+  });
+
+  it('sends a fallback when the agent fails, and a hint for media', async () => {
+    const failing = setup({ reply: new Error('quota') });
+    await failing.service.process(payload({ text: { body: 'Hola' } }));
+    expect(failing.client.sendText).toHaveBeenCalledWith(
+      '1543148082204989',
+      '5491158696318',
+      expect.stringContaining('alguien del equipo'),
+    );
+
+    const media = setup();
+    await media.service.process(payload({ type: 'audio' }));
+    expect(media.engine.handleIncoming).not.toHaveBeenCalled();
+    expect(media.client.sendText).toHaveBeenCalledWith(
+      '1543148082204989',
+      '5491158696318',
+      expect.stringContaining('texto'),
+    );
+  });
+});
+
+describe('WhatsApp client helpers', () => {
+  it('drops the mobile 9 for Argentina (and the 1 for Mexico)', () => {
+    expect(toWhatsappRecipient('5491158696318')).toBe('541158696318');
+    expect(toWhatsappRecipient('5215512345678')).toBe('525512345678');
+    expect(toWhatsappRecipient('+1 555 632 4849')).toBe('15556324849');
+  });
+
+  it('splits long replies under the 4096-char limit', () => {
+    const parts = splitWhatsappText('a'.repeat(5000));
+    expect(parts).toHaveLength(2);
+    expect(parts.every((part) => part.length <= 4096)).toBe(true);
+  });
+});

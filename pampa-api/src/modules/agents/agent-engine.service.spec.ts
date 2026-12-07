@@ -30,7 +30,7 @@ function setup(
         created_at: new Date(),
       },
     ]),
-    appendExchange: jest.fn().mockResolvedValue(undefined),
+    addMessage: jest.fn().mockResolvedValue(true),
     findConversation: jest.fn().mockResolvedValue({ needs_human: false }),
     upsertLead: jest.fn().mockResolvedValue({}),
     markNeedsHuman: jest.fn().mockResolvedValue({}),
@@ -80,11 +80,36 @@ describe('AgentEngineService', () => {
       'capture_lead',
       'request_human',
     ]);
-    expect(repository.appendExchange).toHaveBeenCalledWith(
+    expect(repository.addMessage).toHaveBeenNthCalledWith(
+      1,
       'conv-1',
+      'user',
       '¿Cuánto sale?',
+      undefined,
+    );
+    expect(repository.addMessage).toHaveBeenNthCalledWith(
+      2,
+      'conv-1',
+      'assistant',
       'Cuesta $55.000 por mes.',
     );
+  });
+
+  it('ignores a re-delivered channel message without calling the model', async () => {
+    const { engine, gateway } = setup({
+      addMessage: jest.fn().mockResolvedValue(false),
+    });
+
+    const result = await engine.handleIncoming({
+      agentId: 'agent-1',
+      channel: 'WHATSAPP',
+      contactKey: '5491100000000',
+      text: 'Hola',
+      externalId: 'wamid.1',
+    });
+
+    expect(result.duplicate).toBe(true);
+    expect(gateway.agentChat).not.toHaveBeenCalled();
   });
 
   it('rejects an inactive agent without calling the model', async () => {

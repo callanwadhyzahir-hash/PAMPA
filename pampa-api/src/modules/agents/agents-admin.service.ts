@@ -3,6 +3,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 
 import { SecurityAuditService } from '../auth/audit/security-audit.service';
 import type { SecurityContext } from '../auth/types/security-context';
@@ -31,6 +32,7 @@ function toAgent(agent: AgentRow) {
     knowledge: agent.knowledge,
     ownerCompany: agent.owner_company,
     demoCompany: agent.demo_company,
+    whatsappPhoneNumberId: agent.whatsapp_phone_number_id,
     createdAt: agent.created_at,
     updatedAt: agent.updated_at,
   };
@@ -85,10 +87,22 @@ export class AgentsAdminService {
     ) {
       throw new BadRequestException('La empresa demo no existe.');
     }
-    await this.repository.updateAgent(id, {
-      ...dto,
-      name: dto.name?.trim(),
-    });
+    try {
+      await this.repository.updateAgent(id, {
+        ...dto,
+        name: dto.name?.trim(),
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new BadRequestException(
+          'Ese número de WhatsApp ya está conectado a otro agente.',
+        );
+      }
+      throw error;
+    }
     await this.audit.record({
       actorUserId: context.userId,
       sessionId: context.sessionId,

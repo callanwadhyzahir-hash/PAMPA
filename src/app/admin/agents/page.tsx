@@ -1,7 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Bot, MessageCircle, Plus, RotateCcw, Save, Send, UserRound, Users } from "lucide-react";
+import {
+  Bot,
+  MessageCircle,
+  Plus,
+  RotateCcw,
+  Save,
+  Send,
+  UserRound,
+  Users,
+} from "lucide-react";
 
 import { EmptyState, ErrorState, LoadingState } from "@/components/pampa-ui";
 import { Badge } from "@/components/ui/badge";
@@ -20,7 +29,10 @@ import {
   type AgentSummary,
   type LeadStatus,
 } from "@/services/platform-admin/agents-admin.service";
-import { platformAdminService, type PlatformCompanyRow } from "@/services/platform-admin/platform-admin.service";
+import {
+  platformAdminService,
+  type PlatformCompanyRow,
+} from "@/services/platform-admin/platform-admin.service";
 
 type Tab = "simulator" | "leads" | "config";
 
@@ -53,7 +65,10 @@ function newContactKey() {
 }
 
 function formatTime(value: string) {
-  return new Date(value).toLocaleString("es-AR", { dateStyle: "short", timeStyle: "short" });
+  return new Date(value).toLocaleString("es-AR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 }
 
 /** Company picker backed by the platform-admin company search. */
@@ -81,7 +96,11 @@ function CompanyPicker({
 
   return (
     <div className="flex flex-col gap-2 sm:flex-row">
-      <Input placeholder="Buscar empresa…" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <Input
+        placeholder="Buscar empresa…"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
       <select
         className={cn(selectClass, "sm:min-w-64")}
         value={value ?? ""}
@@ -98,7 +117,11 @@ function CompanyPicker({
   );
 }
 
-function CreateAgentCard({ onCreated }: { onCreated: (agent: AgentConfig) => void }) {
+function CreateAgentCard({
+  onCreated,
+}: {
+  onCreated: (agent: AgentConfig) => void;
+}) {
   const [name, setName] = useState("Asistente PAMPA");
   const [ownerCompanyId, setOwnerCompanyId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -109,7 +132,9 @@ function CreateAgentCard({ onCreated }: { onCreated: (agent: AgentConfig) => voi
     setSaving(true);
     setError(null);
     try {
-      onCreated(await agentsAdminService.create({ ownerCompanyId, name: name.trim() }));
+      onCreated(
+        await agentsAdminService.create({ ownerCompanyId, name: name.trim() }),
+      );
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
@@ -124,12 +149,20 @@ function CreateAgentCard({ onCreated }: { onCreated: (agent: AgentConfig) => voi
       </CardHeader>
       <CardContent className="space-y-3">
         <p className="text-sm text-muted-foreground">
-          La empresa dueña paga los créditos de PAMPA IA que consume el agente y necesita tener la IA habilitada.
+          La empresa dueña paga los créditos de PAMPA IA que consume el agente y
+          necesita tener la IA habilitada.
         </p>
-        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nombre del agente" />
+        <Input
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+          placeholder="Nombre del agente"
+        />
         <CompanyPicker value={ownerCompanyId} onChange={setOwnerCompanyId} />
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        <Button onClick={() => void create()} disabled={!ownerCompanyId || name.trim().length < 2 || saving}>
+        <Button
+          onClick={() => void create()}
+          disabled={!ownerCompanyId || name.trim().length < 2 || saving}
+        >
           <Plus className="size-4" /> Crear agente
         </Button>
       </CardContent>
@@ -145,16 +178,20 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [needsHuman, setNeedsHuman] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const loadConversations = useCallback(async () => {
     const all = await agentsAdminService.conversations(agent.id);
-    setConversations(all.filter((item) => item.channel === "SIMULATOR"));
+    setConversations(all);
   }, [agent.id]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadConversations().catch(() => undefined), 0);
+    const timer = window.setTimeout(
+      () => void loadConversations().catch(() => undefined),
+      0,
+    );
     return () => window.clearTimeout(timer);
   }, [loadConversations]);
 
@@ -167,6 +204,7 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     setContactKey(conversation.contactKey);
     setConversationId(conversation.id);
     setNeedsHuman(conversation.needsHuman);
+    setReadOnly(conversation.channel === "WHATSAPP");
     try {
       setMessages(await agentsAdminService.messages(agent.id, conversation.id));
     } catch (reason) {
@@ -179,12 +217,15 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     setConversationId(null);
     setMessages([]);
     setNeedsHuman(false);
+    setReadOnly(false);
     setError(null);
   }
 
   async function reset() {
     if (conversationId) {
-      await agentsAdminService.deleteConversation(agent.id, conversationId).catch(() => undefined);
+      await agentsAdminService
+        .deleteConversation(agent.id, conversationId)
+        .catch(() => undefined);
     }
     startNew();
     void loadConversations().catch(() => undefined);
@@ -196,14 +237,24 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     setText("");
     setError(null);
     setSending(true);
-    setMessages((current) => [...current, { role: "user", content: message, createdAt: new Date().toISOString() }]);
+    setMessages((current) => [
+      ...current,
+      { role: "user", content: message, createdAt: new Date().toISOString() },
+    ]);
     try {
-      const result = await agentsAdminService.sendSimulatorMessage(agent.id, { contactKey, text: message });
+      const result = await agentsAdminService.sendSimulatorMessage(agent.id, {
+        contactKey,
+        text: message,
+      });
       setConversationId(result.conversationId);
       setNeedsHuman(result.needsHuman);
       setMessages((current) => [
         ...current,
-        { role: "assistant", content: result.reply, createdAt: new Date().toISOString() },
+        {
+          role: "assistant",
+          content: result.reply,
+          createdAt: new Date().toISOString(),
+        },
       ]);
       void loadConversations().catch(() => undefined);
     } catch (reason) {
@@ -217,14 +268,16 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
       <Card className="h-fit">
         <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-sm">Contactos simulados</CardTitle>
+          <CardTitle className="text-sm">Conversaciones</CardTitle>
           <Button size="sm" variant="outline" onClick={startNew}>
             <Plus className="size-4" /> Nuevo
           </Button>
         </CardHeader>
         <CardContent className="space-y-1">
           {conversations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Todavía no hay conversaciones.</p>
+            <p className="text-sm text-muted-foreground">
+              Todavía no hay conversaciones.
+            </p>
           ) : (
             conversations.map((conversation) => (
               <button
@@ -236,10 +289,19 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
                   conversation.id === conversationId && "bg-muted",
                 )}
               >
-                <span className="truncate">{conversation.contactName ?? conversation.contactKey}</span>
+                <span className="truncate">
+                  {conversation.contactName ?? conversation.contactKey}
+                </span>
                 <span className="flex items-center gap-1">
-                  {conversation.needsHuman ? <Badge variant="danger">Humano</Badge> : null}
-                  {conversation.leadStatus ? <Badge variant="info">Lead</Badge> : null}
+                  {conversation.channel === "WHATSAPP" ? (
+                    <Badge variant="success">WA</Badge>
+                  ) : null}
+                  {conversation.needsHuman ? (
+                    <Badge variant="danger">Humano</Badge>
+                  ) : null}
+                  {conversation.leadStatus ? (
+                    <Badge variant="info">Lead</Badge>
+                  ) : null}
                 </span>
               </button>
             ))
@@ -255,22 +317,36 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
             </span>
             <div className="leading-tight">
               <p className="text-sm font-semibold">{agent.name}</p>
-              <p className="text-xs text-white/70">Simulador · {contactKey}</p>
+              <p className="text-xs text-white/70">
+                {readOnly ? "WhatsApp" : "Simulador"} · {contactKey}
+              </p>
             </div>
           </div>
-          <Button size="sm" variant="ghost" className="text-white hover:bg-white/15 hover:text-white" onClick={() => void reset()}>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-white hover:bg-white/15 hover:text-white"
+            disabled={readOnly}
+            onClick={() => void reset()}
+          >
             <RotateCcw className="size-4" /> Reiniciar
           </Button>
         </div>
         <div className="flex-1 space-y-2 overflow-y-auto bg-[#efeae2] p-4 dark:bg-zinc-900">
           {messages.length === 0 ? (
             <p className="mx-auto mt-10 max-w-sm text-center text-sm text-muted-foreground">
-              Escribí como si fueras un prospecto que llega por WhatsApp. Ej: &quot;Hola, tengo una tienda de iPhone, ¿qué
-              es PAMPA?&quot;
+              Escribí como si fueras un prospecto que llega por WhatsApp. Ej:
+              &quot;Hola, tengo una tienda de iPhone, ¿qué es PAMPA?&quot;
             </p>
           ) : null}
           {messages.map((message, index) => (
-            <div key={index} className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}>
+            <div
+              key={index}
+              className={cn(
+                "flex",
+                message.role === "user" ? "justify-end" : "justify-start",
+              )}
+            >
               <div
                 className={cn(
                   "max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm shadow-sm",
@@ -283,7 +359,11 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
               </div>
             </div>
           ))}
-          {sending ? <p className="text-xs text-muted-foreground">{agent.name} está escribiendo…</p> : null}
+          {sending ? (
+            <p className="text-xs text-muted-foreground">
+              {agent.name} está escribiendo…
+            </p>
+          ) : null}
           {needsHuman ? (
             <p className="mx-auto w-fit rounded-md bg-amber-100 px-3 py-1 text-xs text-amber-900">
               El agente pidió que una persona tome esta conversación.
@@ -291,25 +371,47 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
           ) : null}
           <div ref={bottomRef} />
         </div>
-        {error ? <p className="border-t px-4 py-2 text-sm text-destructive">{error}</p> : null}
-        <form
-          className="flex gap-2 border-t p-3"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void send();
-          }}
-        >
-          <Input value={text} onChange={(event) => setText(event.target.value)} placeholder="Escribí un mensaje" maxLength={2000} />
-          <Button type="submit" disabled={!text.trim() || sending}>
-            <Send className="size-4" />
-          </Button>
-        </form>
+        {error ? (
+          <p className="border-t px-4 py-2 text-sm text-destructive">{error}</p>
+        ) : null}
+        {readOnly ? (
+          <p className="border-t p-3 text-sm text-muted-foreground">
+            Conversación real de WhatsApp: solo lectura. El agente responde solo
+            desde el número conectado.
+          </p>
+        ) : (
+          <form
+            className="flex gap-2 border-t p-3"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void send();
+            }}
+          >
+            <Input
+              value={text}
+              onChange={(event) => setText(event.target.value)}
+              placeholder="Escribí un mensaje"
+              maxLength={2000}
+            />
+            <Button type="submit" disabled={!text.trim() || sending}>
+              <Send className="size-4" />
+            </Button>
+          </form>
+        )}
       </Card>
     </div>
   );
 }
 
-function LeadRow({ agentId, lead, onChanged }: { agentId: string; lead: AgentLead; onChanged: () => void }) {
+function LeadRow({
+  agentId,
+  lead,
+  onChanged,
+}: {
+  agentId: string;
+  lead: AgentLead;
+  onChanged: () => void;
+}) {
   const [notes, setNotes] = useState(lead.notes ?? "");
   const [saving, setSaving] = useState(false);
 
@@ -330,14 +432,18 @@ function LeadRow({ agentId, lead, onChanged }: { agentId: string; lead: AgentLea
           <div>
             <p className="font-medium">{lead.name ?? "Sin nombre"}</p>
             <p className="text-sm text-muted-foreground">
-              {[lead.businessName, lead.vertical, lead.city].filter(Boolean).join(" · ") || "Sin datos del negocio"}
+              {[lead.businessName, lead.vertical, lead.city]
+                .filter(Boolean)
+                .join(" · ") || "Sin datos del negocio"}
             </p>
           </div>
           <select
             className={selectClass}
             value={lead.status}
             disabled={saving}
-            onChange={(event) => void save({ status: event.target.value as LeadStatus })}
+            onChange={(event) =>
+              void save({ status: event.target.value as LeadStatus })
+            }
           >
             {Object.entries(leadStatusLabel).map(([value, label]) => (
               <option key={value} value={value}>
@@ -348,11 +454,22 @@ function LeadRow({ agentId, lead, onChanged }: { agentId: string; lead: AgentLea
         </div>
         {lead.interest ? <p className="text-sm">{lead.interest}</p> : null}
         <p className="text-xs text-muted-foreground">
-          {[lead.phone, lead.email, lead.channel === "SIMULATOR" ? "Simulador" : lead.contactKey].filter(Boolean).join(" · ")}{" "}
+          {[
+            lead.phone,
+            lead.email,
+            lead.channel === "SIMULATOR" ? "Simulador" : lead.contactKey,
+          ]
+            .filter(Boolean)
+            .join(" · ")}{" "}
           · {formatTime(lead.createdAt)}
         </p>
         <div className="flex gap-2">
-          <Input value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Notas internas" maxLength={2000} />
+          <Input
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="Notas internas"
+            maxLength={2000}
+          />
           <Button
             variant="outline"
             disabled={saving || notes === (lead.notes ?? "")}
@@ -374,7 +491,12 @@ function LeadsTab({ agent }: { agent: AgentConfig }) {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setLeads(await agentsAdminService.leads(agent.id, status === "ALL" ? undefined : status));
+      setLeads(
+        await agentsAdminService.leads(
+          agent.id,
+          status === "ALL" ? undefined : status,
+        ),
+      );
     } catch (reason) {
       setError(errorMessage(reason));
     }
@@ -389,21 +511,38 @@ function LeadsTab({ agent }: { agent: AgentConfig }) {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2">
         {(["ALL", "NEW", "CONTACTED", "WON", "LOST"] as const).map((value) => (
-          <Button key={value} size="sm" variant={status === value ? "default" : "outline"} onClick={() => setStatus(value)}>
+          <Button
+            key={value}
+            size="sm"
+            variant={status === value ? "default" : "outline"}
+            onClick={() => setStatus(value)}
+          >
             {value === "ALL" ? "Todos" : leadStatusLabel[value]}
           </Button>
         ))}
       </div>
       {error ? (
-        <ErrorState title="No se pudieron cargar los leads" description={error} />
+        <ErrorState
+          title="No se pudieron cargar los leads"
+          description={error}
+        />
       ) : leads === null ? (
         <LoadingState />
       ) : leads.length === 0 ? (
-        <EmptyState icon={<Users className="size-6" aria-hidden="true" />} title="Sin leads" description="Los datos que el agente capture en las charlas aparecen acá." />
+        <EmptyState
+          icon={<Users className="size-6" aria-hidden="true" />}
+          title="Sin leads"
+          description="Los datos que el agente capture en las charlas aparecen acá."
+        />
       ) : (
         <div className="grid gap-3 md:grid-cols-2">
           {leads.map((lead) => (
-            <LeadRow key={lead.id} agentId={agent.id} lead={lead} onChanged={() => void load()} />
+            <LeadRow
+              key={lead.id}
+              agentId={agent.id}
+              lead={lead}
+              onChanged={() => void load()}
+            />
           ))}
         </div>
       )}
@@ -411,12 +550,23 @@ function LeadsTab({ agent }: { agent: AgentConfig }) {
   );
 }
 
-function ConfigTab({ agent, onSaved }: { agent: AgentConfig; onSaved: (agent: AgentConfig) => void }) {
+function ConfigTab({
+  agent,
+  onSaved,
+}: {
+  agent: AgentConfig;
+  onSaved: (agent: AgentConfig) => void;
+}) {
   const [name, setName] = useState(agent.name);
   const [isActive, setIsActive] = useState(agent.isActive);
   const [tone, setTone] = useState(agent.tone);
   const [knowledge, setKnowledge] = useState(agent.knowledge);
-  const [demoCompanyId, setDemoCompanyId] = useState<string | null>(agent.demoCompany?.id ?? null);
+  const [demoCompanyId, setDemoCompanyId] = useState<string | null>(
+    agent.demoCompany?.id ?? null,
+  );
+  const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState(
+    agent.whatsappPhoneNumberId ?? "",
+  );
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -424,7 +574,16 @@ function ConfigTab({ agent, onSaved }: { agent: AgentConfig; onSaved: (agent: Ag
     setSaving(true);
     setMessage(null);
     try {
-      onSaved(await agentsAdminService.update(agent.id, { name: name.trim(), isActive, tone, knowledge, demoCompanyId }));
+      onSaved(
+        await agentsAdminService.update(agent.id, {
+          name: name.trim(),
+          isActive,
+          tone,
+          knowledge,
+          demoCompanyId,
+          whatsappPhoneNumberId: whatsappPhoneNumberId.trim() || null,
+        }),
+      );
       setMessage("Cambios guardados.");
     } catch (reason) {
       setMessage(errorMessage(reason));
@@ -439,39 +598,90 @@ function ConfigTab({ agent, onSaved }: { agent: AgentConfig; onSaved: (agent: Ag
         <div className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm">
             <span className="font-medium">Nombre</span>
-            <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={80} />
+            <Input
+              value={name}
+              onChange={(event) => setName(event.target.value)}
+              maxLength={80}
+            />
           </label>
           <label className="flex items-center gap-2 pt-7 text-sm">
-            <input type="checkbox" checked={isActive} onChange={(event) => setIsActive(event.target.checked)} />
+            <input
+              type="checkbox"
+              checked={isActive}
+              onChange={(event) => setIsActive(event.target.checked)}
+            />
             Agente activo
           </label>
         </div>
         <p className="text-sm text-muted-foreground">
-          Empresa dueña (paga los créditos): <span className="font-medium text-foreground">{agent.ownerCompany.name}</span>
+          Empresa dueña (paga los créditos):{" "}
+          <span className="font-medium text-foreground">
+            {agent.ownerCompany.name}
+          </span>
         </p>
         <label className="block space-y-1.5 text-sm">
           <span className="font-medium">Tono</span>
-          <Textarea value={tone} onChange={(event) => setTone(event.target.value)} rows={3} maxLength={1000} />
+          <Textarea
+            value={tone}
+            onChange={(event) => setTone(event.target.value)}
+            rows={3}
+            maxLength={1000}
+          />
         </label>
         <label className="block space-y-1.5 text-sm">
           <span className="font-medium">Conocimiento</span>
           <span className="block text-muted-foreground">
-            Lo único que el agente sabe del negocio: funciones, precios, cómo empezar. Lo que no esté acá, no lo inventa.
+            Lo único que el agente sabe del negocio: funciones, precios, cómo
+            empezar. Lo que no esté acá, no lo inventa.
           </span>
-          <Textarea value={knowledge} onChange={(event) => setKnowledge(event.target.value)} rows={16} maxLength={20000} />
+          <Textarea
+            value={knowledge}
+            onChange={(event) => setKnowledge(event.target.value)}
+            rows={16}
+            maxLength={20000}
+          />
+        </label>
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium">WhatsApp: Phone Number ID</span>
+          <span className="block text-muted-foreground">
+            El identificador del número en Meta (WhatsApp Manager →
+            Configuración de la API). Vacío = sin WhatsApp.
+          </span>
+          <Input
+            value={whatsappPhoneNumberId}
+            onChange={(event) =>
+              setWhatsappPhoneNumberId(event.target.value.replace(/\D/g, ""))
+            }
+            placeholder="Ej: 1543148082204989"
+            inputMode="numeric"
+            maxLength={40}
+          />
         </label>
         <div className="space-y-1.5 text-sm">
-          <span className="font-medium">Empresa demo (modo DEMO, próxima etapa)</span>
+          <span className="font-medium">
+            Empresa demo (modo DEMO, próxima etapa)
+          </span>
           {agent.demoCompany ? (
-            <p className="text-muted-foreground">Actual: {agent.demoCompany.name}</p>
+            <p className="text-muted-foreground">
+              Actual: {agent.demoCompany.name}
+            </p>
           ) : null}
-          <CompanyPicker value={demoCompanyId} onChange={setDemoCompanyId} allowNone />
+          <CompanyPicker
+            value={demoCompanyId}
+            onChange={setDemoCompanyId}
+            allowNone
+          />
         </div>
         <div className="flex items-center gap-3">
-          <Button onClick={() => void save()} disabled={saving || name.trim().length < 2}>
+          <Button
+            onClick={() => void save()}
+            disabled={saving || name.trim().length < 2}
+          >
             <Save className="size-4" /> Guardar
           </Button>
-          {message ? <span className="text-sm text-muted-foreground">{message}</span> : null}
+          {message ? (
+            <span className="text-sm text-muted-foreground">{message}</span>
+          ) : null}
         </div>
       </CardContent>
     </Card>
@@ -511,7 +721,8 @@ export default function AdminAgentsPage() {
             <MessageCircle className="size-6" /> Agentes
           </h1>
           <p className="text-sm text-muted-foreground">
-            Agentes de WhatsApp con PAMPA IA. Probalos en el simulador hasta conectar el número real.
+            Agentes de WhatsApp con PAMPA IA. Probalos en el simulador hasta
+            conectar el número real.
           </p>
         </div>
         <div className="flex gap-2">
@@ -531,14 +742,20 @@ export default function AdminAgentsPage() {
               ))}
             </select>
           ) : null}
-          <Button variant="outline" onClick={() => setCreating((value) => !value)}>
+          <Button
+            variant="outline"
+            onClick={() => setCreating((value) => !value)}
+          >
             <Plus className="size-4" /> Agente
           </Button>
         </div>
       </div>
 
       {error ? (
-        <ErrorState title="No se pudieron cargar los agentes" description={error} />
+        <ErrorState
+          title="No se pudieron cargar los agentes"
+          description={error}
+        />
       ) : agents === null ? (
         <LoadingState />
       ) : creating || agents.length === 0 ? (
@@ -551,7 +768,9 @@ export default function AdminAgentsPage() {
       ) : selected ? (
         <>
           <div className="flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-            <Badge variant={selected.isActive ? "success" : "neutral"}>{selected.isActive ? "Activo" : "Inactivo"}</Badge>
+            <Badge variant={selected.isActive ? "success" : "neutral"}>
+              {selected.isActive ? "Activo" : "Inactivo"}
+            </Badge>
             <span className="flex items-center gap-1">
               <UserRound className="size-4" /> {selected.ownerCompany.name}
             </span>
@@ -575,10 +794,18 @@ export default function AdminAgentsPage() {
               </button>
             ))}
           </div>
-          {tab === "simulator" ? <SimulatorTab key={selected.id} agent={selected} /> : null}
-          {tab === "leads" ? <LeadsTab key={selected.id} agent={selected} /> : null}
+          {tab === "simulator" ? (
+            <SimulatorTab key={selected.id} agent={selected} />
+          ) : null}
+          {tab === "leads" ? (
+            <LeadsTab key={selected.id} agent={selected} />
+          ) : null}
           {tab === "config" ? (
-            <ConfigTab key={`${selected.id}-${selected.updatedAt}`} agent={selected} onSaved={() => void load()} />
+            <ConfigTab
+              key={`${selected.id}-${selected.updatedAt}`}
+              agent={selected}
+              onSaved={() => void load()}
+            />
           ) : null}
         </>
       ) : null}

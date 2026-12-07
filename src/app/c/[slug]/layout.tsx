@@ -269,7 +269,6 @@ function StorefrontShell({ slug, children }: { slug: string; children: ReactNode
     <div className={`storefront flex min-h-screen flex-col antialiased ${apple ? 'storefront-apple' : ''}`}>
       {apple ? null : <AnnouncementBar />}
       <StorefrontHeader slug={slug} />
-      {apple ? <AnnouncementBar /> : null}
       <main className={`mx-auto w-full flex-1 ${apple ? 'max-w-[1280px]' : 'max-w-6xl'}`}>{children}</main>
       <StorefrontFooter slug={slug} />
     </div>

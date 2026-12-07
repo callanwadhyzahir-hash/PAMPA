@@ -17,7 +17,7 @@ import {
 import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
-import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory, modelAnchor } from './_lib/apple-home';
+import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory } from './_lib/apple-home';
 import { buildPerks } from './_lib/perks';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
@@ -30,6 +30,7 @@ const SORT_LABEL: Record<ProductSort, string> = {
 };
 
 const GRID = 'grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4';
+const APPLE_GRID = 'grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
 function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
@@ -270,31 +271,17 @@ export default function StorefrontHomePage() {
       ) : null}
 
       {apple && visibleDevices.length > 0 ? (
-        <section className="px-4 pt-10 sm:px-6 sm:pt-14">
-          {search.trim() ? (
-            <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Resultados para “{search.trim()}”.</h2>
-          ) : null}
-          {groupByCategory(visibleDevices).map((family) => {
-            const byModel = new Map<string, StorefrontDevice[]>();
-            for (const device of family.devices) byModel.set(device.model, [...(byModel.get(device.model) ?? []), device]);
-            return (
-              <div key={family.value} id={categoryAnchor(family.value)} className="scroll-mt-32 pt-10 first:pt-0">
-                <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
-                  {family.label}. <span className="text-muted-foreground">Elegí el tuyo.</span>
-                </h2>
-                {[...byModel.entries()].map(([model, items]) => (
-                  <div key={model} id={modelAnchor(model)} className="scroll-mt-32 pt-8">
-                    <h3 className="mb-5 text-xl font-semibold tracking-tight">{model}</h3>
-                    <div className={GRID}>
-                      {items.map((device) => (
-                        <DeviceCard key={device.id} slug={slug} device={device} />
-                      ))}
-                    </div>
-                  </div>
+        <section className="px-4 sm:px-6">
+          {groupByCategory(visibleDevices).map((family) => (
+            <div key={family.value} id={categoryAnchor(family.value)} className="scroll-mt-32 pt-12">
+              <h2 className="mb-6 text-3xl font-semibold tracking-tight sm:text-4xl">{family.label}</h2>
+              <div className={APPLE_GRID}>
+                {family.devices.map((device) => (
+                  <DeviceCard key={device.id} slug={slug} device={device} />
                 ))}
               </div>
-            );
-          })}
+            </div>
+          ))}
         </section>
       ) : null}
 
@@ -317,10 +304,10 @@ export default function StorefrontHomePage() {
       {hideEmptyProducts ? null : (
       <section id={apple ? ACCESSORIES_ANCHOR : undefined} className="scroll-mt-32 px-4 pt-6 sm:px-6 sm:pt-8">
         <div className="mb-5 flex items-baseline justify-between gap-3">
-          <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">
+          <h2 className={`font-semibold tracking-tight ${apple ? 'pt-6 text-3xl sm:text-4xl' : 'font-display text-lg sm:text-xl'}`}>
             {search.trim()
               ? `Resultados para “${search.trim()}”`
-              : (activeCategory?.name ?? (apple ? 'Accesorios.' : 'Todos los productos'))}
+              : (activeCategory?.name ?? (apple ? 'Accesorios' : 'Todos los productos'))}
           </h2>
           {!loading && products.length > 0 ? (
             <span className="shrink-0 text-xs text-muted-foreground">

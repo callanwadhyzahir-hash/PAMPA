@@ -46,17 +46,15 @@ export class AgentsAdminService {
 
   async list() {
     const agents = await this.repository.listAgents();
-    return {
-      data: agents.map((agent) => ({
-        ...toAgent(agent),
-        conversations: agent._count.conversations,
-        leads: agent._count.leads,
-      })),
-    };
+    return agents.map((agent) => ({
+      ...toAgent(agent),
+      conversations: agent._count.conversations,
+      leads: agent._count.leads,
+    }));
   }
 
   async get(id: string) {
-    return { data: toAgent(await this.requireAgent(id)) };
+    return toAgent(await this.requireAgent(id));
   }
 
   async create(context: SecurityContext, dto: CreateAgentDto) {
@@ -110,67 +108,61 @@ export class AgentsAdminService {
       contactName: dto.contactName?.trim() || undefined,
       text: dto.text,
     });
-    return { data: result };
+    return result;
   }
 
   async listConversations(id: string) {
     await this.requireAgent(id);
     const rows = await this.repository.listConversations(id);
-    return {
-      data: rows.map((row) => ({
-        id: row.id,
-        channel: row.channel,
-        contactKey: row.contact_key,
-        contactName: row.contact_name,
-        mode: row.mode,
-        needsHuman: row.needs_human,
-        lastMessageAt: row.last_message_at,
-        messages: row._count.messages,
-        leadStatus: row.leads[0]?.status ?? null,
-      })),
-    };
+    return rows.map((row) => ({
+      id: row.id,
+      channel: row.channel,
+      contactKey: row.contact_key,
+      contactName: row.contact_name,
+      mode: row.mode,
+      needsHuman: row.needs_human,
+      lastMessageAt: row.last_message_at,
+      messages: row._count.messages,
+      leadStatus: row.leads[0]?.status ?? null,
+    }));
   }
 
   async getConversationMessages(id: string, conversationId: string) {
     const conversation = await this.requireConversation(id, conversationId);
     const messages = await this.repository.recentMessages(conversation.id, 200);
-    return {
-      data: messages.map((row) => ({
-        role: row.role,
-        content: row.content,
-        createdAt: row.created_at,
-      })),
-    };
+    return messages.map((row) => ({
+      role: row.role,
+      content: row.content,
+      createdAt: row.created_at,
+    }));
   }
 
   async deleteConversation(id: string, conversationId: string) {
     const conversation = await this.requireConversation(id, conversationId);
     await this.repository.deleteConversation(conversation.id);
-    return { data: { deleted: true } };
+    return { deleted: true };
   }
 
   async listLeads(id: string, query: LeadQueryDto) {
     await this.requireAgent(id);
     const rows = await this.repository.listLeads(id, query.status);
-    return {
-      data: rows.map((row) => ({
-        id: row.id,
-        conversationId: row.conversation_id,
-        channel: row.conversation?.channel ?? null,
-        contactKey: row.conversation?.contact_key ?? null,
-        name: row.name,
-        businessName: row.business_name,
-        vertical: row.vertical,
-        city: row.city,
-        phone: row.phone,
-        email: row.email,
-        interest: row.interest,
-        status: row.status,
-        notes: row.notes,
-        createdAt: row.created_at,
-        updatedAt: row.updated_at,
-      })),
-    };
+    return rows.map((row) => ({
+      id: row.id,
+      conversationId: row.conversation_id,
+      channel: row.conversation?.channel ?? null,
+      contactKey: row.conversation?.contact_key ?? null,
+      name: row.name,
+      businessName: row.business_name,
+      vertical: row.vertical,
+      city: row.city,
+      phone: row.phone,
+      email: row.email,
+      interest: row.interest,
+      status: row.status,
+      notes: row.notes,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    }));
   }
 
   async updateLead(id: string, leadId: string, dto: UpdateLeadDto) {
@@ -180,7 +172,7 @@ export class AgentsAdminService {
       status: dto.status,
       notes: dto.notes,
     });
-    return { data: { updated: true } };
+    return { updated: true };
   }
 
   private async requireAgent(id: string) {

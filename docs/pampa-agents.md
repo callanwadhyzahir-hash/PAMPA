@@ -1,6 +1,6 @@
 # PAMPA — Agentes conversacionales (WhatsApp)
 
-Estado: **Parte A** (motor + simulador + leads) y **Parte C** (canal WhatsApp Cloud API) hechas. Parte B (modo DEMO, purga a 90 días) pendiente.
+Estado: **Parte A** (motor + simulador + leads) y **Parte C** (canal WhatsApp Cloud API) hechas. Purga a 90 días activa (`AgentRetentionService`, cada 6 h; los leads se conservan). Parte B (modo DEMO) pendiente.
 
 ## Idea
 

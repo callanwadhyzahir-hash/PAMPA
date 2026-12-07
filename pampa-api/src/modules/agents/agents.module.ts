@@ -4,6 +4,7 @@ import { ConfigModule } from '@nestjs/config';
 import { AiModule } from '../ai/ai.module';
 import { SecurityAuditModule } from '../auth/audit/security-audit.module';
 import { AgentEngineService } from './agent-engine.service';
+import { AgentRetentionService } from './agent-retention.service';
 import { AgentsAdminController } from './agents-admin.controller';
 import { AgentsAdminService } from './agents-admin.service';
 import { AgentsRepository } from './agents.repository';
@@ -24,6 +25,7 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
     AgentsRepository,
     AgentEngineService,
     AgentsAdminService,
+    AgentRetentionService,
     WhatsappConfigService,
     WhatsappClient,
     WhatsappWebhookService,

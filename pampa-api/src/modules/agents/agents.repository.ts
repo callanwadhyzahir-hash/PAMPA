@@ -199,6 +199,20 @@ export class AgentsRepository {
     });
   }
 
+  /**
+   * Retention: drops messages older than the cutoff and conversations idle
+   * since then (messages cascade; leads survive with conversation_id = null).
+   */
+  async purgeOlderThan(cutoff: Date) {
+    const messages = await this.prisma.agent_message.deleteMany({
+      where: { created_at: { lt: cutoff } },
+    });
+    const conversations = await this.prisma.agent_conversation.deleteMany({
+      where: { last_message_at: { lt: cutoff } },
+    });
+    return { messages: messages.count, conversations: conversations.count };
+  }
+
   deleteConversation(conversationId: string) {
     return this.prisma.agent_conversation.delete({
       where: { id: conversationId },

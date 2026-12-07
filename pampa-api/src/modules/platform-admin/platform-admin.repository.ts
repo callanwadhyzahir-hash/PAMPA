@@ -506,8 +506,15 @@ export class PlatformAdminRepository {
       const scope = { company_id: id };
       await tx.invoice_fiscal_attempt.deleteMany({ where: scope });
       await tx.invoice.deleteMany({ where: scope });
+      await tx.device_warranty.deleteMany({ where: scope });
+      await tx.repair_order.deleteMany({ where: scope });
       await tx.catalog_order.deleteMany({ where: scope });
       await tx.catalog.deleteMany({ where: scope });
+      // sale_item and device reference each other through sales, so items
+      // go first, then devices, then the payments/sales devices point to.
+      await tx.sale_item.deleteMany({ where: scope });
+      await tx.mercadolibre_product_link.deleteMany({ where: scope });
+      await tx.device.deleteMany({ where: scope });
       await tx.payment.deleteMany({ where: scope });
       await tx.stock.deleteMany({ where: scope });
       await tx.stock_movement.deleteMany({ where: scope });
@@ -515,6 +522,7 @@ export class PlatformAdminRepository {
       await tx.sale.deleteMany({ where: scope });
       await tx.product.deleteMany({ where: scope });
       await tx.product_category.deleteMany({ where: scope });
+      await tx.exchange_rate.deleteMany({ where: scope });
       await tx.role.deleteMany({ where: scope });
       await tx.user.deleteMany({ where: scope });
       await tx.client.deleteMany({ where: scope });
@@ -530,12 +538,13 @@ export class PlatformAdminRepository {
   // records (sales, payments, stock movements) — deleting them would tear
   // out real transaction history. Otherwise: deactivate instead.
   async userDeleteBlockers(id: string) {
-    const [sales, payments, stockMovements] = await Promise.all([
+    const [sales, payments, stockMovements, exchangeRates] = await Promise.all([
       this.prisma.sale.count({ where: { user_id: id } }),
       this.prisma.payment.count({ where: { created_by: id } }),
       this.prisma.stock_movement.count({ where: { created_by: id } }),
+      this.prisma.exchange_rate.count({ where: { created_by: id } }),
     ]);
-    return { sales, payments, stockMovements };
+    return { sales, payments, stockMovements, exchangeRates };
   }
 
   async deleteUser(id: string) {

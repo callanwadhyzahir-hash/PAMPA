@@ -240,12 +240,13 @@ export class PlatformAdminService {
     const company = await this.repository.deleteCompany(id);
     if (!company) throw new NotFoundException('Empresa no encontrada.');
 
+    // The company row is gone, so its id lives in metadata: a company_id
+    // FK to a deleted row would make the audit insert fail silently.
     await this.audit.record({
-      companyId: id,
       actorUserId: context.userId,
       eventType: 'COMPANY_DELETED',
       result: 'SUCCESS',
-      metadata: { name: company.name, reason: dto.reason ?? null },
+      metadata: { companyId: id, name: company.name, reason: dto.reason ?? null },
     });
 
     return company;
@@ -260,22 +261,23 @@ export class PlatformAdminService {
     const hasHistory =
       blockers.sales > 0 ||
       blockers.payments > 0 ||
-      blockers.stockMovements > 0;
+      blockers.stockMovements > 0 ||
+      blockers.exchangeRates > 0;
     if (hasHistory) {
       throw new ConflictException(
-        'Este usuario tiene ventas, pagos o movimientos de stock a su nombre — no se puede eliminar sin perder ese historial. Desactivalo en su lugar.',
+        'Este usuario tiene ventas, pagos, movimientos de stock o cotizaciones a su nombre — no se puede eliminar sin perder ese historial. Desactivalo en su lugar, o eliminá la empresa completa si era de prueba.',
       );
     }
 
     const user = await this.repository.deleteUser(id);
     if (!user) throw new NotFoundException('Usuario no encontrado.');
 
+    // target_user_id is an FK to the deleted row; keep the id in metadata.
     await this.audit.record({
       actorUserId: context.userId,
-      targetUserId: id,
       eventType: 'USER_DELETED',
       result: 'SUCCESS',
-      metadata: { email: user.email, reason: dto.reason ?? null },
+      metadata: { userId: id, email: user.email, reason: dto.reason ?? null },
     });
 
     return user;

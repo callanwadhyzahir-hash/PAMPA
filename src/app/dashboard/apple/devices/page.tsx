@@ -29,6 +29,7 @@ import {
   usd,
 } from '@/lib/apple';
 import { devicesService, type Device } from '@/services/apple/apple.service';
+import { APPLE_CATEGORIES, guessCategory, type AppleCategory } from '@/lib/apple-catalog';
 
 const STATUS_TABS = [
   { value: 'ON_HAND', label: 'En el local' },
@@ -47,6 +48,7 @@ export default function DevicesPage() {
   const [devices, setDevices] = useState<Device[]>([]);
   const [status, setStatus] = useState('ON_HAND');
   const [condition, setCondition] = useState('');
+  const [family, setFamily] = useState<AppleCategory | ''>('');
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -78,12 +80,18 @@ export default function DevicesPage() {
     return () => window.clearTimeout(timer);
   }, [search]);
 
+  // Family filter runs client-side: the model is free text, matched to the catalog.
+  const shown = useMemo(
+    () => (family ? devices.filter((device) => guessCategory(device.model) === family) : devices),
+    [devices, family],
+  );
+
   const totals = useMemo(() => {
-    const available = devices.filter((device) => device.status === 'IN_STOCK' || device.status === 'RESERVED');
+    const available = shown.filter((device) => device.status === 'IN_STOCK' || device.status === 'RESERVED');
     const cost = available.reduce((sum, device) => sum + Number(device.cost_usd), 0);
     const value = available.reduce((sum, device) => sum + Number(device.price_usd), 0);
     return { count: available.length, cost, value, profit: value - cost };
-  }, [devices]);
+  }, [shown]);
 
   return (
     <PageContainer className="space-y-6">
@@ -134,6 +142,10 @@ export default function DevicesPage() {
           ))}
         </div>
         <div className="flex gap-2">
+          <select className={`${selectClass} w-40`} value={family} onChange={(e) => setFamily(e.target.value as AppleCategory | '')} aria-label="Tipo de equipo">
+            <option value="">Todos los equipos</option>
+            {APPLE_CATEGORIES.map((entry) => <option key={entry.value} value={entry.value}>{entry.label}</option>)}
+          </select>
           <select className={`${selectClass} w-44`} value={condition} onChange={(e) => setCondition(e.target.value)} aria-label="Condición">
             <option value="">Toda condición</option>
             {Object.entries(CONDITION_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -150,7 +162,7 @@ export default function DevicesPage() {
 
       {loading && !devices.length ? (
         <LoadingState label="Cargando equipos" />
-      ) : !devices.length ? (
+      ) : !shown.length ? (
         <EmptyState
           icon={<Smartphone className="size-5" />}
           title="No hay equipos con este filtro"
@@ -172,7 +184,7 @@ export default function DevicesPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {devices.map((device) => {
+              {shown.map((device) => {
                 const margin = Number(device.price_usd) - Number(device.cost_usd);
                 return (
                   <TableRow key={device.id} className="cursor-pointer" onClick={() => router.push(`/dashboard/apple/devices/${device.id}`)}>

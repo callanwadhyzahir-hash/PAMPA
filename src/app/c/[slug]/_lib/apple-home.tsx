@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { ChevronRight, Smartphone } from 'lucide-react';
 import type { ReactNode } from 'react';
 
-import { appleModelImage, findAppleModel } from '@/lib/apple-catalog';
+import { APPLE_CATEGORIES, appleModelImage, findAppleModel, guessCategory, type AppleCategory } from '@/lib/apple-catalog';
 import { formatMoney } from '@/lib/format';
 import { buildWhatsAppUrl, normalizeWhatsappDigits } from '@/lib/whatsapp';
 import type { StorefrontCatalog, StorefrontDevice } from '@/services/storefront/storefront.service';
@@ -13,6 +13,18 @@ import { deviceListingImage } from './device-card';
 import { buildPerks } from './perks';
 
 const NEW_CONDITIONS = new Set(['NEW_SEALED', 'NEW_OPEN']);
+
+export function categoryAnchor(category: AppleCategory) {
+  return `cat-${category.toLowerCase()}`;
+}
+
+/** Devices split by family (iPhone, iPad, Mac…), in Apple's store order. */
+export function groupByCategory(devices: StorefrontDevice[]) {
+  return APPLE_CATEGORIES.map((entry) => ({
+    ...entry,
+    devices: devices.filter((device) => guessCategory(device.model) === entry.value),
+  })).filter((entry) => entry.devices.length > 0);
+}
 
 export function modelAnchor(model: string) {
   return `modelo-${model.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
@@ -59,6 +71,8 @@ function Shelf({ title, tagline, children }: { title: string; tagline: string; c
 export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catalog: StorefrontCatalog; devices: StorefrontDevice[] }) {
   const whatsapp = normalizeWhatsappDigits(catalog.whatsapp);
   const models = groupByModel(devices);
+  const categories = groupByCategory(devices);
+  const onlyIphone = categories.length <= 1 && (categories[0]?.value ?? 'IPHONE') === 'IPHONE';
   const latest = [...devices].sort((a, b) => Number(NEW_CONDITIONS.has(b.condition)) - Number(NEW_CONDITIONS.has(a.condition))).slice(0, 12);
   const perks = buildPerks(catalog.checkout);
 
@@ -66,7 +80,10 @@ export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catal
     <div>
       <section className="flex flex-col gap-6 px-4 pt-10 sm:px-6 sm:pt-16 lg:flex-row lg:items-end lg:justify-between">
         <h1 className="max-w-[620px] text-[40px] leading-[1.05] font-semibold tracking-tight sm:text-[56px]">
-          Tienda. <span className="text-muted-foreground">La mejor manera de comprar el iPhone que te encanta.</span>
+          Tienda.{' '}
+          <span className="text-muted-foreground">
+            {onlyIphone ? 'La mejor manera de comprar el iPhone que te encanta.' : 'La mejor manera de comprar los productos Apple que te encantan.'}
+          </span>
         </h1>
         {whatsapp ? (
           <div className="flex items-center gap-3 text-sm lg:pb-2">
@@ -76,7 +93,7 @@ export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catal
             <span>
               <span className="block font-semibold">¿Necesitás ayuda para comprar?</span>
               <a
-                href={buildWhatsAppUrl(whatsapp, `Hola ${catalog.displayName}, quiero asesoramiento para comprar un iPhone.`)}
+                href={buildWhatsAppUrl(whatsapp, `Hola ${catalog.displayName}, quiero asesoramiento para comprar.`)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="apple-link"
@@ -88,8 +105,31 @@ export function AppleStoreHome({ slug, catalog, devices }: { slug: string; catal
         ) : null}
       </section>
 
-      {models.length ? (
-        <nav id="iphone" aria-label="Modelos" className="apple-scroller flex scroll-mt-16 gap-8 overflow-x-auto px-4 pt-10 pb-4 sm:px-6">
+      {categories.length > 1 ? (
+        <nav id="productos" aria-label="Categorías" className="apple-scroller flex scroll-mt-16 gap-8 overflow-x-auto px-4 pt-10 pb-4 sm:px-6">
+          {categories.map((entry) => {
+            const image = groupByModel(entry.devices)[0]?.image ?? null;
+            return (
+              <Link
+                key={entry.value}
+                href={`#${categoryAnchor(entry.value)}`}
+                className="flex w-[110px] shrink-0 flex-col items-center gap-3 text-center text-sm font-semibold"
+              >
+                <span className="flex h-[78px] items-end">
+                  {image ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={image} alt="" className="h-[78px] w-auto object-contain" loading="lazy" />
+                  ) : (
+                    <Smartphone className="size-12 text-muted-foreground" strokeWidth={1} />
+                  )}
+                </span>
+                <span className="leading-tight">{entry.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      ) : models.length ? (
+        <nav id="productos" aria-label="Modelos" className="apple-scroller flex scroll-mt-16 gap-8 overflow-x-auto px-4 pt-10 pb-4 sm:px-6">
           {models.map((entry) => (
             <Link
               key={entry.model}

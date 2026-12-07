@@ -19,7 +19,17 @@ import {
   isValidImei,
   toArs,
 } from '@/lib/apple';
-import { appleModelImage, findAppleColor, findAppleModel } from '@/lib/apple-catalog';
+import {
+  APPLE_CATEGORIES,
+  appleModelImage,
+  catalogModelsFor,
+  categoryInfo,
+  findAppleColor,
+  findAppleModel,
+  guessCategory,
+  modelCategory,
+  type AppleCategory,
+} from '@/lib/apple-catalog';
 import { cn } from '@/lib/utils';
 import {
   devicesService,
@@ -111,6 +121,7 @@ export function DeviceFormDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
+  const [category, setCategory] = useState<AppleCategory>('IPHONE');
   const warrantySettings = useWarrantySettings();
 
   useEffect(() => {
@@ -118,6 +129,7 @@ export function DeviceFormDialog({
     const timer = window.setTimeout(() => {
       setError(null);
       setForm(device ? fromDevice(device) : { ...EMPTY, warehouseId: warehouses.find((w) => w.is_main)?.id ?? warehouses[0]?.id ?? '' });
+      if (device) setCategory(guessCategory(device.model));
     }, 0);
     return () => window.clearTimeout(timer);
   }, [open, device, warehouses]);
@@ -131,8 +143,19 @@ export function DeviceFormDialog({
   const margin = price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
   const catalogModel = findAppleModel(form.model);
   const catalogColor = findAppleColor(catalogModel, form.color);
-  const capacityOptions = catalogModel ? catalogModel.capacities : APPLE_CAPACITIES;
+  const activeCategory = catalogModel ? modelCategory(catalogModel) : category;
+  const optionLabel = categoryInfo(activeCategory).optionLabel;
+  const categoryModels = catalogModelsFor(activeCategory);
+  const capacityOptions = catalogModel ? catalogModel.capacities : activeCategory === 'IPHONE' || activeCategory === 'IPAD' ? APPLE_CAPACITIES : [];
   const previewSrc = catalogModel ? appleModelImage(catalogModel, catalogColor) : null;
+
+  function selectCategory(value: AppleCategory) {
+    setCategory(value);
+    // Switching family clears a model from another family.
+    if (catalogModel && modelCategory(catalogModel) !== value) {
+      setForm((current) => ({ ...current, model: '', color: '', capacity: '' }));
+    }
+  }
 
   function selectModel(value: string) {
     const match = findAppleModel(value);
@@ -201,14 +224,33 @@ export function DeviceFormDialog({
             <DialogDescription>Escaneá el IMEI con la pistola o la cámara, o escribilo. Validamos el dígito verificador para evitar errores.</DialogDescription>
           </DialogHeader>
 
-          <datalist id="apple-models">{APPLE_MODELS.map((model) => <option key={model} value={model} />)}</datalist>
+          <datalist id="apple-models">
+            {(activeCategory === 'IPHONE' ? APPLE_MODELS : categoryModels.map((model) => model.name)).map((model) => <option key={model} value={model} />)}
+          </datalist>
+
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de equipo">
+            {APPLE_CATEGORIES.map((entry) => (
+              <button
+                key={entry.value}
+                type="button"
+                aria-pressed={activeCategory === entry.value}
+                onClick={() => selectCategory(entry.value)}
+                className={cn(
+                  'rounded-full border px-3.5 py-1.5 text-sm transition-colors',
+                  activeCategory === entry.value ? 'border-foreground bg-foreground text-background' : 'border-border hover:border-foreground/40',
+                )}
+              >
+                {entry.label}
+              </button>
+            ))}
+          </div>
           <datalist id="apple-colors">{APPLE_COLORS.map((color) => <option key={color} value={color} />)}</datalist>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="IMEI" error={imeiError} hint={imeiDigits.length === 15 && !imeiError ? 'IMEI válido ✓' : 'Marcá *#06# en el equipo para verlo.'}>
               <Input id="device-imei" autoFocus inputMode="numeric" value={form.imei} onChange={(e) => set('imei', e.target.value)} placeholder="35 123456 789012 3" className="font-mono" />
             </Field>
-            <Field label="Número de serie" hint="Obligatorio si no tiene IMEI (Mac, AirPods).">
+            <Field label="Número de serie" hint={activeCategory === 'MAC' || activeCategory === 'AIRPODS' ? 'Obligatorio: este equipo no tiene IMEI.' : 'Obligatorio si no tiene IMEI (Mac, AirPods, iPad/Watch Wi-Fi).'}>
               <Input value={form.serialNumber} onChange={(e) => set('serialNumber', e.target.value.toUpperCase())} className="font-mono" />
             </Field>
             <div className="flex gap-4 sm:col-span-2">
@@ -221,7 +263,7 @@ export function DeviceFormDialog({
                     value={form.model}
                     onChange={(e) => selectModel(e.target.value)}
                     onBlur={() => catalogModel && catalogModel.name !== form.model && set('model', catalogModel.name)}
-                    placeholder="iPhone 15 Pro"
+                    placeholder={categoryModels[0]?.name ?? 'iPhone 15 Pro'}
                   />
                 </Field>
                 {catalogModel ? (
@@ -254,8 +296,9 @@ export function DeviceFormDialog({
                 ) : null}
               </div>
             </div>
-            <Field label="Capacidad">
-              {catalogModel ? (
+            {optionLabel && (capacityOptions.length || form.capacity || !catalogModel) ? (
+            <Field label={optionLabel}>
+              {catalogModel && capacityOptions.length ? (
                 <div className="flex flex-wrap gap-2">
                   {capacityOptions.map((capacity) => (
                     <button
@@ -273,12 +316,17 @@ export function DeviceFormDialog({
                   ))}
                 </div>
               ) : (
-                <select className={selectClass} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}>
-                  <option value="">—</option>
-                  {[...new Set([...capacityOptions, ...(form.capacity ? [form.capacity] : [])])].map((capacity) => <option key={capacity}>{capacity}</option>)}
-                </select>
+                capacityOptions.length ? (
+                  <select className={selectClass} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}>
+                    <option value="">—</option>
+                    {[...new Set([...capacityOptions, ...(form.capacity ? [form.capacity] : [])])].map((capacity) => <option key={capacity}>{capacity}</option>)}
+                  </select>
+                ) : (
+                  <Input value={form.capacity} onChange={(e) => set('capacity', e.target.value)} placeholder={activeCategory === 'WATCH' ? '45 mm' : '512 GB'} />
+                )
               )}
             </Field>
+            ) : null}
             <Field label="Color" hint={catalogModel ? 'Elegilo arriba o escribí otro.' : undefined}>
               <Input list="apple-colors" value={form.color} onChange={(e) => set('color', e.target.value)} />
             </Field>

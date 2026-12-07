@@ -13,10 +13,6 @@ type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 export const APPLE_MODELS = [
   ...APPLE_CATALOG.map((model) => model.name),
   'iPhone XR', 'iPhone XS', 'iPhone X',
-  'iPad Pro', 'iPad Air', 'iPad', 'iPad mini',
-  'MacBook Air M1', 'MacBook Air M2', 'MacBook Air M3', 'MacBook Pro',
-  'Apple Watch Series 10', 'Apple Watch Series 9', 'Apple Watch SE', 'Apple Watch Ultra 2',
-  'AirPods Pro (2.ª gen.)', 'AirPods (4.ª gen.)',
 ];
 
 export const APPLE_CAPACITIES = ['64 GB', '128 GB', '256 GB', '512 GB', '1 TB', '2 TB'];

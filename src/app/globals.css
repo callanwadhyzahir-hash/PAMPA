@@ -334,3 +334,6 @@
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+/* Official catalog shots (some JPG on white) blend into gray store tiles. */
+.storefront-apple img[src^="/apple-models/"] { mix-blend-mode: multiply; }

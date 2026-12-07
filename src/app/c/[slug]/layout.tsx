@@ -85,8 +85,8 @@ function StorefrontHeader({ slug }: { slug: string }) {
             <span className="truncate text-sm">{catalog.displayName}</span>
           </Link>
           <div className="flex items-center gap-5 sm:gap-7">
-            <Link href={`/c/${slug}#iphone`} className="hidden hover:text-foreground sm:inline">
-              iPhone
+            <Link href={`/c/${slug}#productos`} className="hidden hover:text-foreground sm:inline">
+              Comprar
             </Link>
             {catalog.tradeInEnabled ? (
               <Link href={`/c/${slug}/plan-canje`} className="hidden hover:text-foreground sm:inline">

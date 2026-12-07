@@ -17,7 +17,7 @@ import {
 import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
-import { AppleStoreHome, modelAnchor } from './_lib/apple-home';
+import { AppleStoreHome, categoryAnchor, groupByCategory, modelAnchor } from './_lib/apple-home';
 import { buildPerks } from './_lib/perks';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
@@ -149,10 +149,6 @@ export default function StorefrontHomePage() {
       });
   const hideEmptyProducts = !loading && products.length === 0 && visibleDevices.length > 0;
   const apple = Boolean(catalog.showDevices);
-  const devicesByModel = new Map<string, StorefrontDevice[]>();
-  for (const device of visibleDevices) {
-    devicesByModel.set(device.model, [...(devicesByModel.get(device.model) ?? []), device]);
-  }
 
   return (
     <div className="pb-24">
@@ -275,20 +271,30 @@ export default function StorefrontHomePage() {
 
       {apple && visibleDevices.length > 0 ? (
         <section className="px-4 pt-10 sm:px-6 sm:pt-14">
-          <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
-            {search.trim() ? `Resultados para “${search.trim()}”.` : 'Todos los modelos.'}{' '}
-            <span className="text-muted-foreground">Elegí el tuyo.</span>
-          </h2>
-          {[...devicesByModel.entries()].map(([model, items]) => (
-            <div key={model} id={modelAnchor(model)} className="scroll-mt-32 pt-10">
-              <h3 className="mb-5 text-xl font-semibold tracking-tight">{model}</h3>
-              <div className={GRID}>
-                {items.map((device) => (
-                  <DeviceCard key={device.id} slug={slug} device={device} />
+          {search.trim() ? (
+            <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Resultados para “{search.trim()}”.</h2>
+          ) : null}
+          {groupByCategory(visibleDevices).map((family) => {
+            const byModel = new Map<string, StorefrontDevice[]>();
+            for (const device of family.devices) byModel.set(device.model, [...(byModel.get(device.model) ?? []), device]);
+            return (
+              <div key={family.value} id={categoryAnchor(family.value)} className="scroll-mt-32 pt-10 first:pt-0">
+                <h2 className="text-2xl font-semibold tracking-tight sm:text-[28px]">
+                  {family.label}. <span className="text-muted-foreground">Elegí el tuyo.</span>
+                </h2>
+                {[...byModel.entries()].map(([model, items]) => (
+                  <div key={model} id={modelAnchor(model)} className="scroll-mt-32 pt-8">
+                    <h3 className="mb-5 text-xl font-semibold tracking-tight">{model}</h3>
+                    <div className={GRID}>
+                      {items.map((device) => (
+                        <DeviceCard key={device.id} slug={slug} device={device} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
-            </div>
-          ))}
+            );
+          })}
         </section>
       ) : null}
 

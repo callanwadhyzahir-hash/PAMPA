@@ -8,7 +8,7 @@ import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { APPLE_CATALOG, appleModelImage } from '@/lib/apple-catalog';
+import { appleModelImage, catalogModelsFor } from '@/lib/apple-catalog';
 import { ApiError } from '@/services/api';
 import { catalogService, tradeInSettingsService, type TradeInSettings } from '@/services/catalog/catalog.service';
 
@@ -32,8 +32,8 @@ const ACCESSORIES: Array<[string, string]> = [
   ['CHARGER', 'Cargador'],
 ];
 
-/** Newest first: the table reads like a price list. */
-const MODELS = [...APPLE_CATALOG].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name));
+/** iPhone only for now, newest first: the table reads like a price list. */
+const MODELS = [...catalogModelsFor('IPHONE')].sort((a, b) => b.year - a.year || a.name.localeCompare(b.name));
 
 function toNumber(value: string) {
   const parsed = Number(value.replace(',', '.'));

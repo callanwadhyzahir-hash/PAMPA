@@ -1,5 +1,8 @@
+import { FAMILY_MODELS } from './apple-catalog-families';
+
 /**
- * iPhone model catalog (iPhone 11 onwards + SE 2nd/3rd gen): official colors,
+ * Apple model catalog — iPhone 11 onwards + SE 2nd/3rd gen here, iPad / Mac /
+ * Apple Watch / AirPods in apple-catalog-families.ts: official colors,
  * valid capacities and one official image per color, served from
  * /public/apple-models/<slug>/<color key>.webp.
  *
@@ -15,15 +18,30 @@ export interface AppleColor {
   hex: string;
   /** Extra spellings accepted when matching legacy free-text colors. */
   aliases?: string[];
+  /** Image file when this color has none of its own (shares another color's). */
+  file?: string;
 }
+
+export type AppleCategory = 'IPHONE' | 'IPAD' | 'MAC' | 'WATCH' | 'AIRPODS';
+
+export const APPLE_CATEGORIES: Array<{ value: AppleCategory; label: string; optionLabel: string | null }> = [
+  { value: 'IPHONE', label: 'iPhone', optionLabel: 'Capacidad' },
+  { value: 'IPAD', label: 'iPad', optionLabel: 'Capacidad' },
+  { value: 'MAC', label: 'Mac', optionLabel: 'Almacenamiento' },
+  { value: 'WATCH', label: 'Apple Watch', optionLabel: 'Tamaño' },
+  { value: 'AIRPODS', label: 'AirPods', optionLabel: null },
+];
 
 export interface AppleModel {
   slug: string;
   name: string;
   year: number;
+  /** Storage for iPhone/iPad/Mac, case size for Watch, empty for AirPods. */
   capacities: string[];
   colors: AppleColor[];
   aliases?: string[];
+  /** Defaults to IPHONE. */
+  category?: AppleCategory;
 }
 
 const C = (key: string, name: string, hex: string, aliases: string[] = []): AppleColor => ({ key, name, hex, aliases });
@@ -42,7 +60,7 @@ const RED = (key = 'red') => C(key, 'Rojo (PRODUCT)RED', '#c8102e', ['rojo', 're
 
 const GB = (...values: number[]) => values.map((v) => (v >= 1000 ? `${v / 1000} TB` : `${v} GB`));
 
-export const APPLE_CATALOG: AppleModel[] = [
+const IPHONE_MODELS: AppleModel[] = [
   { slug: 'iphone-duo', name: 'iPhone Duo', year: 2026, capacities: GB(256, 512, 1000), colors: [C('night-sky', 'Cielo nocturno', '#2b2f3a', ['night sky']), C('star-white', 'Blanco estrella', '#f3f1ea', ['star white'])], aliases: ['iphone fold'] },
   { slug: 'iphone-18-pro-max', name: 'iPhone 18 Pro Max', year: 2026, capacities: GB(256, 512, 1000, 2000), colors: [C('black', 'Negro', '#2e2e30'), C('burgundy', 'Borgoña', '#6b2433', ['burgundy', 'bordo']), C('glacier', 'Glaciar', '#cfdde6', ['glacier', 'azul glaciar']), SILVER] },
   { slug: 'iphone-18-pro', name: 'iPhone 18 Pro', year: 2026, capacities: GB(256, 512, 1000), colors: [C('black', 'Negro', '#2e2e30'), C('burgundy', 'Borgoña', '#6b2433', ['burgundy', 'bordo']), C('glacier', 'Glaciar', '#cfdde6', ['glacier', 'azul glaciar']), SILVER] },
@@ -79,6 +97,16 @@ export const APPLE_CATALOG: AppleModel[] = [
   { slug: 'iphone-11', name: 'iPhone 11', year: 2019, capacities: GB(64, 128, 256), colors: [BLACK, WHITE, C('green', 'Verde', '#aee1cd', ['green']), C('yellow', 'Amarillo', '#ffe681', ['yellow']), C('purple', 'Violeta', '#d1cdda', ['purple', 'morado', 'lila']), RED()] },
 ];
 
+export const APPLE_CATALOG: AppleModel[] = [...IPHONE_MODELS, ...FAMILY_MODELS];
+
+export function modelCategory(model: AppleModel): AppleCategory {
+  return model.category ?? 'IPHONE';
+}
+
+export function categoryInfo(category: AppleCategory) {
+  return APPLE_CATEGORIES.find((entry) => entry.value === category) ?? APPLE_CATEGORIES[0];
+}
+
 /** Lowercase, no accents, alphanumerics only: "iPhone 13 Pro Max" → "iphone13promax". */
 export function normalizeName(value: string): string {
   return value
@@ -99,7 +127,27 @@ export function findAppleModel(name: string | null | undefined): AppleModel | nu
   if (!name) return null;
   const key = normalizeName(name);
   // "Apple iPhone 13 128GB" style input: drop a leading brand and trailing capacity.
-  return MODEL_INDEX.get(key) ?? MODEL_INDEX.get(key.replace(/^apple/, '').replace(/(64|128|256|512|1|2)(gb|tb)$/, '')) ?? null;
+  return (
+    MODEL_INDEX.get(key) ??
+    MODEL_INDEX.get(key.replace(/^apple(?!watch)/, '').replace(/(64|128|256|512|1|2)(gb|tb)$/, '')) ??
+    null
+  );
+}
+
+/** Category of a free-text model: catalog first, then name prefix. */
+export function guessCategory(name: string | null | undefined): AppleCategory {
+  const found = findAppleModel(name);
+  if (found) return modelCategory(found);
+  const key = normalizeName(name ?? '').replace(/^apple(?!watch)/, '');
+  if (key.startsWith('ipad')) return 'IPAD';
+  if (key.startsWith('mac') || key.startsWith('imac')) return 'MAC';
+  if (key.startsWith('applewatch') || key.startsWith('watch')) return 'WATCH';
+  if (key.startsWith('airpods')) return 'AIRPODS';
+  return 'IPHONE';
+}
+
+export function catalogModelsFor(category: AppleCategory): AppleModel[] {
+  return APPLE_CATALOG.filter((model) => modelCategory(model) === category);
 }
 
 export function findAppleColor(model: AppleModel | null, color: string | null | undefined): AppleColor | null {
@@ -111,13 +159,14 @@ export function findAppleColor(model: AppleModel | null, color: string | null | 
 }
 
 export function appleModelImage(model: AppleModel, color?: AppleColor | null): string {
-  return `/apple-models/${model.slug}/${(color ?? model.colors[0]).key}.webp`;
+  const chosen = color ?? model.colors[0];
+  return `/apple-models/${model.slug}/${chosen.file ?? chosen.key}.webp`;
 }
 
 /**
  * Image for a device: the exact color when known, otherwise the model's
  * first color (better than nothing, like a catalog listing). Null when the
- * model isn't in the catalog (iPad, Mac, older iPhones, typos).
+ * model isn't in the catalog (older models, typos).
  */
 export function catalogImageFor(model: string | null | undefined, color?: string | null): string | null {
   const found = findAppleModel(model);

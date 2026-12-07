@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { ChevronDown, PackageX, Search, SearchX, Store } from 'lucide-react';
+import Link from 'next/link';
+import { ArrowRight, ChevronDown, PackageX, RefreshCw, Search, SearchX, Store } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -247,6 +248,22 @@ export default function StorefrontHomePage() {
           </nav>
         ) : null}
       </div>
+
+      {catalog.tradeInEnabled ? (
+        <section className="px-4 pt-6 sm:px-6 sm:pt-8">
+          <Link
+            href={`/c/${slug}/plan-canje`}
+            className="flex items-center gap-4 rounded-3xl bg-foreground px-5 py-5 text-background transition-opacity hover:opacity-90 sm:px-7"
+          >
+            <RefreshCw className="size-8 shrink-0" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="text-lg font-semibold">Plan canje</p>
+              <p className="text-sm opacity-80">Entregá tu iPhone usado como parte de pago. Cotizalo online en 1 minuto.</p>
+            </div>
+            <ArrowRight className="size-5 shrink-0" aria-hidden="true" />
+          </Link>
+        </section>
+      ) : null}
 
       {visibleDevices.length > 0 ? (
         <section className="px-4 pt-6 sm:px-6 sm:pt-8">

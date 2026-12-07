@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { BatteryMedium, Check, ChevronRight, Minus, Plus, ShieldCheck, ShoppingBag, Smartphone } from 'lucide-react';
+import { BatteryMedium, Check, ChevronRight, Minus, Plus, RefreshCw, ShieldCheck, ShoppingBag, Smartphone } from 'lucide-react';
 
 import { ErrorState } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { formatMoney } from '@/lib/format';
 import { storefrontService, type StorefrontDevice } from '@/services/storefront/storefront.service';
 
 import { useCart } from '../../_lib/cart-context';
+import { useCatalog } from '../../_lib/catalog-context';
 import { usdReference } from '../../_lib/device-card';
 import { PurchaseInfo } from '../../_lib/purchase-info';
 
@@ -20,6 +21,7 @@ export default function StorefrontDevicePage() {
   const params = useParams<{ slug: string; listingId: string }>();
   const listingId = decodeURIComponent(params.listingId);
   const { add } = useCart();
+  const { catalog: catalogInfo } = useCatalog();
 
   const [device, setDevice] = useState<StorefrontDevice | null>(null);
   const [loading, setLoading] = useState(true);
@@ -195,6 +197,20 @@ export default function StorefrontDevicePage() {
           </div>
 
           <div className="hidden md:block">{actions}</div>
+
+          {catalogInfo?.tradeInEnabled ? (
+            <Link
+              href={`/c/${params.slug}/plan-canje?equipo=${encodeURIComponent(device.id)}`}
+              className="flex items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 text-sm transition-colors hover:border-foreground/30"
+            >
+              <RefreshCw className="size-4 shrink-0" aria-hidden="true" />
+              <span className="flex-1">
+                <span className="font-medium">¿Tenés un iPhone para entregar?</span>{' '}
+                <span className="text-muted-foreground">Cotizalo y descontalo del precio.</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          ) : null}
 
           <p className="flex items-start gap-2 rounded-2xl border border-border bg-card px-4 py-3.5 text-sm text-muted-foreground">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden="true" />

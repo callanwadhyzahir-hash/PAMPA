@@ -12,6 +12,8 @@ export interface StorefrontCatalog {
   showAvailability: boolean;
   /** The store also lists IMEI devices (iPhone shops). */
   showDevices?: boolean;
+  /** Online trade-in quoting ("plan canje") is on. */
+  tradeInEnabled?: boolean;
   contactEmail: string | null;
   checkout: StorefrontCheckoutConfig;
 }
@@ -36,6 +38,51 @@ export interface StorefrontDevice {
 }
 
 export type DeviceOrderLine = { listingId: string; quantity: number };
+
+export type TradeInCondition = 'IMPECABLE' | 'COMO_NUEVO' | 'MUY_BUENO' | 'BUENO' | 'CON_DETALLES';
+export type TradeInBattery = 'B95' | 'B90' | 'B85' | 'B82' | 'LOW';
+export type TradeInAccessory = 'BOX' | 'CABLE' | 'CHARGER';
+
+export interface TradeInConfig {
+  enabled: boolean;
+  validityHours: number;
+  notes: string | null;
+  models: Array<{ model: string; capacities: string[] }>;
+  conditions: Array<{ value: TradeInCondition; label: string; detail: string }>;
+  battery: Array<{ value: TradeInBattery; label: string }>;
+  accessories: Array<{ value: TradeInAccessory; label: string }>;
+  acceptsFaulty: boolean;
+}
+
+export interface TradeInAnswers {
+  model: string;
+  capacity: string;
+  color?: string;
+  condition: TradeInCondition;
+  battery: TradeInBattery;
+  unlocked: boolean;
+  works: boolean;
+  accessories: TradeInAccessory[];
+}
+
+export type TradeInQuote =
+  | { accepted: true; valueUsd: number; valueArs: string; validUntil: string }
+  | { accepted: false; reason: string };
+
+/** Quote stored on a web order (plan canje). */
+export interface OrderTradeIn {
+  mode: 'EXCHANGE' | 'SELL';
+  model: string;
+  capacity: string;
+  color: string | null;
+  conditionLabel: string;
+  batteryLabel: string;
+  works: boolean;
+  accessories: string[];
+  valueUsd: number;
+  valueArs: string;
+  validUntil: string;
+}
 
 export type PaymentMethod = 'MERCADOPAGO' | 'TRANSFER' | 'CASH' | 'TO_AGREE';
 export type DeliveryMethod = 'PICKUP' | 'LOCAL_DELIVERY' | 'SHIPPING';
@@ -84,6 +131,7 @@ export interface PublicOrder {
   status: string;
   createdAt: string;
   customerName: string;
+  tradeIn?: OrderTradeIn | null;
   items: Array<{
     productId: string;
     productName: string;
@@ -218,6 +266,37 @@ export const storefrontService = {
   getDevice(slug: string, listingId: string) {
     return storefrontFetch<StorefrontDevice>(
       `/${encodeURIComponent(slug)}/devices/${encodeURIComponent(listingId)}`,
+    );
+  },
+  getTradeIn(slug: string) {
+    return storefrontFetch<TradeInConfig>(`/${encodeURIComponent(slug)}/trade-in`);
+  },
+  quoteTradeIn(slug: string, answers: TradeInAnswers) {
+    return storefrontFetch<TradeInQuote>(`/${encodeURIComponent(slug)}/trade-in/quote`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(answers),
+    });
+  },
+  submitTradeIn(
+    slug: string,
+    input: {
+      answers: TradeInAnswers;
+      listingId?: string;
+      customerName: string;
+      customerPhone: string;
+      customerEmail?: string;
+      customerDocument?: string;
+      notes?: string;
+    },
+  ) {
+    return storefrontFetch<{ orderNumber: string; publicToken: string; total: string }>(
+      `/${encodeURIComponent(slug)}/trade-in/requests`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      },
     );
   },
   submitOrder(slug: string, input: SubmitOrderInput) {

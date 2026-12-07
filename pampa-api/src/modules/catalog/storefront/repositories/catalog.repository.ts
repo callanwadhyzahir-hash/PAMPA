@@ -57,6 +57,7 @@ export class CatalogRepository {
         show_prices: true,
         show_availability: true,
         show_devices: true,
+        trade_in_settings: true,
         contact_email: true,
         payment_settings: true,
         shipping_settings: true,

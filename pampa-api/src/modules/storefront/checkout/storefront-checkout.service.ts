@@ -111,6 +111,7 @@ const PUBLIC_ORDER_SELECT = {
   shipped_at: true,
   delivered_at: true,
   public_token: true,
+  trade_in: true,
   catalog_order_item: {
     orderBy: { line_number: 'asc' as const },
     select: {
@@ -644,6 +645,7 @@ export class StorefrontCheckoutService {
         unitPrice: item.unit_price,
         subtotal: item.subtotal,
       })),
+      tradeIn: order.trade_in,
       subtotal: order.subtotal,
       discount: order.discount_amount,
       shippingCost: order.shipping_cost,

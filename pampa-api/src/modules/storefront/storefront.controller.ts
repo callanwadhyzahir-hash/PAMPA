@@ -17,12 +17,17 @@ import { ShippingQuoteDto } from './dto/shipping-quote.dto';
 import { StorefrontProductQueryDto } from './dto/storefront-product-query.dto';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { StorefrontService } from './storefront.service';
+import { StorefrontTradeInService } from './trade-in/storefront-trade-in.service';
+import { TradeInAnswersDto, TradeInRequestDto } from './trade-in/trade-in.dto';
 
 @ApiTags('Public Storefront')
 @Public()
 @Controller('storefront/:slug')
 export class StorefrontController {
-  constructor(private readonly service: StorefrontService) {}
+  constructor(
+    private readonly service: StorefrontService,
+    private readonly tradeIn: StorefrontTradeInService,
+  ) {}
 
   @Get()
   getCatalog(@Param('slug') slug: string) {
@@ -70,6 +75,30 @@ export class StorefrontController {
     @Req() request: Request,
   ) {
     return this.service.submitOrder(slug, input, this.clientIp(request));
+  }
+
+  @Get('trade-in')
+  tradeInConfig(@Param('slug') slug: string) {
+    return this.tradeIn.publicConfig(slug);
+  }
+
+  @Post('trade-in/quote')
+  @HttpCode(200)
+  quoteTradeIn(
+    @Param('slug') slug: string,
+    @Body() input: TradeInAnswersDto,
+    @Req() request: Request,
+  ) {
+    return this.tradeIn.quote(slug, input, this.clientIp(request));
+  }
+
+  @Post('trade-in/requests')
+  submitTradeIn(
+    @Param('slug') slug: string,
+    @Body() input: TradeInRequestDto,
+    @Req() request: Request,
+  ) {
+    return this.tradeIn.submit(slug, input, this.clientIp(request));
   }
 
   @Post('shipping/quote')

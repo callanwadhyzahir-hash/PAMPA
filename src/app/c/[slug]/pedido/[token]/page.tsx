@@ -281,6 +281,21 @@ function OrderView() {
             <span className="shrink-0">{formatMoney(item.subtotal)}</span>
           </div>
         ))}
+        {order.tradeIn ? (
+          <div className="flex justify-between gap-2">
+            <span>
+              {order.tradeIn.mode === 'SELL' ? 'Te compramos' : 'Entregás en canje'}: {order.tradeIn.model}{' '}
+              {order.tradeIn.capacity}
+              <span className="block text-xs text-muted-foreground">
+                {order.tradeIn.conditionLabel} · batería {order.tradeIn.batteryLabel} · sujeto a revisión en el local
+              </span>
+            </span>
+            <span className="shrink-0 text-success">
+              {order.tradeIn.mode === 'SELL' ? '' : '− '}
+              {formatMoney(order.tradeIn.valueArs)}
+            </span>
+          </div>
+        ) : null}
         <div className="space-y-1 border-t border-border pt-2">
           {Number(order.discount) > 0 ? (
             <div className="flex justify-between text-success">

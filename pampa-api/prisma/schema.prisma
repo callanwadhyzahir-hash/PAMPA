@@ -73,6 +73,8 @@ model catalog {
   show_availability   Boolean         @default(true)
   /// Lists every in-stock IMEI device (not hidden_from_store) in the store.
   show_devices        Boolean         @default(false)
+  /// Plan canje: buy prices per model/capacity and quote factors (see trade-in-settings.ts).
+  trade_in_settings   Json            @default("{}")
   /// Offline payment methods (transfer/cash) + Mercado Pago toggle. Secrets never live here.
   payment_settings    Json            @default("{}")
   /// Delivery options (pickup / local delivery / national rates / Envia live quotes).
@@ -131,6 +133,8 @@ model catalog_order {
   shipping_service   String?              @db.VarChar(60)
   label_url          String?              @db.VarChar(500)
   shipping_address   Json?
+  /// Online trade-in quote (plan canje) used as part of payment; validated in store.
+  trade_in           Json?
   /// MERCADOPAGO | TRANSFER | CASH | TO_AGREE
   payment_method     String               @default("TO_AGREE") @db.VarChar(20)
   /// PENDING | IN_PROCESS | APPROVED | REJECTED | CANCELLED | REFUNDED

@@ -57,6 +57,7 @@ const orderDetailSelect = {
   delivered_at: true,
   client_id: true,
   sale_id: true,
+  trade_in: true,
   catalog: {
     select: {
       id: true,
@@ -134,7 +135,7 @@ export class CatalogOrderRepository {
   linkAcceptedSale(
     tx: TransactionClient,
     id: string,
-    data: { clientId?: string; saleId: string },
+    data: { clientId?: string; saleId: string | null },
   ) {
     return tx.catalog_order.update({
       where: { id },

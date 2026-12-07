@@ -112,6 +112,26 @@ function jsonRequest(method: string, body?: unknown): RequestInit {
   };
 }
 
+export interface TradeInSettings {
+  enabled: boolean;
+  validityHours: number;
+  prices: Record<string, Record<string, number>>;
+  conditionPercent: Record<string, number>;
+  batteryPercent: Record<string, number>;
+  faultPercent: number;
+  accessoryBonusUsd: Record<string, number>;
+  notes: string;
+}
+
+export const tradeInSettingsService = {
+  async get() {
+    return (await apiFetch<ApiEnvelope<TradeInSettings>>('/catalog/trade-in')).data;
+  },
+  async update(input: TradeInSettings) {
+    return (await apiFetch<ApiEnvelope<TradeInSettings>>('/catalog/trade-in', jsonRequest('PUT', input))).data;
+  },
+};
+
 export const catalogCheckoutService = {
   async get() {
     return (await apiFetch<ApiEnvelope<CheckoutSettings>>('/catalog/checkout')).data;

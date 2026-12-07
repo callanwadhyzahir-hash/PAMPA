@@ -19,6 +19,7 @@ import { ShippingQuoteDto } from './dto/shipping-quote.dto';
 import { StorefrontProductQueryDto } from './dto/storefront-product-query.dto';
 import { SubmitOrderDto } from './dto/submit-order.dto';
 import { StorefrontRepository } from './repositories/storefront.repository';
+import { parseTradeInSettings } from './trade-in/trade-in-settings';
 
 type Availability = 'AVAILABLE' | 'LOW_STOCK' | 'OUT_OF_STOCK';
 
@@ -50,6 +51,10 @@ export class StorefrontService {
       showPrices: catalog.show_prices,
       showAvailability: catalog.show_availability,
       showDevices: catalog.show_devices,
+      tradeInEnabled: (() => {
+        const tradeIn = parseTradeInSettings(catalog.trade_in_settings);
+        return tradeIn.enabled && Object.keys(tradeIn.prices).length > 0;
+      })(),
       contactEmail: catalog.contact_email,
       checkout: this.checkout.publicConfig(catalog),
     };

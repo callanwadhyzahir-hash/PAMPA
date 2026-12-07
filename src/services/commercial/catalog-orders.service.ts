@@ -69,6 +69,22 @@ export interface CatalogOrderDetail {
   delivered_at: string | null;
   client_id: string | null;
   sale_id: string | null;
+  /** Plan canje quote from the online store. */
+  trade_in: {
+    mode: 'EXCHANGE' | 'SELL';
+    model: string;
+    capacity: string;
+    color: string | null;
+    conditionLabel: string;
+    batteryLabel: string;
+    unlocked: boolean;
+    works: boolean;
+    accessories: string[];
+    valueUsd: number;
+    valueArs: string;
+    rate: string;
+    validUntil: string;
+  } | null;
   catalog: { id: string; display_name: string; slug: string };
   client: { id: string; code: string; first_name: string | null; last_name: string | null } | null;
   sale: {

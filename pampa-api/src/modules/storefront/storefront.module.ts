@@ -13,15 +13,22 @@ import { StorefrontDevicesService } from './devices/storefront-devices.service';
 import { StorefrontRepository } from './repositories/storefront.repository';
 import { StorefrontController } from './storefront.controller';
 import { StorefrontService } from './storefront.service';
+import { StorefrontTradeInService } from './trade-in/storefront-trade-in.service';
+import { TradeInAdminController } from './trade-in/trade-in-admin.controller';
 
 @Module({
   imports: [AuthModule, CatalogModule],
-  controllers: [StorefrontController, CatalogCheckoutAdminController],
+  controllers: [
+    StorefrontController,
+    CatalogCheckoutAdminController,
+    TradeInAdminController,
+  ],
   providers: [
     StorefrontService,
     StorefrontRepository,
     StorefrontCheckoutService,
     StorefrontDevicesService,
+    StorefrontTradeInService,
     CatalogCheckoutAdminService,
     CatalogOrderNotifier,
     CheckoutSecretCipher,

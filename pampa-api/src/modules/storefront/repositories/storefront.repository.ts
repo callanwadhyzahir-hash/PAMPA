@@ -175,6 +175,8 @@ export class StorefrontRepository {
       subtotal: Prisma.Decimal;
       total: Prisma.Decimal;
       checkout: OrderCheckoutData;
+      /** Plan canje quote (see StorefrontTradeInService). */
+      tradeIn?: Prisma.InputJsonValue;
       items: Array<{
         productId: string;
         variantId?: string;
@@ -201,6 +203,7 @@ export class StorefrontRepository {
         subtotal: data.subtotal,
         total: data.total,
         ...data.checkout,
+        trade_in: data.tradeIn,
         catalog_order_item: {
           create: data.items.map((item) => ({
             line_number: item.lineNumber,

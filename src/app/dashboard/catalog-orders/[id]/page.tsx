@@ -187,6 +187,39 @@ export default function CatalogOrderDetailPage() {
             </CardContent>
           </Card>
 
+          {order.trade_in ? (
+            <Card className="border-primary/40">
+              <CardHeader>
+                <CardTitle>
+                  {order.trade_in.mode === 'SELL' ? 'Quiere vender su iPhone' : 'Entrega un iPhone en canje'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <p className="text-base font-semibold">
+                  {order.trade_in.model} {order.trade_in.capacity}
+                  {order.trade_in.color ? ` · ${order.trade_in.color}` : ''}
+                </p>
+                <dl className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
+                  <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Estado declarado</dt><dd>{order.trade_in.conditionLabel}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Batería</dt><dd>{order.trade_in.batteryLabel}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Funcionamiento</dt><dd>{order.trade_in.works ? 'Todo funciona' : 'Declara fallas'}</dd></div>
+                  <div className="flex justify-between gap-2"><dt className="text-muted-foreground">Incluye</dt><dd>{order.trade_in.accessories.join(', ') || 'Solo el equipo'}</dd></div>
+                </dl>
+                <div className="rounded-lg bg-secondary/60 p-3">
+                  <p>
+                    Cotizado en <strong>{formatMoney(order.trade_in.valueArs)}</strong> (U$S {order.trade_in.valueUsd} a ${order.trade_in.rate}),
+                    válido hasta {new Date(order.trade_in.validUntil).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}.
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {order.trade_in.mode === 'SELL'
+                      ? 'Revisá el equipo y registrá la compra en Equipos.'
+                      : 'Revisá el equipo y, al cobrar la venta, cargalo como pago “Plan canje”: queda ingresado al stock con su IMEI.'}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          ) : null}
+
           {order.notes ? (
             <Card>
               <CardHeader>

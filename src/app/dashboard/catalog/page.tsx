@@ -9,6 +9,7 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  RefreshCw,
   Share2,
   Store,
 } from 'lucide-react';
@@ -354,6 +355,28 @@ export default function CatalogSettingsPage() {
                 </p>
               </div>
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
+                Configurar <ArrowRight className="size-4" aria-hidden="true" />
+              </span>
+            </CardContent>
+          </Card>
+        </Link>
+      ) : null}
+
+      {status?.configured && user?.company.businessVertical === 'APPLE' ? (
+        <Link href="/dashboard/catalog/trade-in" className="block">
+          <Card className="transition-colors hover:border-primary">
+            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center">
+              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                <RefreshCw className="size-6" aria-hidden="true" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-base font-semibold">Plan canje online</p>
+                <p className="text-sm text-muted-foreground">
+                  Tus clientes cotizan su iPhone usado en la tienda y lo entregan como parte de pago. Cargá cuánto pagás
+                  por cada modelo.
+                </p>
+              </div>
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium">
                 Configurar <ArrowRight className="size-4" aria-hidden="true" />
               </span>
             </CardContent>

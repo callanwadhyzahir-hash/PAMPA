@@ -112,6 +112,16 @@ export class CatalogOrdersService {
           notes: 'Cliente creado automáticamente desde un pedido del catálogo.',
         }));
 
+      // "Solo vender mi iPhone": nothing to sell, the purchase of the used
+      // unit is registered when the seller inspects it.
+      if (order.catalog_order_item.length === 0) {
+        await this.repository.linkAcceptedSale(tx, id, {
+          clientId: client.id,
+          saleId: null,
+        });
+        return this.repository.findByIdTx(tx, context.companyId, id);
+      }
+
       const sale = await this.salesService.createTx(tx, context, {
         branchId: order.catalog.branch_id,
         warehouseId: order.catalog.warehouse_id,
@@ -363,6 +373,7 @@ export class CatalogOrdersService {
     discount_amount?: { toString(): string } | null;
     payment_method?: string | null;
     payment_status?: string | null;
+    trade_in?: unknown;
   }) {
     const parts = [
       `Generada desde pedido de catálogo PED-${order.order_number.toString().padStart(8, '0')}.`,
@@ -375,6 +386,19 @@ export class CatalogOrdersService {
     if (order.discount_amount && Number(order.discount_amount.toString()) > 0) {
       parts.push(
         `Descuento por medio de pago: $${order.discount_amount.toString()}.`,
+      );
+    }
+    const tradeIn = order.trade_in as {
+      model?: string;
+      capacity?: string;
+      conditionLabel?: string;
+      batteryLabel?: string;
+      valueArs?: string;
+      valueUsd?: number;
+    } | null;
+    if (tradeIn?.model) {
+      parts.push(
+        `Plan canje cotizado online: ${tradeIn.model} ${tradeIn.capacity ?? ''}, ${tradeIn.conditionLabel ?? ''}, batería ${tradeIn.batteryLabel ?? ''} → $${tradeIn.valueArs ?? '?'} (USD ${tradeIn.valueUsd ?? '?'}). Validar el equipo y registrarlo como pago "Plan canje".`,
       );
     }
     if (order.payment_method) {

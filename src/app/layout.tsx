@@ -33,6 +33,10 @@ export const metadata: Metadata = {
     index: true,
     follow: true,
   },
+  verification: {
+    // Meta Business portfolio "PAMPA" domain ownership.
+    other: { "facebook-domain-verification": "tg1e6yrfgr6v9q1b9g8hno04gzdoez" },
+  },
   openGraph: {
     type: "website",
     locale: "es_AR",

@@ -20,7 +20,7 @@ describe('PasswordNotifierService', () => {
   const baseConfig = {
     RESEND_API_KEY: 'resend-test-key',
     PASSWORD_RESET_FROM: 'PAMPA <acceso@pampa-erp.com>',
-    EMAIL_REPLY_TO: 'pampa@pampa-erp.com',
+    EMAIL_REPLY_TO: 'pampaerp@gmail.com',
     FRONTEND_URL: 'https://app.pampa-erp.com',
   };
 
@@ -52,7 +52,7 @@ describe('PasswordNotifierService', () => {
     const body = JSON.parse(init.body as string) as ResendEmailBody;
     expect(body.from).toBe('PAMPA <acceso@pampa-erp.com>');
     expect(body.to).toEqual(['user@example.com']);
-    expect(body.reply_to).toBe('pampa@pampa-erp.com');
+    expect(body.reply_to).toBe('pampaerp@gmail.com');
     expect(body.subject).toBe('Restablecé tu acceso a PAMPA');
     expect(body.html).toContain(
       'https://app.pampa-erp.com/reset-password?token=reset-token-123',

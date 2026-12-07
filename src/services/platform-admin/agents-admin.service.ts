@@ -1,0 +1,141 @@
+import { apiFetch } from "@/services/api";
+
+interface ApiEnvelope<T> {
+  data: T;
+}
+
+export type LeadStatus = "NEW" | "CONTACTED" | "WON" | "LOST";
+
+export interface AgentCompanyRef {
+  id: string;
+  name: string;
+}
+
+export interface AgentConfig {
+  id: string;
+  name: string;
+  isActive: boolean;
+  tone: string;
+  knowledge: string;
+  ownerCompany: AgentCompanyRef;
+  demoCompany: AgentCompanyRef | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AgentSummary extends AgentConfig {
+  conversations: number;
+  leads: number;
+}
+
+export interface AgentReply {
+  conversationId: string;
+  reply: string;
+  needsHuman: boolean;
+  creditsUsed: number;
+}
+
+export interface AgentConversation {
+  id: string;
+  channel: "SIMULATOR" | "WHATSAPP";
+  contactKey: string;
+  contactName: string | null;
+  mode: string;
+  needsHuman: boolean;
+  lastMessageAt: string;
+  messages: number;
+  leadStatus: LeadStatus | null;
+}
+
+export interface AgentMessage {
+  role: "user" | "assistant";
+  content: string;
+  createdAt: string;
+}
+
+export interface AgentLead {
+  id: string;
+  conversationId: string | null;
+  channel: string | null;
+  contactKey: string | null;
+  name: string | null;
+  businessName: string | null;
+  vertical: string | null;
+  city: string | null;
+  phone: string | null;
+  email: string | null;
+  interest: string | null;
+  status: LeadStatus;
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+const base = "/platform-admin/agents";
+const json = { "Content-Type": "application/json" };
+
+export const agentsAdminService = {
+  async list() {
+    return (await apiFetch<ApiEnvelope<AgentSummary[]>>(base)).data;
+  },
+
+  async create(input: { ownerCompanyId: string; name: string }) {
+    return (
+      await apiFetch<ApiEnvelope<AgentConfig>>(base, {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+
+  async update(
+    id: string,
+    input: Partial<{ name: string; isActive: boolean; tone: string; knowledge: string; demoCompanyId: string | null }>,
+  ) {
+    return (
+      await apiFetch<ApiEnvelope<AgentConfig>>(`${base}/${id}`, {
+        method: "PATCH",
+        headers: json,
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+
+  async sendSimulatorMessage(id: string, input: { contactKey: string; contactName?: string; text: string }) {
+    return (
+      await apiFetch<ApiEnvelope<AgentReply>>(`${base}/${id}/simulator/messages`, {
+        method: "POST",
+        headers: json,
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+
+  async conversations(id: string) {
+    return (await apiFetch<ApiEnvelope<AgentConversation[]>>(`${base}/${id}/conversations`)).data;
+  },
+
+  async messages(id: string, conversationId: string) {
+    return (
+      await apiFetch<ApiEnvelope<AgentMessage[]>>(`${base}/${id}/conversations/${conversationId}/messages`)
+    ).data;
+  },
+
+  async deleteConversation(id: string, conversationId: string) {
+    await apiFetch(`${base}/${id}/conversations/${conversationId}`, { method: "DELETE" });
+  },
+
+  async leads(id: string, status?: LeadStatus) {
+    const query = status ? `?status=${status}` : "";
+    return (await apiFetch<ApiEnvelope<AgentLead[]>>(`${base}/${id}/leads${query}`)).data;
+  },
+
+  async updateLead(id: string, leadId: string, input: { status?: LeadStatus; notes?: string | null }) {
+    await apiFetch(`${base}/${id}/leads/${leadId}`, {
+      method: "PATCH",
+      headers: json,
+      body: JSON.stringify(input),
+    });
+  },
+};

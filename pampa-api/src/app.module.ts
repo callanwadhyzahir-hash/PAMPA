@@ -25,6 +25,7 @@ import { FiscalModule } from './modules/fiscal/fiscal.module';
 import { MercadoLibreModule } from './modules/integrations/mercadolibre/mercadolibre.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { AiModule } from './modules/ai/ai.module';
+import { AgentsModule } from './modules/agents/agents.module';
 import { OnboardingModule } from './modules/onboarding/onboarding.module';
 import { CatalogModule } from './modules/catalog/storefront/catalog.module';
 import { CatalogOrdersModule } from './modules/commercial/catalog-orders/catalog-orders.module';
@@ -60,6 +61,7 @@ import { HealthController } from './health.controller';
     MercadoLibreModule,
     PlatformAdminModule,
     AiModule,
+    AgentsModule,
     OnboardingModule,
     CatalogModule,
     CatalogOrdersModule,

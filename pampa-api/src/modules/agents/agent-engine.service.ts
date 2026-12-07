@@ -1,0 +1,98 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+
+import { AiGatewayService } from '../ai/gateway/ai-gateway.service';
+import { buildAgentSystemPrompt } from './agent-system-prompt';
+import {
+  buildAgentTools,
+  type AgentTool,
+  type AgentToolContext,
+} from './agent-tools';
+import { AgentsRepository, type AgentChannel } from './agents.repository';
+
+/** Prior messages loaded from the DB for each turn (user + assistant). */
+const HISTORY_MESSAGES = 20;
+const MAX_INCOMING_CHARS = 2000;
+
+export interface IncomingMessage {
+  agentId: string;
+  channel: AgentChannel;
+  contactKey: string;
+  contactName?: string;
+  text: string;
+}
+
+export interface AgentReply {
+  conversationId: string;
+  reply: string;
+  needsHuman: boolean;
+  creditsUsed: number;
+}
+
+/**
+ * Channel-agnostic core of every conversational agent: the simulator today,
+ * the WhatsApp webhook later — both call handleIncoming() and only differ in
+ * how they deliver the reply. See docs/pampa-agents.md.
+ */
+@Injectable()
+export class AgentEngineService {
+  private readonly tools: AgentTool[];
+
+  constructor(
+    private readonly repository: AgentsRepository,
+    private readonly gateway: AiGatewayService,
+  ) {
+    this.tools = buildAgentTools(repository);
+  }
+
+  async handleIncoming(message: IncomingMessage): Promise<AgentReply> {
+    const agent = await this.repository.findAgent(message.agentId);
+    if (!agent || !agent.is_active) {
+      throw new NotFoundException('Agente no encontrado o inactivo.');
+    }
+    const text = message.text.trim().slice(0, MAX_INCOMING_CHARS);
+    const conversation = await this.repository.upsertConversation(
+      agent.id,
+      message.channel,
+      message.contactKey,
+      message.contactName,
+    );
+    const history = await this.repository.recentMessages(
+      conversation.id,
+      HISTORY_MESSAGES,
+    );
+
+    const toolContext: AgentToolContext = {
+      agentId: agent.id,
+      conversationId: conversation.id,
+    };
+    const result = await this.gateway.agentChat({
+      ownerCompanyId: agent.owner_company_id,
+      agentId: agent.id,
+      contactKey: message.contactKey,
+      systemPrompt: buildAgentSystemPrompt(agent),
+      history: history.map((row) => ({
+        role: row.role === 'assistant' ? 'assistant' : 'user',
+        content: row.content,
+      })),
+      message: text,
+      tools: this.tools.map((tool) => tool.definition),
+      executeTool: (name, args) => {
+        const tool = this.tools.find((item) => item.definition.name === name);
+        if (!tool) return Promise.resolve({ error: 'TOOL_NOT_FOUND' });
+        return tool.handler(args, toolContext);
+      },
+    });
+
+    await this.repository.appendExchange(conversation.id, text, result.reply);
+    const updated = await this.repository.findConversation(
+      agent.id,
+      conversation.id,
+    );
+    return {
+      conversationId: conversation.id,
+      reply: result.reply,
+      needsHuman: updated?.needs_human ?? false,
+      creditsUsed: result.creditsUsed,
+    };
+  }
+}

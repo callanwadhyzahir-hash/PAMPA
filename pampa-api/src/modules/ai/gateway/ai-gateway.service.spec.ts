@@ -774,3 +774,123 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
     expect(withImage).toBeGreaterThan(textOnly);
   });
 });
+
+describe('AiGatewayService.agentChat — conversational agents', () => {
+  function agentInput(
+    executeTool: jest.Mock = jest.fn().mockResolvedValue({ saved: ['name'] }),
+  ) {
+    return {
+      ownerCompanyId: 'company-pampa',
+      agentId: 'agent-1',
+      contactKey: 'sim-1',
+      systemPrompt: 'Sos el asistente de PAMPA.',
+      history: [{ role: 'user' as const, content: 'Hola' }],
+      message: 'Soy Ana de Tienda Mac',
+      tools: [
+        {
+          name: 'capture_lead',
+          description: 'Guarda el lead.',
+          inputSchema: { type: 'object' as const, properties: {} },
+        },
+      ],
+      executeTool,
+    };
+  }
+
+  it('bills the owner company with no user and never stores message text in the ledger', async () => {
+    const deps = makeDeps();
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.agentChat(agentInput());
+
+    expect(deps.subscriptions.requireEnabled).toHaveBeenCalledWith(
+      'company-pampa',
+    );
+    expect(deps.quota.reserve).toHaveBeenCalledWith(
+      'company-pampa',
+      expect.any(Object),
+    );
+    const recorded = deps.usage.record.mock.calls[0][0];
+    expect(recorded).toEqual(
+      expect.objectContaining({
+        companyId: 'company-pampa',
+        operation: 'agent_chat',
+        status: 'SUCCESS',
+      }),
+    );
+    expect(recorded.userId).toBeUndefined();
+    expect(JSON.stringify(recorded)).not.toContain('Tienda Mac');
+    expect(result.reply).toBe('respuesta final');
+  });
+
+  it('runs caller-supplied tools with sanitized arguments and feeds the result back', async () => {
+    const deps = makeDeps();
+    deps.provider.complete
+      .mockResolvedValueOnce(
+        toolCallResult('capture_lead', {
+          name: 'Ana',
+          companyId: 'other-company',
+        }),
+      )
+      .mockResolvedValueOnce(stopResult({ content: 'Anotado, Ana.' }));
+    const executeTool = jest.fn().mockResolvedValue({ saved: ['name'] });
+    const gateway = makeGateway(deps);
+
+    const result = await gateway.agentChat(agentInput(executeTool));
+
+    expect(executeTool).toHaveBeenCalledWith('capture_lead', { name: 'Ana' });
+    expect(result).toEqual(
+      expect.objectContaining({ reply: 'Anotado, Ana.', toolCallsExecuted: 1 }),
+    );
+    expect(deps.quota.settle).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a tool the agent was not given', async () => {
+    const deps = makeDeps();
+    deps.provider.complete
+      .mockResolvedValueOnce(toolCallResult('get_sales_summary'))
+      .mockResolvedValueOnce(stopResult());
+    const executeTool = jest.fn();
+    const gateway = makeGateway(deps);
+
+    await gateway.agentChat(agentInput(executeTool));
+
+    expect(executeTool).not.toHaveBeenCalled();
+    const secondCall = deps.provider.complete.mock.calls[1][0];
+    expect(JSON.stringify(secondCall.messages)).toContain('TOOL_NOT_FOUND');
+  });
+
+  it('rate-limits per contact and blocks before reserving quota', async () => {
+    const deps = makeDeps();
+    deps.rateLimit.consume
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('limited'));
+    const gateway = makeGateway(deps);
+
+    await expect(gateway.agentChat(agentInput())).rejects.toBeInstanceOf(
+      AiRateLimitedError,
+    );
+    expect(deps.rateLimit.consume).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: 'agent.chat.contact',
+        key: 'agent-1:sim-1',
+      }),
+    );
+    expect(deps.quota.reserve).not.toHaveBeenCalled();
+  });
+
+  it('releases the reservation when the first provider call fails', async () => {
+    const deps = makeDeps();
+    deps.provider.complete.mockRejectedValue(new Error('boom'));
+    const gateway = makeGateway(deps);
+
+    await expect(gateway.agentChat(agentInput())).rejects.toBeInstanceOf(
+      AiProviderError,
+    );
+    expect(deps.quota.release).toHaveBeenCalledWith(
+      'company-pampa',
+      expect.any(Object),
+    );
+    expect(deps.quota.settle).not.toHaveBeenCalled();
+  });
+});

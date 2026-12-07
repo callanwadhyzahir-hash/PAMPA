@@ -15,7 +15,10 @@ import {
 import { AiCreditsService } from '../credits/ai-credits.service';
 import { AiPricingService } from '../pricing/ai-pricing.service';
 import { OpenAiProvider } from '../provider/openai-provider.service';
-import type { AiToolCall } from '../provider/ai-tool.interface';
+import type {
+  AiToolCall,
+  AiToolDefinition,
+} from '../provider/ai-tool.interface';
 import type {
   AiMessage,
   AiProvider,
@@ -76,6 +79,38 @@ export interface AiChatResult {
     percentageUsed: number;
   };
 }
+
+/**
+ * A conversational agent turn (WhatsApp / simulator). There is no logged-in
+ * user: the contact is anonymous and the agent's owner company pays the
+ * credits. Tools are supplied by the caller (AgentToolRegistry in the agents
+ * module), never by AiToolRegistry — agent tools never see a user
+ * SecurityContext. See docs/pampa-agents.md.
+ */
+export interface AgentChatInput {
+  ownerCompanyId: string;
+  agentId: string;
+  /** Rate-limit key for the external contact (phone or simulator id). */
+  contactKey: string;
+  systemPrompt: string;
+  history: AiConversationTurn[];
+  message: string;
+  tools: AiToolDefinition[];
+  executeTool: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<unknown>;
+}
+
+export interface AgentChatResult {
+  reply: string;
+  toolCallsExecuted: number;
+  creditsUsed: number;
+}
+
+const AGENT_CONTACT_RATE_LIMIT_PER_MINUTE = 10;
+const AGENT_FALLBACK_REPLY =
+  'Perdón, no pude responderte bien recién. ¿Me lo repetís con otras palabras?';
 
 class ToolTimeoutError extends Error {}
 
@@ -335,6 +370,273 @@ export class AiGatewayService {
         );
       }
       throw error instanceof AiDomainError ? error : new AiProviderError();
+    }
+  }
+
+  /**
+   * One turn of a conversational agent. Same guarantees as chat(): the owner
+   * company's AI subscription must be enabled, quota is reserved for the
+   * worst case before the provider call and settled once, usage goes to the
+   * ledger (operation 'agent_chat', no user) and every tool call is audited.
+   */
+  async agentChat(input: AgentChatInput): Promise<AgentChatResult> {
+    const companyId = input.ownerCompanyId;
+    await this.subscriptions.requireEnabled(companyId);
+    const provider: AiProvider = this.provider;
+    if (!this.config.configured) {
+      throw new AiProviderNotConfiguredError();
+    }
+    await this.enforceAgentRateLimit(input);
+
+    const history = input.history.slice(
+      -this.config.maxConversationContextMessages * 2,
+    );
+    const estimate = this.estimateWorstCase(
+      provider,
+      `${input.systemPrompt}${input.message}`,
+      history,
+    );
+    try {
+      await this.quota.reserve(companyId, estimate);
+    } catch (error) {
+      await this.audit.record({
+        companyId,
+        eventType:
+          error instanceof AiCostLimitExceededError
+            ? 'AI_COST_LIMIT_EXCEEDED'
+            : 'AI_QUOTA_EXCEEDED',
+        result: 'BLOCKED',
+        metadata: { operation: 'agent_chat', agentId: input.agentId },
+      });
+      throw error;
+    }
+
+    const messages: AiMessage[] = [
+      { role: 'system', content: input.systemPrompt },
+      { role: 'system', content: currentDateNote() },
+      ...history.map((turn): AiMessage => ({
+        role: turn.role,
+        content: clip(turn.content, this.config.maxContextTurnChars),
+      })),
+      { role: 'user', content: input.message },
+    ];
+
+    const accumulatedUsage = zeroUsage();
+    let costAccumulated = new Prisma.Decimal(0);
+    let creditsAccumulated = new Prisma.Decimal(0);
+    let toolCallsExecuted = 0;
+    let finalContent: string | null = null;
+
+    try {
+      for (let round = 1; round <= this.config.maxToolRounds; round++) {
+        const isLastRound = round === this.config.maxToolRounds;
+        const result = await provider.complete({
+          messages,
+          tools: input.tools,
+          toolChoice: isLastRound ? 'none' : 'auto',
+          maxOutputTokens: this.config.chatMaxOutputTokens,
+          cacheKey: `pampa-agent:${input.agentId}`,
+          verbosity: this.config.chatVerbosity,
+        });
+
+        this.addUsage(accumulatedUsage, result.usage);
+        const roundCost = this.pricing.calculate({
+          provider: provider.name,
+          model: result.model,
+          inputTokens: result.usage.inputTokens,
+          cachedInputTokens: result.usage.cachedInputTokens,
+          outputTokens: result.usage.outputTokens,
+        });
+        costAccumulated = costAccumulated.add(roundCost);
+        creditsAccumulated = creditsAccumulated.add(
+          this.credits.toCredits(roundCost),
+        );
+
+        if (
+          result.finishReason !== 'tool_calls' ||
+          result.toolCalls.length === 0 ||
+          isLastRound
+        ) {
+          finalContent = result.content;
+          break;
+        }
+
+        messages.push({
+          role: 'assistant',
+          content: result.content,
+          toolCalls: result.toolCalls,
+        });
+        for (const call of result.toolCalls) {
+          if (toolCallsExecuted >= this.config.maxToolCallsPerRequest) {
+            messages.push(
+              this.toolResultMessage(call, {
+                error: 'TOOL_CALL_LIMIT_EXCEEDED',
+              }),
+            );
+            continue;
+          }
+          toolCallsExecuted++;
+          messages.push(
+            this.toolResultMessage(
+              call,
+              await this.executeAgentToolCall(input, call),
+            ),
+          );
+        }
+      }
+
+      await this.quota.settle(companyId, estimate, {
+        credits: creditsAccumulated,
+        costUsd: costAccumulated,
+      });
+      await this.recordAgentUsage(
+        input,
+        accumulatedUsage,
+        costAccumulated,
+        creditsAccumulated,
+        'SUCCESS',
+      );
+      await this.audit.record({
+        companyId,
+        eventType: 'AI_REQUEST',
+        result: 'SUCCESS',
+        metadata: {
+          operation: 'agent_chat',
+          agentId: input.agentId,
+          toolCallsExecuted,
+        },
+      });
+
+      return {
+        reply: finalContent?.trim()
+          ? finalContent.trim()
+          : AGENT_FALLBACK_REPLY,
+        toolCallsExecuted,
+        creditsUsed: Math.round(creditsAccumulated.toNumber() * 100) / 100,
+      };
+    } catch (error) {
+      if (costAccumulated.isZero()) {
+        await this.quota.release(companyId, estimate);
+      } else {
+        await this.quota.settle(companyId, estimate, {
+          credits: creditsAccumulated,
+          costUsd: costAccumulated,
+        });
+      }
+      await this.recordAgentUsage(
+        input,
+        accumulatedUsage,
+        costAccumulated,
+        creditsAccumulated,
+        'ERROR',
+        error instanceof AiDomainError
+          ? errorCodeOf(error)
+          : 'AI_PROVIDER_ERROR',
+      );
+      await this.audit.record({
+        companyId,
+        eventType: 'AI_PROVIDER_ERROR',
+        result: 'FAILURE',
+        metadata: { operation: 'agent_chat', agentId: input.agentId },
+      });
+      if (!(error instanceof AiDomainError)) {
+        this.logger.error(
+          `Unexpected agent failure: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+      throw error instanceof AiDomainError ? error : new AiProviderError();
+    }
+  }
+
+  private recordAgentUsage(
+    input: AgentChatInput,
+    usage: AiUsage,
+    cost: Prisma.Decimal,
+    credits: Prisma.Decimal,
+    status: 'SUCCESS' | 'ERROR',
+    errorCode?: string,
+  ) {
+    return this.usage.record({
+      companyId: input.ownerCompanyId,
+      provider: this.provider.name,
+      model: this.modelFor(),
+      operation: 'agent_chat',
+      inputTokens: usage.inputTokens,
+      cachedInputTokens: usage.cachedInputTokens,
+      outputTokens: usage.outputTokens,
+      totalTokens: usage.totalTokens,
+      estimatedCostUsd: cost,
+      creditsUsed: credits,
+      status,
+      errorCode,
+    });
+  }
+
+  private async enforceAgentRateLimit(input: AgentChatInput) {
+    try {
+      await this.rateLimit.consume({
+        action: 'agent.chat.company',
+        key: input.ownerCompanyId,
+        limit: this.config.rateLimitCompanyPerMinute,
+        windowMs: RATE_LIMIT_WINDOW_MS,
+      });
+      await this.rateLimit.consume({
+        action: 'agent.chat.contact',
+        key: `${input.agentId}:${input.contactKey}`,
+        limit: AGENT_CONTACT_RATE_LIMIT_PER_MINUTE,
+        windowMs: RATE_LIMIT_WINDOW_MS,
+      });
+    } catch {
+      await this.audit.record({
+        companyId: input.ownerCompanyId,
+        eventType: 'AI_RATE_LIMITED',
+        result: 'BLOCKED',
+        metadata: { operation: 'agent_chat', agentId: input.agentId },
+      });
+      throw new AiRateLimitedError();
+    }
+  }
+
+  /** Same sanitize -> timeout -> audit path as executeToolCall(), with the caller-supplied agent executor instead of AiToolRegistry. */
+  private async executeAgentToolCall(
+    input: AgentChatInput,
+    call: AiToolCall,
+  ): Promise<unknown> {
+    if (!input.tools.some((tool) => tool.name === call.name)) {
+      return { error: 'TOOL_NOT_FOUND' };
+    }
+    const startedAt = Date.now();
+    try {
+      const content = await this.withTimeout(
+        input.executeTool(call.name, sanitizeToolArguments(call.arguments)),
+        this.config.toolTimeoutMs,
+      );
+      await this.audit.record({
+        companyId: input.ownerCompanyId,
+        eventType: 'AI_TOOL_CALLED',
+        result: 'SUCCESS',
+        metadata: {
+          tool: call.name,
+          agentId: input.agentId,
+          durationMs: Date.now() - startedAt,
+        },
+      });
+      return content;
+    } catch (error) {
+      const errorCode =
+        error instanceof ToolTimeoutError ? 'TOOL_TIMEOUT' : 'TOOL_ERROR';
+      await this.audit.record({
+        companyId: input.ownerCompanyId,
+        eventType: 'AI_TOOL_CALLED',
+        result: 'FAILURE',
+        metadata: {
+          tool: call.name,
+          agentId: input.agentId,
+          errorCode,
+          durationMs: Date.now() - startedAt,
+        },
+      });
+      return { error: errorCode };
     }
   }
 

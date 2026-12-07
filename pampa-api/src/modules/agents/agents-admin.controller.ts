@@ -1,0 +1,110 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiCookieAuth,
+  ApiForbiddenResponse,
+  ApiTags,
+  ApiUnauthorizedResponse,
+} from '@nestjs/swagger';
+
+import { CurrentSecurityContext } from '../auth/decorators/current-security-context.decorator';
+import { PlatformAdminGuard } from '../auth/guards/platform-admin.guard';
+import type { SecurityContext } from '../auth/types/security-context';
+import { AgentsAdminService } from './agents-admin.service';
+import {
+  CreateAgentDto,
+  LeadQueryDto,
+  SimulatorMessageDto,
+  UpdateAgentDto,
+  UpdateLeadDto,
+} from './dto/agent-admin.dto';
+
+@ApiTags('PlatformAdmin - Agents')
+@ApiCookieAuth('pampa_access')
+@ApiUnauthorizedResponse({ description: 'Sesión ausente o inválida.' })
+@ApiForbiddenResponse({ description: 'Se requiere autoridad de plataforma.' })
+@UseGuards(PlatformAdminGuard)
+@Controller('platform-admin/agents')
+export class AgentsAdminController {
+  constructor(private readonly service: AgentsAdminService) {}
+
+  @Get()
+  list() {
+    return this.service.list();
+  }
+
+  @Post()
+  create(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Body() dto: CreateAgentDto,
+  ) {
+    return this.service.create(context, dto);
+  }
+
+  @Get(':id')
+  get(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.get(id);
+  }
+
+  @Patch(':id')
+  update(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateAgentDto,
+  ) {
+    return this.service.update(context, id, dto);
+  }
+
+  @Post(':id/simulator/messages')
+  simulatorMessage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: SimulatorMessageDto,
+  ) {
+    return this.service.sendSimulatorMessage(id, dto);
+  }
+
+  @Get(':id/conversations')
+  conversations(@Param('id', ParseUUIDPipe) id: string) {
+    return this.service.listConversations(id);
+  }
+
+  @Get(':id/conversations/:conversationId/messages')
+  conversationMessages(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+  ) {
+    return this.service.getConversationMessages(id, conversationId);
+  }
+
+  @Delete(':id/conversations/:conversationId')
+  deleteConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+  ) {
+    return this.service.deleteConversation(id, conversationId);
+  }
+
+  @Get(':id/leads')
+  leads(@Param('id', ParseUUIDPipe) id: string, @Query() query: LeadQueryDto) {
+    return this.service.listLeads(id, query);
+  }
+
+  @Patch(':id/leads/:leadId')
+  updateLead(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('leadId', ParseUUIDPipe) leadId: string,
+    @Body() dto: UpdateLeadDto,
+  ) {
+    return this.service.updateLead(id, leadId, dto);
+  }
+}

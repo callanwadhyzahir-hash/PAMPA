@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ComponentType, type ReactNode } from "react";
-import { Activity, Building2, LayoutGrid, LoaderCircle, LogOut, Menu, Server, ShieldAlert, Sparkles, Users } from "lucide-react";
+import { Activity, Building2, LayoutGrid, LoaderCircle, LogOut, Menu, MessageCircle, Server, ShieldAlert, Sparkles, Users } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -27,6 +27,7 @@ const adminNavigation: AdminNavItem[] = [
   { label: "Usuarios", href: "/admin/users", icon: Users },
   { label: "Actividad", href: "/admin/activity", icon: Activity },
   { label: "PAMPA IA", href: "/admin/ai", icon: Sparkles },
+  { label: "Agentes", href: "/admin/agents", icon: MessageCircle },
   { label: "Seguridad", href: "/admin/security", icon: ShieldAlert },
   { label: "Sistema", href: "/admin/system", icon: Server },
 ];

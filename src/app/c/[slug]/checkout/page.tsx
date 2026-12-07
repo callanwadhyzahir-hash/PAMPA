@@ -258,7 +258,7 @@ export default function StorefrontCheckoutPage() {
   const isOnline = paymentMethod === 'MERCADOPAGO';
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-6 px-4 pt-4 md:grid-cols-[1fr_340px]">
+    <form onSubmit={handleSubmit} className="grid grid-cols-1 gap-6 px-4 pt-4 pb-28 md:grid-cols-[minmax(0,1fr)_340px] md:pb-0">
       <div className="space-y-5">
         <Link href={`/c/${slug}/carrito`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Volver al carrito
@@ -452,7 +452,7 @@ export default function StorefrontCheckoutPage() {
           </div>
         ) : null}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
-        <Button type="submit" variant="lime" className="h-11 w-full" disabled={submitting || !paymentMethod}>
+        <Button type="submit" variant="lime" className="hidden h-11 w-full md:inline-flex" disabled={submitting || !paymentMethod}>
           {submitting ? (
             <>
               <Loader2 className="size-4 animate-spin" /> Procesando…
@@ -482,6 +482,23 @@ export default function StorefrontCheckoutPage() {
           </Link>
         </p>
       </aside>
+
+      {/* Phones: total + confirm pinned to the bottom, inside the form. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 p-3 backdrop-blur-md md:hidden">
+        {error ? <p className="mb-2 text-sm text-destructive">{error}</p> : null}
+        <div className="flex items-center gap-3">
+        {hasPrices ? (
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] text-muted-foreground">Total</p>
+            <p className="truncate text-base font-semibold">{formatMoney(total)}</p>
+          </div>
+        ) : null}
+        <Button type="submit" variant="lime" className="h-12 flex-1 rounded-full" disabled={submitting || !paymentMethod}>
+          {submitting ? <Loader2 className="size-4 animate-spin" /> : isOnline ? <Lock className="size-4" /> : null}
+          {submitting ? 'Procesando…' : isOnline ? 'Pagar' : 'Confirmar pedido'}
+        </Button>
+        </div>
+      </div>
     </form>
   );
 }

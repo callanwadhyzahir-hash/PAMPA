@@ -91,7 +91,7 @@ function HeroCarousel({ slides }: { slides: ReactNode[] }) {
       <div className="relative overflow-hidden rounded-[28px]">
         <div className="flex transition-transform duration-700 ease-out" style={{ transform: `translateX(-${current * 100}%)` }}>
           {slides.map((slide, i) => (
-            <div key={i} className="w-full shrink-0" aria-hidden={i !== current}>
+            <div key={i} className="w-full shrink-0 overflow-hidden" aria-hidden={i !== current}>
               {slide}
             </div>
           ))}

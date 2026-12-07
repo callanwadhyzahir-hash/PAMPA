@@ -39,7 +39,7 @@ export default function StorefrontCartPage() {
   }
 
   return (
-    <div className="grid gap-6 px-4 pt-4 md:grid-cols-[1fr_320px]">
+    <div className="grid grid-cols-1 gap-6 px-4 pt-4 pb-28 md:grid-cols-[minmax(0,1fr)_320px] md:pb-0">
       <div className="space-y-4">
         <h1 className="text-lg font-semibold">Tu carrito</h1>
         <div className="divide-y divide-border rounded-xl border border-border">
@@ -126,13 +126,32 @@ export default function StorefrontCartPage() {
         <Button
           type="button"
           variant="lime"
-          className="h-11 w-full"
+          className="hidden h-11 w-full md:inline-flex"
           disabled={belowMinimum}
           onClick={() => router.push(`/c/${params.slug}/checkout`)}
         >
           Continuar compra
         </Button>
       </aside>
+
+      {/* Phones: the next step is always one thumb away. */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-border bg-background/95 p-3 backdrop-blur-md md:hidden">
+        {hasPrices ? (
+          <div className="min-w-0 flex-1">
+            <p className="text-[11px] text-muted-foreground">Subtotal</p>
+            <p className="truncate text-base font-semibold">{formatMoney(subtotal)}</p>
+          </div>
+        ) : null}
+        <Button
+          type="button"
+          variant="lime"
+          className="h-12 flex-1 rounded-full"
+          disabled={belowMinimum}
+          onClick={() => router.push(`/c/${params.slug}/checkout`)}
+        >
+          Continuar compra
+        </Button>
+      </div>
     </div>
   );
 }

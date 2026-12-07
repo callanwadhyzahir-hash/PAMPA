@@ -337,3 +337,20 @@
 
 /* Official catalog shots (some JPG on white) blend into gray store tiles. */
 .storefront-apple img[src^="/apple-models/"] { mix-blend-mode: multiply; }
+
+/* Storefront on phones: grid children must be able to shrink (long product
+   names were widening the page), and form controls get touch-friendly
+   sizes; 16px text stops iOS from zooming into fields. */
+.storefront .grid > * {
+  min-width: 0;
+}
+@media (max-width: 767px) {
+  .storefront input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .storefront select {
+    height: 2.75rem;
+    font-size: 16px;
+  }
+  .storefront textarea {
+    font-size: 16px;
+  }
+}

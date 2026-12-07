@@ -26,6 +26,11 @@ export interface WhatsappWebhookPayload {
             list_reply?: { title?: string };
           };
         }[];
+        statuses?: {
+          id?: string;
+          status?: string;
+          errors?: { code?: number; title?: string }[];
+        }[];
       };
     }[];
   }[];
@@ -44,6 +49,29 @@ const UNSUPPORTED_REPLY =
   'Por ahora solo puedo leer mensajes de texto. ¿Me lo escribís?';
 const FAILURE_REPLY =
   'Perdón, tuve un problema para responderte. En un rato te escribe alguien del equipo.';
+
+/** Failed delivery receipts (status "failed"), without any message text. */
+export function extractFailedStatuses(
+  payload: WhatsappWebhookPayload,
+): { messageId: string; code?: number; title?: string }[] {
+  if (payload?.object !== 'whatsapp_business_account') return [];
+  const result: { messageId: string; code?: number; title?: string }[] = [];
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      if (change.field !== 'messages') continue;
+      for (const status of change.value?.statuses ?? []) {
+        if (status.status !== 'failed' || !status.id) continue;
+        const error = status.errors?.[0];
+        result.push({
+          messageId: status.id,
+          code: error?.code,
+          title: error?.title,
+        });
+      }
+    }
+  }
+  return result;
+}
 
 export function extractMessages(
   payload: WhatsappWebhookPayload,
@@ -114,6 +142,11 @@ export class WhatsappWebhookService {
 
   /** Runs after the webhook already answered 200 — never throws. */
   async process(payload: WhatsappWebhookPayload): Promise<void> {
+    for (const failed of extractFailedStatuses(payload)) {
+      this.logger.warn(
+        `WhatsApp delivery failed: code=${failed.code ?? '?'} ${failed.title ?? ''}`.trim(),
+      );
+    }
     for (const message of extractMessages(payload)) {
       try {
         await this.handle(message);

@@ -6,6 +6,7 @@ import { splitWhatsappText, toWhatsappRecipient } from './whatsapp.client';
 import type { WhatsappClient } from './whatsapp.client';
 import type { WhatsappConfigService } from './whatsapp.config';
 import {
+  extractFailedStatuses,
   extractMessages,
   WhatsappWebhookService,
   type WhatsappWebhookPayload,
@@ -121,6 +122,40 @@ describe('WhatsApp webhook', () => {
     ).toBe('Ver demo');
     expect(extractMessages(payload({ type: 'image' }))[0].text).toBeNull();
     expect(extractMessages({ object: 'page' })).toEqual([]);
+  });
+
+  it('extracts failed delivery statuses only', () => {
+    const body: WhatsappWebhookPayload = {
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          changes: [
+            {
+              field: 'messages',
+              value: {
+                statuses: [
+                  { id: 'wamid.ok', status: 'delivered' },
+                  {
+                    id: 'wamid.bad',
+                    status: 'failed',
+                    errors: [
+                      { code: 131031, title: 'Business Account locked' },
+                    ],
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      ],
+    };
+    expect(extractFailedStatuses(body)).toEqual([
+      {
+        messageId: 'wamid.bad',
+        code: 131031,
+        title: 'Business Account locked',
+      },
+    ]);
   });
 
   it('answers a text message through the engine', async () => {

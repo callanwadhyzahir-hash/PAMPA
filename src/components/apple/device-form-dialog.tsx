@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 
+import { DeviceImage } from '@/components/apple/device-image';
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useWarrantySettings } from '@/components/apple/hooks';
 import { Button } from '@/components/ui/button';
@@ -18,6 +19,8 @@ import {
   isValidImei,
   toArs,
 } from '@/lib/apple';
+import { appleModelImage, findAppleColor, findAppleModel } from '@/lib/apple-catalog';
+import { cn } from '@/lib/utils';
 import {
   devicesService,
   type Device,
@@ -123,6 +126,26 @@ export function DeviceFormDialog({
   const cost = Number(form.costUsd) || 0;
   const price = Number(form.priceUsd) || 0;
   const margin = price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
+  const catalogModel = findAppleModel(form.model);
+  const catalogColor = findAppleColor(catalogModel, form.color);
+  const capacityOptions = catalogModel ? catalogModel.capacities : APPLE_CAPACITIES;
+  const previewSrc = catalogModel ? appleModelImage(catalogModel, catalogColor) : null;
+
+  function selectModel(value: string) {
+    const match = findAppleModel(value);
+    setForm((current) => {
+      if (!match) return { ...current, model: value };
+      // Keep color/capacity only when the new model offers them, so switching
+      // iPhone 13 → 13 Pro never leaves "Rosa" (not a 13 Pro color) selected.
+      const color = findAppleColor(match, current.color);
+      return {
+        ...current,
+        model: value,
+        color: color?.name ?? '',
+        capacity: match.capacities.includes(current.capacity) ? current.capacity : '',
+      };
+    });
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -184,16 +207,75 @@ export function DeviceFormDialog({
             <Field label="Número de serie" hint="Obligatorio si no tiene IMEI (Mac, AirPods).">
               <Input value={form.serialNumber} onChange={(e) => set('serialNumber', e.target.value.toUpperCase())} className="font-mono" />
             </Field>
-            <Field label="Modelo" className="sm:col-span-2">
-              <Input required list="apple-models" value={form.model} onChange={(e) => set('model', e.target.value)} placeholder="iPhone 15 Pro" />
-            </Field>
+            <div className="flex gap-4 sm:col-span-2">
+              <DeviceImage src={previewSrc} device={{ model: form.model }} size="lg" className="hidden sm:flex" />
+              <div className="min-w-0 flex-1 space-y-3">
+                <Field label="Modelo">
+                  <Input
+                    required
+                    list="apple-models"
+                    value={form.model}
+                    onChange={(e) => selectModel(e.target.value)}
+                    onBlur={() => catalogModel && catalogModel.name !== form.model && set('model', catalogModel.name)}
+                    placeholder="iPhone 15 Pro"
+                  />
+                </Field>
+                {catalogModel ? (
+                  <div className="space-y-2">
+                    <p className="text-xs text-muted-foreground">
+                      Color: <span className="font-medium text-foreground">{catalogColor?.name ?? 'elegí uno'}</span>
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      {catalogModel.colors.map((color) => (
+                        <button
+                          key={color.key}
+                          type="button"
+                          title={color.name}
+                          aria-label={color.name}
+                          aria-pressed={catalogColor?.key === color.key}
+                          onClick={() => set('color', color.name)}
+                          className={cn(
+                            'flex items-center gap-1.5 rounded-full border px-1 py-1 pr-2.5 text-xs transition-colors',
+                            catalogColor?.key === color.key ? 'border-foreground bg-muted' : 'border-border hover:border-foreground/40',
+                          )}
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={appleModelImage(catalogModel, color)} alt="" className="size-6 rounded-full bg-white object-contain" />
+                          <span className="size-3 rounded-full border border-black/10" style={{ backgroundColor: color.hex }} />
+                          {color.name}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+            </div>
             <Field label="Capacidad">
-              <select className={selectClass} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}>
-                <option value="">—</option>
-                {APPLE_CAPACITIES.map((capacity) => <option key={capacity}>{capacity}</option>)}
-              </select>
+              {catalogModel ? (
+                <div className="flex flex-wrap gap-2">
+                  {capacityOptions.map((capacity) => (
+                    <button
+                      key={capacity}
+                      type="button"
+                      aria-pressed={form.capacity === capacity}
+                      onClick={() => set('capacity', form.capacity === capacity ? '' : capacity)}
+                      className={cn(
+                        'rounded-sm border px-3 py-1.5 text-sm transition-colors',
+                        form.capacity === capacity ? 'border-foreground bg-foreground text-background' : 'border-border hover:border-foreground/40',
+                      )}
+                    >
+                      {capacity}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <select className={selectClass} value={form.capacity} onChange={(e) => set('capacity', e.target.value)}>
+                  <option value="">—</option>
+                  {[...new Set([...capacityOptions, ...(form.capacity ? [form.capacity] : [])])].map((capacity) => <option key={capacity}>{capacity}</option>)}
+                </select>
+              )}
             </Field>
-            <Field label="Color">
+            <Field label="Color" hint={catalogModel ? 'Elegilo arriba o escribí otro.' : undefined}>
               <Input list="apple-colors" value={form.color} onChange={(e) => set('color', e.target.value)} />
             </Field>
             <Field label="Condición">

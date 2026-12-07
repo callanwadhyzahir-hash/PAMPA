@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { BatteryMedium, FileSpreadsheet, Plus, Search, ShoppingCart, Smartphone } from 'lucide-react';
 
 import { DeviceFormDialog } from '@/components/apple/device-form-dialog';
+import { DeviceImage } from '@/components/apple/device-image';
 import { DeviceImportDialog } from '@/components/apple/device-import-dialog';
 import { Kpi, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useUsdRate, useWarehouses } from '@/components/apple/hooks';
@@ -176,10 +177,15 @@ export default function DevicesPage() {
                 return (
                   <TableRow key={device.id} className="cursor-pointer" onClick={() => router.push(`/dashboard/apple/devices/${device.id}`)}>
                     <TableCell>
-                      <Link href={`/dashboard/apple/devices/${device.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
-                        {device.model}
-                      </Link>
-                      <span className="block text-xs text-muted-foreground">{[device.capacity, device.color].filter(Boolean).join(' · ') || '—'}</span>
+                      <div className="flex items-center gap-3">
+                        <DeviceImage device={device} size="sm" />
+                        <div className="min-w-0">
+                          <Link href={`/dashboard/apple/devices/${device.id}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>
+                            {device.model}
+                          </Link>
+                          <span className="block text-xs text-muted-foreground">{[device.capacity, device.color].filter(Boolean).join(' · ') || '—'}</span>
+                        </div>
+                      </div>
                     </TableCell>
                     <TableCell className="font-mono text-xs">{device.imei ?? device.serial_number}</TableCell>
                     <TableCell>

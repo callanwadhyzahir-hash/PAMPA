@@ -1,9 +1,12 @@
 import { Module } from '@nestjs/common';
 
 import { SalesModule } from '../commercial/sales/sales.module';
+import { ProductImageProcessorService } from '../catalog/products/images/product-image-processor.service';
+import { ProductImageStorageService } from '../catalog/products/images/product-image-storage.service';
 import { StockModule } from '../inventory/stock/stock.module';
 import { AppleSummaryService } from './apple-summary.service';
 import { AppleController } from './apple.controller';
+import { DevicePhotosService } from './devices/device-photos.service';
 import { DevicesController } from './devices/devices.controller';
 import { DevicesService } from './devices/devices.service';
 import { ExchangeRateController } from './exchange-rate/exchange-rate.controller';
@@ -33,7 +36,10 @@ import { WarrantiesService } from './warranties/warranties.service';
   ],
   providers: [
     AppleSummaryService,
+    DevicePhotosService,
     DevicesService,
+    ProductImageProcessorService,
+    ProductImageStorageService,
     ExchangeRateService,
     RepairsService,
     WarrantiesService,

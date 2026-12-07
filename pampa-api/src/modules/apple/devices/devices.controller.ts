@@ -8,13 +8,19 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseFilters,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 import { CurrentSecurityContext } from '../../auth/decorators/current-security-context.decorator';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
 import type { SecurityContext } from '../../auth/types/security-context';
+import { ProductImageUploadExceptionFilter } from '../../catalog/products/images/product-image-upload.filter';
 import { APPLE_PERMISSIONS } from '../apple.permissions';
+import { DevicePhotosService } from './device-photos.service';
 import { DevicesService } from './devices.service';
 import {
   BulkCreateDevicesDto,
@@ -27,7 +33,10 @@ import {
 @ApiCookieAuth('pampa_access')
 @Controller('apple/devices')
 export class DevicesController {
-  constructor(private readonly service: DevicesService) {}
+  constructor(
+    private readonly service: DevicesService,
+    private readonly photos: DevicePhotosService,
+  ) {}
 
   @Get()
   @RequirePermissions(APPLE_PERMISSIONS.devicesRead)
@@ -98,10 +107,36 @@ export class DevicesController {
 
   @Delete(':id')
   @RequirePermissions(APPLE_PERMISSIONS.devicesManage)
-  remove(
+  async remove(
     @CurrentSecurityContext() context: SecurityContext,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.remove(context, id);
+    const { photos } = await this.service.remove(context, id);
+    await this.photos.purge(photos);
+    return { deleted: true };
+  }
+
+  @Post(':id/photos')
+  @RequirePermissions(APPLE_PERMISSIONS.devicesManage)
+  @UseFilters(ProductImageUploadExceptionFilter)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  uploadPhoto(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.photos.upload(context, id, file);
+  }
+
+  @Delete(':id/photos/:photoId')
+  @RequirePermissions(APPLE_PERMISSIONS.devicesManage)
+  removePhoto(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('photoId', ParseUUIDPipe) photoId: string,
+  ) {
+    return this.photos.remove(context, id, photoId);
   }
 }

@@ -6,6 +6,8 @@ import { useParams, useRouter } from 'next/navigation';
 import { ArrowLeft, BatteryMedium, Pencil, ShoppingCart, Trash2, Wrench } from 'lucide-react';
 
 import { DeviceFormDialog } from '@/components/apple/device-form-dialog';
+import { DeviceImage } from '@/components/apple/device-image';
+import { DevicePhotosPanel } from '@/components/apple/device-photos';
 import { Kpi, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useUsdRate, useWarehouses, useWarrantySettings } from '@/components/apple/hooks';
 import { WarrantyPanel } from '@/components/apple/warranty-panel';
@@ -101,7 +103,9 @@ export default function DeviceDetailPage() {
   return (
     <PageContainer className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row">
-        <div>
+        <div className="flex gap-4">
+          <DeviceImage device={device} size="lg" />
+          <div>
           <Link href="/dashboard/apple/devices" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="size-4" /> Equipos
           </Link>
@@ -114,6 +118,7 @@ export default function DeviceDetailPage() {
             {[device.capacity, device.color, CONDITION_LABELS[device.condition] + (device.grade ? ` ${device.grade}` : '')].filter(Boolean).join(' · ')}
           </p>
           <p className="mt-1 font-mono text-sm">{device.imei ? `IMEI ${device.imei}` : `S/N ${device.serial_number}`}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {device.status === 'IN_STOCK' || device.status === 'RESERVED' ? (
@@ -144,6 +149,8 @@ export default function DeviceDetailPage() {
           <Kpi label="Ganancia esperada" value={usd(profit)} tone="success" detail={Number(device.price_usd) ? `${((profit / Number(device.price_usd)) * 100).toFixed(1)}% de margen` : undefined} />
         )}
       </div>
+
+      <DevicePhotosPanel device={device} canManage={canManage} onChange={(photos) => setDevice((current) => (current ? { ...current, photos } : current))} />
 
       <WarrantyPanel key={`${device.id}-${device.status}`} deviceId={device.id} title="Garantías de este equipo" />
 

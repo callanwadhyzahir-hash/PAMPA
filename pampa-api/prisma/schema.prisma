@@ -1085,6 +1085,8 @@ model device {
   sold_price_usd      Decimal?          @db.Decimal(15, 2)
   sold_rate           Decimal?          @db.Decimal(15, 2)
   warranty_until      DateTime?         @db.Timestamptz(6)
+  /// Seller photos of this unit: [{ id, url, pathname }], max 6.
+  photos              Json              @default("[]")
   trade_in_payment_id String?           @db.Uuid
   created_by          String?           @db.Uuid
   created_at          DateTime          @default(now()) @db.Timestamptz(6)

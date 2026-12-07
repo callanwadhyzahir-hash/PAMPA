@@ -5,17 +5,14 @@ import type {
   RepairStatus,
 } from '@/services/apple/apple.service';
 
+import { APPLE_CATALOG } from '@/lib/apple-catalog';
+
 type BadgeVariant = 'default' | 'success' | 'warning' | 'danger' | 'info';
 
 /** Common Apple models, offered as suggestions (any text is accepted). */
 export const APPLE_MODELS = [
-  'iPhone 16 Pro Max', 'iPhone 16 Pro', 'iPhone 16 Plus', 'iPhone 16', 'iPhone 16e',
-  'iPhone 15 Pro Max', 'iPhone 15 Pro', 'iPhone 15 Plus', 'iPhone 15',
-  'iPhone 14 Pro Max', 'iPhone 14 Pro', 'iPhone 14 Plus', 'iPhone 14',
-  'iPhone 13 Pro Max', 'iPhone 13 Pro', 'iPhone 13', 'iPhone 13 mini',
-  'iPhone 12 Pro Max', 'iPhone 12 Pro', 'iPhone 12', 'iPhone 12 mini',
-  'iPhone 11 Pro Max', 'iPhone 11 Pro', 'iPhone 11',
-  'iPhone SE (3.ª gen.)', 'iPhone SE (2.ª gen.)', 'iPhone XR', 'iPhone XS', 'iPhone X',
+  ...APPLE_CATALOG.map((model) => model.name),
+  'iPhone XR', 'iPhone XS', 'iPhone X',
   'iPad Pro', 'iPad Air', 'iPad', 'iPad mini',
   'MacBook Air M1', 'MacBook Air M2', 'MacBook Air M3', 'MacBook Pro',
   'Apple Watch Series 10', 'Apple Watch Series 9', 'Apple Watch SE', 'Apple Watch Ultra 2',

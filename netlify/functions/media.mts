@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 
 /**
- * Product images stored in Netlify Blobs (same hosting as the site).
+ * Product and device (seller) photos stored in Netlify Blobs (same hosting as the site).
  *
  * GET    /media/<key>  public, immutable (keys embed random UUIDs).
  * PUT    /media/<key>  upload; only the PAMPA API, with MEDIA_UPLOAD_SECRET.
@@ -16,7 +16,7 @@ const STORE_NAME = 'product-images';
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 const KEY_PATTERN =
-  /^products\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
+  /^(products|devices)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
 
 function keyFrom(request: Request) {
   const path = decodeURIComponent(new URL(request.url).pathname);

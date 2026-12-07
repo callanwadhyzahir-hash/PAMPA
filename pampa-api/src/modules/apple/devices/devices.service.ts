@@ -45,6 +45,7 @@ export const deviceListSelect = {
   sold_at: true,
   sold_price_usd: true,
   warranty_until: true,
+  photos: true,
   created_at: true,
   warehouse: { select: { id: true, name: true } },
 } satisfies Prisma.deviceSelect;
@@ -338,6 +339,7 @@ export class DevicesService {
       select: {
         status: true,
         origin: true,
+        photos: true,
         _count: { select: { sale_item: true, repair_order: true } },
       },
     });
@@ -353,7 +355,7 @@ export class DevicesService {
       );
     }
     await this.prisma.device.delete({ where: { id } });
-    return { deleted: true };
+    return { deleted: true, photos: device.photos };
   }
 
   private async insert(

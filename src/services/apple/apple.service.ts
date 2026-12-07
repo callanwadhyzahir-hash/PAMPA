@@ -31,8 +31,16 @@ export interface Device {
   sold_at: string | null;
   sold_price_usd: string | null;
   warranty_until: string | null;
+  /** Seller photos of this unit; shown before the catalog image. */
+  photos: DevicePhoto[];
   created_at: string;
   warehouse: { id: string; name: string } | null;
+}
+
+export interface DevicePhoto {
+  id: string;
+  url: string;
+  pathname: string;
 }
 
 export interface DeviceDetail extends Device {
@@ -356,6 +364,14 @@ export const devicesService = {
   },
   async remove(id: string) {
     return (await apiFetch<ApiEnvelope<{ deleted: boolean }>>(`/apple/devices/${id}`, { method: 'DELETE' })).data;
+  },
+  async uploadPhoto(id: string, file: File) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return (await apiFetch<ApiEnvelope<{ photos: DevicePhoto[] }>>(`/apple/devices/${id}/photos`, { method: 'POST', body: formData })).data;
+  },
+  async removePhoto(id: string, photoId: string) {
+    return (await apiFetch<ApiEnvelope<{ photos: DevicePhoto[] }>>(`/apple/devices/${id}/photos/${photoId}`, { method: 'DELETE' })).data;
   },
 };
 

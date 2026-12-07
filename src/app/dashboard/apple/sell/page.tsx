@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { LoaderCircle, Package, RefreshCcw, ScanLine, ShieldCheck, ShoppingCart, Trash2, UserRound, X } from 'lucide-react';
 
+import { DeviceImage } from '@/components/apple/device-image';
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useUsdRate, useWarehouses, useWarrantySettings } from '@/components/apple/hooks';
 import { EMPTY_TRADE_IN, TradeInFields, toTradeInInput, tradeInError, type TradeInState } from '@/components/apple/trade-in-fields';
@@ -291,7 +292,8 @@ function SellDevicePage() {
               ) : null}
               {devices.map((device) => (
                 <div key={device.id} className="flex items-center justify-between gap-3 rounded-sm border border-border p-3">
-                  <div className="min-w-0">
+                  <DeviceImage device={device} size="md" />
+                  <div className="min-w-0 flex-1">
                     <p className="font-medium">{deviceName(device)}</p>
                     <p className="text-xs text-muted-foreground">
                       <span className="font-mono">{device.imei ?? device.serial_number}</span> · {CONDITION_LABELS[device.condition]}

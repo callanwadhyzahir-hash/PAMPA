@@ -1,10 +1,10 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsEmail,
   IsIn,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -29,6 +29,18 @@ export class SubmitOrderItemDto {
   @IsNumber({ maxDecimalPlaces: 3 })
   @Min(0.001)
   @Max(9999)
+  quantity!: number;
+}
+
+export class SubmitOrderDeviceDto {
+  @IsString()
+  @Matches(/^(u|n)\.[A-Za-z0-9_.-]{1,600}$/, { message: 'Equipo inválido.' })
+  listingId!: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(20)
   quantity!: number;
 }
 
@@ -112,10 +124,18 @@ export class SubmitOrderDto {
   @IsIn(['MERCADOPAGO', 'TRANSFER', 'CASH', 'TO_AGREE'])
   paymentMethod?: 'MERCADOPAGO' | 'TRANSFER' | 'CASH' | 'TO_AGREE';
 
+  /** Regular products. May be empty when the order only has devices. */
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => SubmitOrderItemDto)
   items!: SubmitOrderItemDto[];
+
+  /** IMEI device listings (see StorefrontDevicesService). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => SubmitOrderDeviceDto)
+  devices?: SubmitOrderDeviceDto[];
 }

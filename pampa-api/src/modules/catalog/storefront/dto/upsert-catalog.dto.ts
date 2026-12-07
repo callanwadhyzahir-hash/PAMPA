@@ -51,4 +51,9 @@ export class UpsertCatalogDto {
 
   @IsBoolean()
   showAvailability!: boolean;
+
+  /** Lists in-stock IMEI devices in the store. Optional: older clients omit it. */
+  @IsOptional()
+  @IsBoolean()
+  showDevices?: boolean;
 }

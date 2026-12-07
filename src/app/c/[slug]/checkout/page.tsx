@@ -111,18 +111,27 @@ export default function StorefrontCheckoutPage() {
 
   const cartItems = useMemo(
     () =>
-      items.map((item) => ({
-        productId: item.productId,
-        variantId: item.variantId ?? undefined,
-        quantity: item.quantity,
-      })),
+      items
+        .filter((item) => item.kind !== 'device')
+        .map((item) => ({
+          productId: item.productId,
+          variantId: item.variantId ?? undefined,
+          quantity: item.quantity,
+        })),
+    [items],
+  );
+  const cartDevices = useMemo(
+    () =>
+      items
+        .filter((item) => item.kind === 'device')
+        .map((item) => ({ listingId: item.productId, quantity: item.quantity })),
     [items],
   );
 
   // Live shipping quote when the destination is complete enough.
   const postalReady = /\d{4}/.test(buyer.postalCode) && buyer.province !== '';
   useEffect(() => {
-    if (deliveryKind !== 'ship' || !postalReady || cartItems.length === 0) return;
+    if (deliveryKind !== 'ship' || !postalReady || items.length === 0) return;
     let active = true;
     const timer = window.setTimeout(() => {
       setQuoting(true);
@@ -133,6 +142,7 @@ export default function StorefrontCheckoutPage() {
           province: buyer.province,
           city: buyer.city || undefined,
           items: cartItems,
+          devices: cartDevices,
         })
         .then((result) => {
           if (!active) return;
@@ -159,7 +169,7 @@ export default function StorefrontCheckoutPage() {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [slug, deliveryKind, postalReady, buyer.postalCode, buyer.province, buyer.city, cartItems]);
+  }, [slug, deliveryKind, postalReady, buyer.postalCode, buyer.province, buyer.city, cartItems, cartDevices, items.length]);
 
   const subtotal = items.reduce((sum, item) => sum + (item.price ? Number(item.price) * item.quantity : 0), 0);
   const hasPrices = items.every((item) => item.price !== null);
@@ -212,6 +222,7 @@ export default function StorefrontCheckoutPage() {
                 },
               },
         items: cartItems,
+        devices: cartDevices,
       });
       clear();
       if (order.paymentUrl) {
@@ -221,7 +232,8 @@ export default function StorefrontCheckoutPage() {
       router.push(`/c/${slug}/pedido/${order.publicToken}?nuevo=1`);
     } catch (reason) {
       if (reason instanceof StorefrontApiError) {
-        if (reason.unavailableProductIds?.length) removeMany(reason.unavailableProductIds);
+        const unavailable = [...(reason.unavailableProductIds ?? []), ...(reason.unavailableDeviceListingIds ?? [])];
+        if (unavailable.length) removeMany(unavailable);
         setError(reason.message);
       } else {
         setError('No pudimos enviar tu pedido. Probá de nuevo.');

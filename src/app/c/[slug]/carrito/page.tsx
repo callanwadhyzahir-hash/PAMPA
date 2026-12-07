@@ -8,7 +8,7 @@ import { ProductImage } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
 import { formatMoney } from '@/lib/format';
 
-import { MAX_CART_QUANTITY, useCart } from '../_lib/cart-context';
+import { cartItemHref, lineMax, useCart } from '../_lib/cart-context';
 import { useCatalog } from '../_lib/catalog-context';
 
 export default function StorefrontCartPage() {
@@ -45,7 +45,7 @@ export default function StorefrontCartPage() {
         <div className="divide-y divide-border rounded-xl border border-border">
           {items.map((item) => (
             <div key={`${item.productId}:${item.variantId ?? ''}`} className="flex items-center gap-3 p-3">
-              <Link href={`/c/${params.slug}/producto/${item.productId}`}>
+              <Link href={cartItemHref(params.slug, item)}>
                 <ProductImage src={item.imageUrl} alt={item.name} size="md" />
               </Link>
               <div className="min-w-0 flex-1">
@@ -73,7 +73,7 @@ export default function StorefrontCartPage() {
                       type="button"
                       className="flex size-8 items-center justify-center disabled:opacity-40"
                       onClick={() => setQuantity(item.productId, item.variantId, item.quantity + 1)}
-                      disabled={item.quantity >= MAX_CART_QUANTITY}
+                      disabled={item.quantity >= lineMax(item)}
                       aria-label="Sumar"
                     >
                       <Plus className="size-3.5" />

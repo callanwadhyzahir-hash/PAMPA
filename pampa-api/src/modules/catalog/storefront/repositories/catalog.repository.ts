@@ -17,6 +17,7 @@ const catalogSelect = {
   is_enabled: true,
   show_prices: true,
   show_availability: true,
+  show_devices: true,
   created_at: true,
   updated_at: true,
   branch: { select: { id: true, name: true, code: true } },
@@ -55,6 +56,7 @@ export class CatalogRepository {
         whatsapp: true,
         show_prices: true,
         show_availability: true,
+        show_devices: true,
         contact_email: true,
         payment_settings: true,
         shipping_settings: true,
@@ -112,6 +114,7 @@ export class CatalogRepository {
       isEnabled: boolean;
       showPrices: boolean;
       showAvailability: boolean;
+      showDevices?: boolean;
     },
   ) {
     return this.prisma.catalog.upsert({
@@ -128,6 +131,7 @@ export class CatalogRepository {
         is_enabled: data.isEnabled,
         show_prices: data.showPrices,
         show_availability: data.showAvailability,
+        show_devices: data.showDevices ?? false,
       },
       update: {
         branch_id: data.branchId,
@@ -140,6 +144,7 @@ export class CatalogRepository {
         is_enabled: data.isEnabled,
         show_prices: data.showPrices,
         show_availability: data.showAvailability,
+        show_devices: data.showDevices,
       },
       select: catalogSelect,
     });

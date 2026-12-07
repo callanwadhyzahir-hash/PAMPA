@@ -1,7 +1,6 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsOptional,
   IsString,
@@ -11,7 +10,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-import { SubmitOrderItemDto } from './submit-order.dto';
+import { SubmitOrderDeviceDto, SubmitOrderItemDto } from './submit-order.dto';
 
 export class ShippingQuoteDto {
   @IsString()
@@ -28,9 +27,15 @@ export class ShippingQuoteDto {
   city?: string;
 
   @IsArray()
-  @ArrayMinSize(1)
   @ArrayMaxSize(50)
   @ValidateNested({ each: true })
   @Type(() => SubmitOrderItemDto)
   items!: SubmitOrderItemDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => SubmitOrderDeviceDto)
+  devices?: SubmitOrderDeviceDto[];
 }

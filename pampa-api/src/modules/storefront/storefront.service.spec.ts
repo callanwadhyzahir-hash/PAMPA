@@ -30,6 +30,10 @@ describe('StorefrontService', () => {
     ),
   };
   const rateLimit = { consume: jest.fn().mockResolvedValue(undefined) };
+  const devices = {
+    reserve: jest.fn().mockResolvedValue([]),
+    logReservation: jest.fn().mockResolvedValue(undefined),
+  };
 
   const service = new StorefrontService(
     catalogRepository as unknown as CatalogRepository,
@@ -43,6 +47,7 @@ describe('StorefrontService', () => {
       {} as EnviaClient,
       { get: () => undefined } as unknown as ConfigService,
     ),
+    devices as never,
   );
 
   const catalog = {

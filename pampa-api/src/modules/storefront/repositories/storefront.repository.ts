@@ -179,6 +179,7 @@ export class StorefrontRepository {
         productId: string;
         variantId?: string;
         variantLabel?: string;
+        deviceId?: string;
         lineNumber: number;
         productName: string;
         productCode: string;
@@ -207,6 +208,7 @@ export class StorefrontRepository {
             product_code: item.productCode,
             variant_id: item.variantId,
             variant_label: item.variantLabel,
+            device_id: item.deviceId,
             quantity: item.quantity,
             unit_price: item.unitPrice,
             subtotal: item.subtotal,

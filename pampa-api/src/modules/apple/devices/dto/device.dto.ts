@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -112,6 +113,11 @@ export class CreateDeviceDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** Keep this unit out of the online store. */
+  @IsOptional()
+  @IsBoolean()
+  hiddenFromStore?: boolean;
 }
 
 export class UpdateDeviceDto extends PartialType(CreateDeviceDto) {}

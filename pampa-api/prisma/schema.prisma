@@ -71,6 +71,8 @@ model catalog {
   is_enabled          Boolean         @default(false)
   show_prices         Boolean         @default(true)
   show_availability   Boolean         @default(true)
+  /// Lists every in-stock IMEI device (not hidden_from_store) in the store.
+  show_devices        Boolean         @default(false)
   /// Offline payment methods (transfer/cash) + Mercado Pago toggle. Secrets never live here.
   payment_settings    Json            @default("{}")
   /// Delivery options (pickup / local delivery / national rates / Envia live quotes).
@@ -176,8 +178,12 @@ model catalog_order_item {
   order           catalog_order    @relation(fields: [order_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_catalog_order_item_order_company")
   product         product          @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_order_item_product_company")
   product_variant product_variant? @relation(fields: [variant_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_order_item_variant_company")
+  /// IMEI unit reserved by this line (quantity 1). Null for regular products.
+  device_id       String?          @db.Uuid
+  device          device?          @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_catalog_order_item_device_company")
 
   @@unique([order_id, line_number], map: "uq_catalog_order_item_line")
+  @@index([device_id], map: "idx_catalog_order_item_device")
   @@index([product_id], map: "idx_catalog_order_item_product")
   @@index([variant_id], map: "idx_catalog_order_item_variant")
 }
@@ -1087,6 +1093,8 @@ model device {
   warranty_until      DateTime?         @db.Timestamptz(6)
   /// Seller photos of this unit: [{ id, url, pathname }], max 6.
   photos              Json              @default("[]")
+  /// Excludes this unit from the online store even when the store lists devices.
+  hidden_from_store   Boolean           @default(false)
   trade_in_payment_id String?           @db.Uuid
   created_by          String?           @db.Uuid
   created_at          DateTime          @default(now()) @db.Timestamptz(6)
@@ -1099,6 +1107,7 @@ model device {
   sale_item           sale_item[]
   repair_order        repair_order[]
   device_warranty     device_warranty[]
+  catalog_order_item  catalog_order_item[]
 
   @@unique([id, company_id], map: "uq_device_id_company")
   @@index([company_id, status], map: "idx_device_company_status")

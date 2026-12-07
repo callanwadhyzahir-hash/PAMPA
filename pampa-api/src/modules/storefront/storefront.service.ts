@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -13,6 +14,7 @@ import { PrismaService } from '../../database/prisma.service';
 import { CatalogRepository } from '../catalog/storefront/repositories/catalog.repository';
 import { CatalogOrderNotifier } from './checkout/catalog-order-notifier.service';
 import { StorefrontCheckoutService } from './checkout/storefront-checkout.service';
+import { StorefrontDevicesService } from './devices/storefront-devices.service';
 import { ShippingQuoteDto } from './dto/shipping-quote.dto';
 import { StorefrontProductQueryDto } from './dto/storefront-product-query.dto';
 import { SubmitOrderDto } from './dto/submit-order.dto';
@@ -33,6 +35,7 @@ export class StorefrontService {
     private readonly prisma: PrismaService,
     private readonly rateLimit: RateLimitService,
     private readonly checkout: StorefrontCheckoutService,
+    private readonly devices: StorefrontDevicesService,
     @Optional() private readonly notifier?: CatalogOrderNotifier,
   ) {}
 
@@ -46,6 +49,7 @@ export class StorefrontService {
       whatsapp: catalog.whatsapp,
       showPrices: catalog.show_prices,
       showAvailability: catalog.show_availability,
+      showDevices: catalog.show_devices,
       contactEmail: catalog.contact_email,
       checkout: this.checkout.publicConfig(catalog),
     };
@@ -98,6 +102,16 @@ export class StorefrontService {
     );
   }
 
+  async listDevices(slug: string) {
+    const catalog = await this.requireCatalog(slug);
+    return this.devices.list(catalog);
+  }
+
+  async getDevice(slug: string, listingId: string) {
+    const catalog = await this.requireCatalog(slug);
+    return this.devices.get(catalog, listingId);
+  }
+
   async listCategories(slug: string) {
     const catalog = await this.requireCatalog(slug);
     return this.repository.findCategories(catalog.company_id);
@@ -113,6 +127,10 @@ export class StorefrontService {
       windowMs: ORDER_SUBMIT_WINDOW_MS,
     });
 
+    const deviceLines = input.devices ?? [];
+    if (!input.items.length && !deviceLines.length) {
+      throw new BadRequestException('Tu pedido está vacío.');
+    }
     const uniqueKeys = new Set(
       input.items.map((item) => `${item.productId}:${item.variantId ?? ''}`),
     );
@@ -124,7 +142,9 @@ export class StorefrontService {
     const uniqueProductIds = [
       ...new Set(input.items.map((item) => item.productId)),
     ];
-    const units = input.items.reduce((sum, item) => sum + item.quantity, 0);
+    const units =
+      input.items.reduce((sum, item) => sum + item.quantity, 0) +
+      deviceLines.reduce((sum, line) => sum + line.quantity, 0);
     const prepared = await this.checkout.prepare(
       catalog,
       { delivery: input.delivery, paymentMethod: input.paymentMethod },
@@ -132,12 +152,14 @@ export class StorefrontService {
     );
 
     const created = await this.prisma.$transaction(async (tx) => {
-      const products = await this.repository.findOrderableProducts(
-        tx,
-        catalog.company_id,
-        catalog.warehouse_id,
-        uniqueProductIds,
-      );
+      const products = uniqueProductIds.length
+        ? await this.repository.findOrderableProducts(
+            tx,
+            catalog.company_id,
+            catalog.warehouse_id,
+            uniqueProductIds,
+          )
+        : [];
       const byId = new Map(products.map((product) => [product.id, product]));
       const missingProducts = uniqueProductIds.filter((id) => !byId.has(id));
       const invalidVariantProductIds = input.items
@@ -203,6 +225,7 @@ export class StorefrontService {
           productId: product.id,
           variantId: variant?.id,
           variantLabel: variant?.label,
+          deviceId: undefined as string | undefined,
           lineNumber: index + 1,
           productName: product.name,
           productCode: product.code,
@@ -211,6 +234,25 @@ export class StorefrontService {
           subtotal,
         };
       });
+      const reservedDevices = await this.devices.reserve(
+        tx,
+        catalog,
+        deviceLines,
+      );
+      items.push(
+        ...reservedDevices.map((device, index) => ({
+          productId: device.productId,
+          variantId: undefined,
+          variantLabel: undefined,
+          deviceId: device.deviceId,
+          lineNumber: items.length + index + 1,
+          productName: device.productName,
+          productCode: device.productCode,
+          quantity: new Prisma.Decimal(1),
+          unitPrice: device.unitPrice,
+          subtotal: device.unitPrice,
+        })),
+      );
       const subtotal = items.reduce(
         (sum, item) => sum.plus(item.subtotal),
         new Prisma.Decimal(0),
@@ -247,10 +289,17 @@ export class StorefrontService {
         },
         items,
       });
+      const orderNumber = `PED-${order.order_number.toString().padStart(8, '0')}`;
+      await this.devices.logReservation(
+        tx,
+        catalog.company_id,
+        reservedDevices.map((device) => device.deviceId),
+        orderNumber,
+      );
 
       return {
         id: order.id,
-        orderNumber: `PED-${order.order_number.toString().padStart(8, '0')}`,
+        orderNumber,
         publicToken: order.public_token,
         status: order.status,
         paymentMethod: resolved.paymentMethod,
@@ -334,6 +383,9 @@ export class StorefrontService {
         .mul(item.quantity)
         .toNumber();
     }
+    const devices = await this.devices.quote(catalog, input.devices ?? []);
+    subtotal += devices.subtotal;
+    units += devices.units;
     const options = await this.checkout.quote(
       catalog,
       input,

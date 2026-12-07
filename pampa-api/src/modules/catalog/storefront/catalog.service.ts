@@ -67,6 +67,7 @@ export class CatalogService {
       isEnabled: input.isEnabled,
       showPrices: input.showPrices,
       showAvailability: input.showAvailability,
+      showDevices: input.showDevices,
     });
     return catalog;
   }

@@ -18,6 +18,10 @@ export interface CartItem {
   imageUrl: string | null;
   price: string | null;
   quantity: number;
+  /** 'device' = IMEI device listing: productId holds the listing id. */
+  kind?: 'device';
+  /** Units available for a device listing (cart cap). */
+  maxQuantity?: number;
 }
 
 interface CartContextValue {
@@ -32,6 +36,18 @@ interface CartContextValue {
 
 /** Upper bound per cart line; the backend still validates real stock on submit. */
 export const MAX_CART_QUANTITY = 99;
+
+/** Device lines can't exceed the units in stock; products use the generic cap. */
+export function lineMax(item: Pick<CartItem, 'maxQuantity'>) {
+  return Math.min(item.maxQuantity ?? MAX_CART_QUANTITY, MAX_CART_QUANTITY);
+}
+
+/** Store page of a cart line (product or device listing). */
+export function cartItemHref(slug: string, item: Pick<CartItem, 'kind' | 'productId'>) {
+  return item.kind === 'device'
+    ? `/c/${slug}/equipo/${encodeURIComponent(item.productId)}`
+    : `/c/${slug}/producto/${item.productId}`;
+}
 
 const CartContext = createContext<CartContextValue | null>(null);
 
@@ -74,11 +90,11 @@ function CartProvider({ slug, children }: { slug: string; children: ReactNode })
       if (existing) {
         return current.map((row) =>
           row.productId === item.productId && row.variantId === item.variantId
-            ? { ...row, quantity: Math.min(row.quantity + quantity, MAX_CART_QUANTITY) }
+            ? { ...row, quantity: Math.min(row.quantity + quantity, lineMax(item)) }
             : row,
         );
       }
-      return [...current, { ...item, quantity: Math.min(quantity, MAX_CART_QUANTITY) }];
+      return [...current, { ...item, quantity: Math.min(quantity, lineMax(item)) }];
     });
   }, []);
 
@@ -91,7 +107,7 @@ function CartProvider({ slug, children }: { slug: string; children: ReactNode })
             )
           : current.map((row) =>
               row.productId === productId && row.variantId === variantId
-                ? { ...row, quantity: Math.min(quantity, MAX_CART_QUANTITY) }
+                ? { ...row, quantity: Math.min(quantity, lineMax(row)) }
                 : row,
             ),
       );

@@ -46,6 +46,7 @@ export const deviceListSelect = {
   sold_price_usd: true,
   warranty_until: true,
   photos: true,
+  hidden_from_store: true,
   created_at: true,
   warehouse: { select: { id: true, name: true } },
 } satisfies Prisma.deviceSelect;
@@ -272,6 +273,7 @@ export class DevicesService {
             supplier: input.supplier,
             warranty_days: input.warrantyDays,
             notes: input.notes,
+            hidden_from_store: input.hiddenFromStore,
             origin: input.origin,
             updated_at: new Date(),
           },
@@ -391,6 +393,7 @@ export class DevicesService {
           supplier: input.supplier,
           warranty_days: input.warrantyDays ?? null,
           notes: input.notes,
+          hidden_from_store: input.hiddenFromStore ?? false,
           created_by: context.userId,
         },
         select: deviceListSelect,

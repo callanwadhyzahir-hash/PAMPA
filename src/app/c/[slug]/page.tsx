@@ -9,11 +9,13 @@ import {
   storefrontService,
   type ProductSort,
   type StorefrontCategory,
+  type StorefrontDevice,
   type StorefrontProduct,
 } from '@/services/storefront/storefront.service';
 
 import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
+import { DeviceCard } from './_lib/device-card';
 import { buildPerks } from './_lib/perks';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
@@ -52,6 +54,13 @@ export default function StorefrontHomePage() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
+  const [devices, setDevices] = useState<StorefrontDevice[]>([]);
+
+  useEffect(() => {
+    if (!catalog?.showDevices) return;
+    const timer = window.setTimeout(() => void storefrontService.listDevices(slug).then(setDevices).catch(() => undefined), 0);
+    return () => window.clearTimeout(timer);
+  }, [catalog, slug]);
 
   useEffect(() => {
     if (!catalog) return;
@@ -128,6 +137,15 @@ export default function StorefrontHomePage() {
   const perks = buildPerks(catalog.checkout);
   const activeCategory = categories.find((category) => category.id === categoryId);
   const filtering = Boolean(search.trim() || categoryId);
+  // Devices have no categories: they show on "Todo" and match the search box.
+  const searchTerms = search.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const visibleDevices = categoryId
+    ? []
+    : devices.filter((device) => {
+        const haystack = `${device.title} ${device.conditionLabel}`.toLowerCase();
+        return searchTerms.every((term) => haystack.includes(term));
+      });
+  const hideEmptyProducts = !loading && products.length === 0 && visibleDevices.length > 0;
 
   return (
     <div className="pb-24">
@@ -177,7 +195,7 @@ export default function StorefrontHomePage() {
             />
             <input
               type="search"
-              placeholder="Buscar productos"
+              placeholder={catalog.showDevices ? 'Buscar equipos y productos' : 'Buscar productos'}
               value={search}
               onChange={(event) => setSearch(event.target.value)}
               className="h-11 w-full rounded-full border border-border bg-card pr-4 pl-10 text-sm outline-none transition-shadow placeholder:text-muted-foreground focus:border-foreground focus:ring-1 focus:ring-foreground"
@@ -230,6 +248,23 @@ export default function StorefrontHomePage() {
         ) : null}
       </div>
 
+      {visibleDevices.length > 0 ? (
+        <section className="px-4 pt-6 sm:px-6 sm:pt-8">
+          <div className="mb-5 flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">Equipos</h2>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {visibleDevices.length} {visibleDevices.length === 1 ? 'publicación' : 'publicaciones'}
+            </span>
+          </div>
+          <div className={GRID}>
+            {visibleDevices.map((device) => (
+              <DeviceCard key={device.id} slug={slug} device={device} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {hideEmptyProducts ? null : (
       <section className="px-4 pt-6 sm:px-6 sm:pt-8">
         <div className="mb-5 flex items-baseline justify-between gap-3">
           <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">
@@ -295,6 +330,7 @@ export default function StorefrontHomePage() {
           </>
         )}
       </section>
+      )}
       <CartBar slug={slug} />
     </div>
   );

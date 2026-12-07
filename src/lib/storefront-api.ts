@@ -6,7 +6,7 @@ interface ApiEnvelope<T> {
 
 interface ErrorBody {
   message?: string | string[];
-  details?: { code?: string; unavailableProductIds?: string[] };
+  details?: { code?: string; unavailableProductIds?: string[]; unavailableDeviceListingIds?: string[] };
 }
 
 export class StorefrontApiError extends Error {
@@ -15,6 +15,7 @@ export class StorefrontApiError extends Error {
     public readonly status: number,
     public readonly code?: string,
     public readonly unavailableProductIds?: string[],
+    public readonly unavailableDeviceListingIds?: string[],
   ) {
     super(message);
     this.name = 'StorefrontApiError';
@@ -50,6 +51,7 @@ export async function storefrontFetch<T>(path: string, init?: RequestInit): Prom
       response.status,
       body?.details?.code,
       body?.details?.unavailableProductIds,
+      body?.details?.unavailableDeviceListingIds,
     );
   }
 

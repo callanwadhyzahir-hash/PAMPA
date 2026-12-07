@@ -33,6 +33,7 @@ export interface Device {
   warranty_until: string | null;
   /** Seller photos of this unit; shown before the catalog image. */
   photos: DevicePhoto[];
+  hidden_from_store: boolean;
   created_at: string;
   warehouse: { id: string; name: string } | null;
 }
@@ -82,6 +83,7 @@ export interface DeviceInput {
   supplier?: string;
   warrantyDays?: number | null;
   notes?: string;
+  hiddenFromStore?: boolean;
 }
 
 export interface DeviceLookup {

@@ -6,6 +6,7 @@ import {
   Optional,
 } from '@nestjs/common';
 
+import { StorefrontDevicesService } from '../../storefront/devices/storefront-devices.service';
 import { ClientRepository } from '../clients/repositories/client.repository';
 import { SalesService } from '../sales/sales.service';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
@@ -54,6 +55,7 @@ export class CatalogOrdersService {
     private readonly catalogs: CatalogRepository,
     private readonly checkout: StorefrontCheckoutService,
     private readonly envia: EnviaClient,
+    private readonly storefrontDevices: StorefrontDevicesService,
     @Optional() private readonly notifier?: CatalogOrderNotifier,
   ) {}
 
@@ -115,11 +117,22 @@ export class CatalogOrdersService {
         warehouseId: order.catalog.warehouse_id,
         clientId: client.id,
         notes: this.saleNotes(order),
-        items: order.catalog_order_item.map((item) => ({
-          productId: item.product_id,
-          variantId: item.variant_id ?? undefined,
-          quantity: item.quantity.toNumber(),
-        })),
+        items: order.catalog_order_item.map((item) =>
+          item.device_id
+            ? {
+                // IMEI unit reserved by the web order: sold at the ARS price
+                // the buyer saw (rate of the order day), not today's rate.
+                productId: item.product_id,
+                deviceId: item.device_id,
+                quantity: 1,
+                unitPriceOverride: item.unit_price,
+              }
+            : {
+                productId: item.product_id,
+                variantId: item.variant_id ?? undefined,
+                quantity: item.quantity.toNumber(),
+              },
+        ),
       });
 
       await this.repository.linkAcceptedSale(tx, id, {
@@ -150,7 +163,16 @@ export class CatalogOrdersService {
         if (!exists) throw new NotFoundException('Pedido no encontrado.');
         throw new ConflictException('El pedido ya fue procesado.');
       }
-      return this.repository.findByIdTx(tx, context.companyId, id);
+      const order = await this.repository.findByIdTx(tx, context.companyId, id);
+      if (order) {
+        await this.storefrontDevices.release(
+          tx,
+          context.companyId,
+          id,
+          `Liberado: se rechazó el pedido web PED-${order.order_number.toString().padStart(8, '0')}`,
+        );
+      }
+      return order;
     });
     if (rejected) await this.notifyBuyer(context, rejected, 'REJECTED');
     return rejected;

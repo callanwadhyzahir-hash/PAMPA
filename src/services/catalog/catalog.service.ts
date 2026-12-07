@@ -18,6 +18,7 @@ export interface Catalog {
   is_enabled: boolean;
   show_prices: boolean;
   show_availability: boolean;
+  show_devices: boolean;
   branch: { id: string; name: string; code: string };
   warehouse: { id: string; name: string; code: string };
 }
@@ -39,6 +40,7 @@ export interface UpsertCatalogInput {
   isEnabled: boolean;
   showPrices: boolean;
   showAvailability: boolean;
+  showDevices?: boolean;
 }
 
 export interface PaymentSettings {

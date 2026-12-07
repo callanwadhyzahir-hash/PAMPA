@@ -84,6 +84,7 @@ const orderDetailSelect = {
       id: true,
       product_id: true,
       variant_id: true,
+      device_id: true,
       product_name: true,
       product_code: true,
       variant_label: true,

@@ -42,6 +42,19 @@ export class StorefrontController {
     return this.service.listProducts(slug, query);
   }
 
+  @Get('devices')
+  listDevices(@Param('slug') slug: string) {
+    return this.service.listDevices(slug);
+  }
+
+  @Get('devices/:listingId')
+  getDevice(
+    @Param('slug') slug: string,
+    @Param('listingId') listingId: string,
+  ) {
+    return this.service.getDevice(slug, listingId);
+  }
+
   @Get('products/:productId')
   getProduct(
     @Param('slug') slug: string,

@@ -25,12 +25,7 @@ export interface OrderEmailData {
 }
 
 export type BuyerOrderEvent =
-  | 'ACCEPTED'
-  | 'REJECTED'
-  | 'PAID'
-  | 'READY'
-  | 'SHIPPED'
-  | 'DELIVERED';
+  'ACCEPTED' | 'REJECTED' | 'PAID' | 'READY' | 'SHIPPED' | 'DELIVERED';
 
 export interface BuyerUpdateData {
   event: BuyerOrderEvent;

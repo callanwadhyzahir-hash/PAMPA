@@ -47,6 +47,7 @@ interface FormState {
   warrantyDays: string;
   origin: 'PURCHASE' | 'CONSIGNMENT';
   notes: string;
+  hiddenFromStore: boolean;
 }
 
 const EMPTY: FormState = {
@@ -66,6 +67,7 @@ const EMPTY: FormState = {
   warrantyDays: '',
   origin: 'PURCHASE',
   notes: '',
+  hiddenFromStore: false,
 };
 
 function fromDevice(device: Device & { notes?: string | null }): FormState {
@@ -86,6 +88,7 @@ function fromDevice(device: Device & { notes?: string | null }): FormState {
     warrantyDays: device.warranty_days?.toString() ?? '',
     origin: device.origin === 'CONSIGNMENT' ? 'CONSIGNMENT' : 'PURCHASE',
     notes: device.notes ?? '',
+    hiddenFromStore: device.hidden_from_store ?? false,
   };
 }
 
@@ -170,6 +173,7 @@ export function DeviceFormDialog({
       supplier: form.supplier.trim() || undefined,
       warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : device ? null : undefined,
       notes: form.notes.trim() || undefined,
+      hiddenFromStore: form.hiddenFromStore,
     };
     try {
       const saved = device ? await devicesService.update(device.id, input) : await devicesService.create(input);
@@ -342,6 +346,13 @@ export function DeviceFormDialog({
                 <option value="CONSIGNMENT">Consignación</option>
               </select>
             </Field>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2">
+              <input type="checkbox" className="mt-0.5" checked={form.hiddenFromStore} onChange={(e) => set('hiddenFromStore', e.target.checked)} />
+              <span>
+                Ocultar de la tienda online
+                <span className="block text-xs text-muted-foreground">Por ejemplo, si lo tenés apartado para un cliente. Solo aplica si la tienda muestra equipos.</span>
+              </span>
+            </label>
             <Field label="Notas" className="sm:col-span-2">
               <Textarea rows={2} value={form.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Detalles estéticos, accesorios incluidos…" />
             </Field>

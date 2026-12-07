@@ -36,6 +36,7 @@ describe('CatalogOrdersService', () => {
   };
   const salesService = { createTx: jest.fn() };
   const stock = { transaction: jest.fn() };
+  const storefrontDevices = { release: jest.fn().mockResolvedValue(0) };
 
   const service = new CatalogOrdersService(
     repository as unknown as CatalogOrderRepository,
@@ -45,6 +46,7 @@ describe('CatalogOrdersService', () => {
     {} as never,
     {} as never,
     {} as never,
+    storefrontDevices as never,
   );
 
   const pendingOrder = {

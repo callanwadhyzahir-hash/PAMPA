@@ -10,9 +10,32 @@ export interface StorefrontCatalog {
   whatsapp: string | null;
   showPrices: boolean;
   showAvailability: boolean;
+  /** The store also lists IMEI devices (iPhone shops). */
+  showDevices?: boolean;
   contactEmail: string | null;
   checkout: StorefrontCheckoutConfig;
 }
+
+/** One device listing: grouped new units or a single used unit. */
+export interface StorefrontDevice {
+  id: string;
+  kind: 'GROUP' | 'UNIT';
+  title: string;
+  model: string;
+  capacity: string | null;
+  color: string | null;
+  condition: string;
+  conditionLabel: string;
+  grade: string | null;
+  batteryHealth: number | null;
+  priceArs: string | null;
+  priceUsd: string | null;
+  availability: 'AVAILABLE' | 'LOW_STOCK' | null;
+  maxQuantity: number;
+  photos: string[];
+}
+
+export type DeviceOrderLine = { listingId: string; quantity: number };
 
 export type PaymentMethod = 'MERCADOPAGO' | 'TRANSFER' | 'CASH' | 'TO_AGREE';
 export type DeliveryMethod = 'PICKUP' | 'LOCAL_DELIVERY' | 'SHIPPING';
@@ -137,6 +160,7 @@ export interface SubmitOrderInput {
   delivery?: { optionId: string; address?: CheckoutAddress };
   paymentMethod?: PaymentMethod;
   items: Array<{ productId: string; variantId?: string; quantity: number }>;
+  devices?: DeviceOrderLine[];
 }
 
 export interface SubmitOrderResult {
@@ -188,6 +212,14 @@ export const storefrontService = {
       `/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`,
     );
   },
+  listDevices(slug: string) {
+    return storefrontFetch<StorefrontDevice[]>(`/${encodeURIComponent(slug)}/devices`);
+  },
+  getDevice(slug: string, listingId: string) {
+    return storefrontFetch<StorefrontDevice>(
+      `/${encodeURIComponent(slug)}/devices/${encodeURIComponent(listingId)}`,
+    );
+  },
   submitOrder(slug: string, input: SubmitOrderInput) {
     return storefrontFetch<SubmitOrderResult>(`/${encodeURIComponent(slug)}/orders`, {
       method: 'POST',
@@ -202,6 +234,7 @@ export const storefrontService = {
       province: string;
       city?: string;
       items: Array<{ productId: string; variantId?: string; quantity: number }>;
+      devices?: DeviceOrderLine[];
     },
   ) {
     return storefrontFetch<{ options: ShippingOption[]; productsSubtotal: number }>(

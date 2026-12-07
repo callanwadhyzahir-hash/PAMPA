@@ -44,6 +44,7 @@ interface CatalogForm {
   isEnabled: boolean;
   showPrices: boolean;
   showAvailability: boolean;
+  showDevices: boolean;
 }
 
 const emptyForm: CatalogForm = {
@@ -57,6 +58,7 @@ const emptyForm: CatalogForm = {
   isEnabled: false,
   showPrices: true,
   showAvailability: true,
+  showDevices: false,
 };
 
 function slugify(value: string) {
@@ -135,6 +137,7 @@ export default function CatalogSettingsPage() {
           isEnabled: catalog.is_enabled,
           showPrices: catalog.show_prices,
           showAvailability: catalog.show_availability,
+          showDevices: catalog.show_devices ?? false,
         });
         setSlugTouched(true);
       } else {
@@ -218,6 +221,7 @@ export default function CatalogSettingsPage() {
         isEnabled: form.isEnabled,
         showPrices: form.showPrices,
         showAvailability: form.showAvailability,
+        showDevices: form.showDevices,
       });
       setStatus((current) => (current ? { ...current, catalog, configured: true } : current));
     } catch (reason) {
@@ -490,6 +494,15 @@ export default function CatalogSettingsPage() {
               onChange={(value) => setForm((current) => ({ ...current, showAvailability: value }))}
               disabled={!canManage}
             />
+            {user?.company.businessVertical === 'APPLE' || form.showDevices ? (
+              <ToggleRow
+                label="Mostrar equipos en la tienda"
+                description="Publica todos los equipos en stock con su foto: los nuevos agrupados por modelo, capacidad y color; los usados uno por uno con batería y grado. Precio en pesos a la cotización del día. Podés ocultar un equipo puntual desde su ficha."
+                checked={form.showDevices}
+                onChange={(value) => setForm((current) => ({ ...current, showDevices: value }))}
+                disabled={!canManage}
+              />
+            ) : null}
           </CardContent>
         </Card>
 

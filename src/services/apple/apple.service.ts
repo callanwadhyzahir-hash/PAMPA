@@ -293,9 +293,17 @@ export interface Warranty {
   void_reason: string | null;
   created_at: string;
   sale: { sale_number: string };
+  device: WarrantyDeviceImage;
   state: WarrantyState;
   days_left: number;
   terms?: string;
+}
+
+/** What the certificate needs to show the unit's picture. */
+export interface WarrantyDeviceImage {
+  model: string;
+  color: string | null;
+  photo_url: string | null;
 }
 
 export interface WarrantySettings {
@@ -319,6 +327,7 @@ export interface PublicWarranty {
   endsAt: string;
   terms: string;
   saleNumber: string;
+  deviceImage: WarrantyDeviceImage;
   shop: { name: string; taxId: string; phone: string | null; email: string | null };
 }
 

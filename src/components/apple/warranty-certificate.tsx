@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { CONDITION_LABELS, formatDate, warrantyNumber, warrantyUrl } from '@/lib/apple';
-import type { DeviceCondition } from '@/services/apple/apple.service';
+import { catalogImageFor } from '@/lib/apple-catalog';
+import type { DeviceCondition, WarrantyDeviceImage } from '@/services/apple/apple.service';
 
 export interface CertificateData {
   number: string;
@@ -12,6 +13,8 @@ export interface CertificateData {
   customerDocument?: string | null;
   customerPhone?: string | null;
   device: string;
+  /** Seller photo of the unit or official model image; null = no picture. */
+  imageUrl?: string | null;
   imei: string | null;
   serialNumber: string | null;
   condition: DeviceCondition;
@@ -25,6 +28,12 @@ export interface CertificateData {
   token?: string;
   voided?: boolean;
   shop: { name: string; taxId?: string | null; phone?: string | null; email?: string | null };
+}
+
+/** Seller photo of the sold unit first, then the official model/color image. */
+export function warrantyImage(device: WarrantyDeviceImage | null | undefined): string | null {
+  if (!device) return null;
+  return device.photo_url ?? catalogImageFor(device.model, device.color);
 }
 
 /** One A4 certificate. Static colors only, so it prints the same from dark mode. */
@@ -73,7 +82,8 @@ export function WarrantySheet({ data }: { data: CertificateData }) {
         </div>
       </section>
 
-      <table className="mt-5 w-full border-collapse text-left">
+      <div className="mt-5 flex items-start gap-5">
+      <table className="w-full flex-1 border-collapse text-left">
         <tbody>
           {rows.map(([label, value]) => (
             <tr key={label} className="border-b border-gray-200">
@@ -83,6 +93,11 @@ export function WarrantySheet({ data }: { data: CertificateData }) {
           ))}
         </tbody>
       </table>
+      {data.imageUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={data.imageUrl} alt={data.device} className="h-40 w-32 shrink-0 rounded border border-gray-200 bg-white object-contain p-1" />
+      ) : null}
+      </div>
 
       <section className="mt-5">
         <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">Condiciones de la garantía</p>

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Check, Copy, ExternalLink, MessageCircle, Printer, ShieldCheck, Wrench } from 'lucide-react';
 
-import { WarrantyPrint, printWarrantySheet, type CertificateData } from '@/components/apple/warranty-certificate';
+import { WarrantyPrint, printWarrantySheet, warrantyImage, type CertificateData } from '@/components/apple/warranty-certificate';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,6 +28,7 @@ export function toCertificate(warranty: Warranty, shop: Shop | null): Certificat
     customerDocument: warranty.customer_document,
     customerPhone: warranty.customer_phone,
     device: warranty.device_description,
+    imageUrl: warrantyImage(warranty.device),
     imei: warranty.imei,
     serialNumber: warranty.serial_number,
     condition: warranty.condition,

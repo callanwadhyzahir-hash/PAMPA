@@ -9,6 +9,7 @@ import {
   parseWarrantySettings,
   type WarrantySettings,
 } from '../shared/warranties';
+import { parsePhotos } from '../devices/device-photos.service';
 
 /** Warranties expiring within this many days are flagged "por vencer". */
 export const EXPIRING_WINDOW_DAYS = 30;
@@ -20,6 +21,12 @@ export const WARRANTY_FILTERS = [
   'VOID',
 ] as const;
 export type WarrantyFilter = (typeof WARRANTY_FILTERS)[number];
+
+const deviceImageSelect = {
+  model: true,
+  color: true,
+  photos: true,
+} satisfies Prisma.deviceSelect;
 
 const warrantySelect = {
   id: true,
@@ -46,7 +53,22 @@ const warrantySelect = {
   void_reason: true,
   created_at: true,
   sale: { select: { sale_number: true } },
+  device: { select: deviceImageSelect },
 } satisfies Prisma.device_warrantySelect;
+
+/** Image of the unit on the certificate: first seller photo, else the
+ * frontend's catalog image for model + color. Blob pathnames stay private. */
+function deviceImage(device: {
+  model: string;
+  color: string | null;
+  photos: Prisma.JsonValue;
+}) {
+  return {
+    model: device.model,
+    color: device.color,
+    photo_url: parsePhotos(device.photos)[0]?.url ?? null,
+  };
+}
 
 @Injectable()
 export class WarrantiesService {
@@ -145,6 +167,7 @@ export class WarrantiesService {
         terms: true,
         status: true,
         sale: { select: { sale_number: true } },
+        device: { select: deviceImageSelect },
         company: {
           select: {
             name: true,
@@ -174,6 +197,7 @@ export class WarrantiesService {
       endsAt: warranty.ends_at,
       terms: warranty.terms,
       saleNumber: warranty.sale.sale_number.toString(),
+      deviceImage: deviceImage(warranty.device),
       shop: {
         name: warranty.company.legal_name || warranty.company.name,
         taxId: warranty.company.tax_id,
@@ -234,12 +258,16 @@ export class WarrantiesService {
     };
   }
 
-  private present<T extends { status: string; ends_at: Date }>(
-    warranty: T,
-    now: Date,
-  ) {
+  private present<
+    T extends {
+      status: string;
+      ends_at: Date;
+      device: { model: string; color: string | null; photos: Prisma.JsonValue };
+    },
+  >(warranty: T, now: Date) {
     return {
       ...warranty,
+      device: deviceImage(warranty.device),
       state: this.state(warranty.status, warranty.ends_at, now),
       days_left: this.daysLeft(warranty.ends_at, now),
     };

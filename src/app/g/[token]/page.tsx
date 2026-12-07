@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { CircleAlert, LoaderCircle, MessageCircle, Printer, ShieldCheck, ShieldX } from 'lucide-react';
 
-import { WarrantyPrint, WarrantySheet, printWarrantySheet, type CertificateData } from '@/components/apple/warranty-certificate';
+import { WarrantyPrint, WarrantySheet, printWarrantySheet, warrantyImage, type CertificateData } from '@/components/apple/warranty-certificate';
 import { formatDate, warrantyNumber, whatsappLink } from '@/lib/apple';
 import { warrantiesService, type PublicWarranty } from '@/services/apple/apple.service';
 
@@ -13,6 +13,7 @@ function toCertificate(warranty: PublicWarranty, token: string): CertificateData
     number: warranty.number,
     customerName: warranty.customerName,
     device: warranty.device,
+    imageUrl: warrantyImage(warranty.deviceImage),
     imei: warranty.imei,
     serialNumber: warranty.serialNumber,
     condition: warranty.condition,

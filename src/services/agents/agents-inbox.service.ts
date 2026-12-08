@@ -9,11 +9,16 @@ export interface InboxAgent {
   name: string;
   isActive: boolean;
   whatsappConnected: boolean;
+  /** Answers the online store's chat bubble. */
+  webChat?: boolean;
 }
+
+export type InboxChannel = "WHATSAPP" | "WEB";
 
 export interface InboxConversationSummary {
   id: string;
   agent: { id: string; name: string };
+  channel?: InboxChannel;
   contactKey: string;
   contactName: string | null;
   needsHuman: boolean;
@@ -28,6 +33,7 @@ export type InboxMessageRole = "user" | "assistant" | "human";
 
 export interface InboxConversation {
   id: string;
+  channel?: InboxChannel;
   contactKey: string;
   contactName: string | null;
   needsHuman: boolean;

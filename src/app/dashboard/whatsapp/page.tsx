@@ -45,14 +45,14 @@ export default function WhatsappInboxPage() {
 
   if (sessionLoading) return <LoadingState label="Cargando" />;
   if (!allowed) {
-    return <ErrorState title="Sin permiso" description="No tenés permiso para atender WhatsApp." />;
+    return <ErrorState title="Sin permiso" description="No tenés permiso para atender las conversaciones del asistente." />;
   }
   if (error && agents === null) {
     return <ErrorState description={error} action={<Button onClick={() => void load()}>Reintentar</Button>} />;
   }
   if (agents === null) return <LoadingState label="Cargando conversaciones" />;
 
-  const connected = agents.some((agent) => agent.whatsappConnected);
+  const connected = agents.some((agent) => agent.whatsappConnected || agent.webChat);
   const pending = conversations.filter((item) => item.needsHuman).length;
 
   return (
@@ -60,10 +60,11 @@ export default function WhatsappInboxPage() {
       <div>
         <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
           <MessageCircle className="size-6 text-primary" aria-hidden="true" />
-          WhatsApp
+          Asistente virtual
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Conversaciones del asistente con tus clientes. Respondé vos cuando haga falta.
+          Conversaciones del asistente con tus clientes por WhatsApp y por el chat de tu tienda online. Respondé vos
+          cuando haga falta.
           {pending > 0 ? ` ${pending} ${pending === 1 ? "necesita" : "necesitan"} atención.` : ""}
         </p>
       </div>
@@ -71,13 +72,13 @@ export default function WhatsappInboxPage() {
       {!connected ? (
         <EmptyState
           icon={<MessageCircle className="size-6" aria-hidden="true" />}
-          title="Tu WhatsApp todavía no está conectado"
-          description="El asistente atiende a tus clientes desde tu número de WhatsApp las 24 horas, con tu stock y tus precios. Escribile al equipo de PAMPA para activarlo."
+          title="Tu asistente virtual todavía no está activo"
+          description="El asistente atiende a tus clientes las 24 horas, por WhatsApp y por el chat de tu tienda online, con tu stock y tus precios. Escribile al equipo de PAMPA para activarlo."
         />
       ) : conversations.length === 0 ? (
         <EmptyState
           title="Todavía no hay conversaciones"
-          description="Cuando un cliente le escriba a tu número, la conversación aparece acá."
+          description="Cuando un cliente escriba por WhatsApp o por el chat de tu tienda, la conversación aparece acá."
         />
       ) : (
         <WhatsappInbox api={agentsInboxService} conversations={conversations} onChanged={() => void load()} />

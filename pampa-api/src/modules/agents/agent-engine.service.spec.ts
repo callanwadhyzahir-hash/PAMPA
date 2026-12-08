@@ -224,6 +224,7 @@ describe('AgentEngineService', () => {
       'capture_lead',
       'request_human',
       'search_catalog',
+      'quote_trade_in',
     ]);
     expect(sent.systemPrompt).toContain('search_catalog');
     await sent.executeTool('search_catalog', { query: 'iphone 15' });

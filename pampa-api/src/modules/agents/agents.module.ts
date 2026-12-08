@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
 import { AiModule } from '../ai/ai.module';
+import { RateLimitService } from '../auth/rate-limit/rate-limit.service';
 import { SecurityAuditModule } from '../auth/audit/security-audit.module';
 import { StorefrontModule } from '../storefront/storefront.module';
 import { AgentCatalogService } from './agent-catalog.service';
@@ -19,6 +20,8 @@ import { AgentAlertService } from './whatsapp/agent-alert.service';
 import { WhatsappWebhookService } from './whatsapp/whatsapp-webhook.service';
 import { WhatsappClient } from './whatsapp/whatsapp.client';
 import { WhatsappConfigService } from './whatsapp/whatsapp.config';
+import { AgentWebChatController } from './web/agent-web-chat.controller';
+import { AgentWebChatService } from './web/agent-web-chat.service';
 
 /**
  * Conversational agents (PAMPA's own WhatsApp sales bot first). Every model
@@ -31,6 +34,7 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
     AgentsAdminController,
     AgentsInboxController,
     WhatsappWebhookController,
+    AgentWebChatController,
   ],
   providers: [
     AgentsRepository,
@@ -45,6 +49,8 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
     WhatsappClient,
     WhatsappWebhookService,
     AgentAlertService,
+    AgentWebChatService,
+    RateLimitService,
   ],
   exports: [AgentEngineService],
 })

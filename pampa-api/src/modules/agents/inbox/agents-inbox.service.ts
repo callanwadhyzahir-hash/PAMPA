@@ -42,6 +42,7 @@ export class AgentsInboxService {
         name: agent.name,
         isActive: agent.is_active,
         whatsappConnected: Boolean(agent.whatsapp_phone_number_id),
+        webChat: agent.kind === 'STORE' && agent.is_active,
       })),
       conversations,
     };
@@ -56,6 +57,7 @@ export class AgentsInboxService {
       return {
         id: row.id,
         agent: row.agent,
+        channel: row.channel,
         contactKey: row.contact_key,
         contactName: row.contact_name ?? lead?.name ?? null,
         needsHuman: row.needs_human,
@@ -64,7 +66,7 @@ export class AgentsInboxService {
         lastMessage: last
           ? { role: last.role, preview: last.content.slice(0, 140) }
           : null,
-        canReply: this.inWindow(row.last_user_message_at, now),
+        canReply: this.canReply(row.channel, row.last_user_message_at, now),
         lead: lead
           ? { name: lead.name, interest: lead.interest, status: lead.status }
           : null,
@@ -77,11 +79,16 @@ export class AgentsInboxService {
     const rows = await this.repository.recentMessages(conversation.id, 200);
     return {
       id: conversation.id,
+      channel: conversation.channel,
       contactKey: conversation.contact_key,
       contactName: conversation.contact_name,
       needsHuman: conversation.needs_human,
       botPaused: conversation.bot_paused,
-      canReply: this.inWindow(conversation.last_user_message_at, Date.now()),
+      canReply: this.canReply(
+        conversation.channel,
+        conversation.last_user_message_at,
+        Date.now(),
+      ),
       messages: rows.map((row) => ({
         id: row.id,
         role: row.role,
@@ -104,6 +111,11 @@ export class AgentsInboxService {
     const conversation = await this.requireConversation(scope, conversationId);
     const body = text.trim();
     if (!body) throw new BadRequestException('Escribí un mensaje.');
+    if (conversation.channel === 'WEB') {
+      // Store web chat: the visitor's widget picks the reply up by polling.
+      await this.takeOver(context, conversation, body);
+      return this.messages(scope, conversation.id);
+    }
     if (!this.inWindow(conversation.last_user_message_at, Date.now())) {
       throw new BadRequestException(
         'Pasaron más de 24 horas desde el último mensaje del cliente: WhatsApp no permite responder hasta que vuelva a escribir.',
@@ -136,17 +148,7 @@ export class AgentsInboxService {
       }
       throw error;
     }
-    await this.repository.addMessage(conversation.id, 'human', body);
-    await this.repository.setBotPaused(conversation.id, true);
-    await this.repository.setNeedsHuman(conversation.id, false);
-    await this.audit.record({
-      companyId: context.companyId,
-      actorUserId: context.userId,
-      sessionId: context.sessionId,
-      eventType: 'AGENT_INBOX_REPLIED',
-      result: 'SUCCESS',
-      metadata: { conversationId: conversation.id, agentId: agent.id },
-    });
+    await this.takeOver(context, conversation, body);
     return this.messages(scope, conversation.id);
   }
 
@@ -163,6 +165,40 @@ export class AgentsInboxService {
       await this.repository.setNeedsHuman(conversation.id, dto.needsHuman);
     }
     return this.messages(scope, conversation.id);
+  }
+
+  /**
+   * Stores a manual reply. Taking the conversation pauses the bot (so it
+   * doesn't answer over the person) and clears the "needs human" flag.
+   */
+  private async takeOver(
+    context: SecurityContext,
+    conversation: { id: string; agent_id: string },
+    body: string,
+  ) {
+    await this.repository.addMessage(conversation.id, 'human', body);
+    await this.repository.setBotPaused(conversation.id, true);
+    await this.repository.setNeedsHuman(conversation.id, false);
+    await this.audit.record({
+      companyId: context.companyId,
+      actorUserId: context.userId,
+      sessionId: context.sessionId,
+      eventType: 'AGENT_INBOX_REPLIED',
+      result: 'SUCCESS',
+      metadata: {
+        conversationId: conversation.id,
+        agentId: conversation.agent_id,
+      },
+    });
+  }
+
+  /** Web chat has no service window; WhatsApp allows free text for 24 h. */
+  private canReply(
+    channel: string,
+    lastUserMessageAt: Date | null,
+    now: number,
+  ) {
+    return channel === 'WEB' || this.inWindow(lastUserMessageAt, now);
   }
 
   private inWindow(lastUserMessageAt: Date | null, now: number) {

@@ -3,7 +3,10 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
 
-export type AgentChannel = 'SIMULATOR' | 'WHATSAPP';
+export type AgentChannel = 'SIMULATOR' | 'WHATSAPP' | 'WEB';
+
+/** Channels a person can see and answer from the inbox. */
+export const INBOX_CHANNELS: AgentChannel[] = ['WHATSAPP', 'WEB'];
 export type AgentKind = 'SALES' | 'STORE';
 export type AgentMessageRole = 'user' | 'assistant' | 'human';
 export type LeadStatus = 'NEW' | 'CONTACTED' | 'WON' | 'LOST';
@@ -253,11 +256,10 @@ export class AgentsRepository {
     });
   }
 
-  /** Inbox: the WhatsApp conversations of every agent the company owns. */
-  /** WhatsApp inbox of a company (all its agents) or of a single agent (platform admin). */
+  /** Inbox (WhatsApp + store web chat) of a company (all its agents) or of a single agent (platform admin). */
   listInboxConversations(scope: InboxScope) {
     return this.prisma.agent_conversation.findMany({
-      where: { channel: 'WHATSAPP', ...inboxScopeWhere(scope) },
+      where: { channel: { in: INBOX_CHANNELS }, ...inboxScopeWhere(scope) },
       orderBy: [{ needs_human: 'desc' }, { last_message_at: 'desc' }],
       take: 200,
       include: {
@@ -276,7 +278,7 @@ export class AgentsRepository {
     return this.prisma.agent_conversation.findFirst({
       where: {
         id: conversationId,
-        channel: 'WHATSAPP',
+        channel: { in: INBOX_CHANNELS },
         ...inboxScopeWhere(scope),
       },
       include: { agent: true },
@@ -289,8 +291,44 @@ export class AgentsRepository {
       select: {
         id: true,
         name: true,
+        kind: true,
         is_active: true,
         whatsapp_phone_number_id: true,
+      },
+    });
+  }
+
+  /** The company behind an enabled public store. */
+  async findEnabledCatalogCompany(slug: string): Promise<string | null> {
+    const catalog = await this.prisma.catalog.findFirst({
+      where: { slug, is_enabled: true },
+      select: { company_id: true },
+    });
+    return catalog?.company_id ?? null;
+  }
+
+  /** The agent that answers a company's store web chat: its oldest active STORE agent. */
+  findWebChatAgent(companyId: string) {
+    return this.prisma.agent.findFirst({
+      where: { owner_company_id: companyId, kind: 'STORE', is_active: true },
+      orderBy: { created_at: 'asc' },
+      select: { id: true, name: true },
+    });
+  }
+
+  /** One contact's conversation on a channel, or null. */
+  findConversationByContact(
+    agentId: string,
+    channel: AgentChannel,
+    contactKey: string,
+  ) {
+    return this.prisma.agent_conversation.findUnique({
+      where: {
+        agent_id_channel_contact_key: {
+          agent_id: agentId,
+          channel,
+          contact_key: contactKey,
+        },
       },
     });
   }

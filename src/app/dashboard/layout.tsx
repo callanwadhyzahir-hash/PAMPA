@@ -203,7 +203,7 @@ const navigation: NavigationItem[] = [
     section: "Comercial",
   },
   {
-    label: "WhatsApp",
+    label: "Asistente virtual",
     href: "/dashboard/whatsapp",
     icon: MessageCircle,
     permission: "agents.inbox",

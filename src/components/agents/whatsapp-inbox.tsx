@@ -29,7 +29,17 @@ export function inboxErrorMessage(reason: unknown) {
 }
 
 function formatPhone(contactKey: string) {
+  if (contactKey.startsWith("web:")) return `Visitante web #${contactKey.slice(4, 8).toUpperCase()}`;
   return contactKey.startsWith("+") ? contactKey : `+${contactKey}`;
+}
+
+/** Where the conversation happens: WhatsApp or the online store's chat. */
+function ChannelBadge({ channel }: { channel?: string }) {
+  return channel === "WEB" ? (
+    <Badge variant="info">Chat tienda</Badge>
+  ) : (
+    <Badge variant="success">WhatsApp</Badge>
+  );
 }
 
 function formatWhen(value: string) {
@@ -71,6 +81,7 @@ function ConversationRow({
         </span>
       ) : null}
       <span className="flex flex-wrap gap-1.5">
+        <ChannelBadge channel={item.channel} />
         {item.needsHuman ? <Badge variant="warning">Necesita atención</Badge> : null}
         {item.botPaused ? <Badge variant="info">Atiende una persona</Badge> : null}
         {item.lead?.interest ? (
@@ -157,7 +168,10 @@ function ChatPanel({
           <p className="truncate text-sm font-semibold">
             {conversation.contactName ?? formatPhone(conversation.contactKey)}
           </p>
-          <p className="truncate text-xs text-muted-foreground">{formatPhone(conversation.contactKey)}</p>
+          <p className="flex items-center gap-2 truncate text-xs text-muted-foreground">
+            <ChannelBadge channel={conversation.channel} />
+            {conversation.channel === "WEB" ? "Desde la tienda online" : formatPhone(conversation.contactKey)}
+          </p>
         </div>
         {conversation.needsHuman ? (
           <Button

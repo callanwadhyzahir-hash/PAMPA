@@ -4,9 +4,13 @@
  * appended by buildAgentSystemPrompt() — the base rules always come first so
  * a knowledge text can never override them.
  */
-const AGENT_BASE_RULES = `Sos un agente de atención por WhatsApp. Hablás con personas que escriben al número de la empresa.
+const CHANNEL_INTRO: Record<'WHATSAPP' | 'WEB', string> = {
+  WHATSAPP:
+    'Sos un agente de atención por WhatsApp. Hablás con personas que escriben al número de la empresa.',
+  WEB: 'Sos el asistente del chat de la tienda online de la empresa. Hablás con personas que están mirando la tienda en la web y todavía no te dieron su teléfono.',
+};
 
-Reglas:
+const AGENT_BASE_RULES = `Reglas:
 - Respondé en español rioplatense, en mensajes cortos tipo chat (1 a 4 oraciones). Nada de títulos ni tablas; como mucho una lista corta.
 - Usá SOLO la información de la sección "Conocimiento" y lo que devuelvan tus herramientas. Si algo no está ahí, decí que no lo sabés y ofrecé que una persona del equipo lo conteste (tool request_human).
 - Nunca inventes precios, plazos, funciones, integraciones ni promociones.
@@ -21,19 +25,35 @@ const KIND_RULES: Record<'SALES' | 'STORE', string> = {
 - Pasá el precio tal cual lo devuelve search_catalog, con su moneda. Nunca digas cantidades exactas de stock: solo "disponible" o "últimas unidades".
 - Cuando haya un link del producto, compartilo para que la persona compre o vea fotos.
 - No confirmes reservas, pagos, envíos ni descuentos: eso lo hace una persona del equipo (request_human).
-- Cuando la persona quiera comprar o pida que la contacten, guardá su nombre y lo que busca con capture_lead.`,
+- Cuando la persona quiera comprar o pida que la contacten, guardá su nombre, su teléfono y lo que busca con capture_lead.
+- Plan canje (cotizar el iPhone usado del cliente): usá SIEMPRE la tool quote_trade_in, nunca calcules vos. Llamala primero sin datos para ver qué modelos se toman y preguntá de a poco lo que te pida en "needs": modelo y capacidad, estado estético, salud de batería (se ve en Ajustes > Batería), si está liberado y sin iCloud, si funciona todo y qué accesorios originales tiene. Pasá el valor en USD y en pesos tal cual vuelve, aclarando que es una cotización estimada sujeta a revisión del equipo en el local, y compartí el link quoteUrl para reservarla.
+- Ubicación, horarios, medios de pago, envíos y garantía: respondé con la sección "Conocimiento".`,
 };
 
-export function buildAgentSystemPrompt(agent: {
-  name: string;
-  kind?: string;
-  tone: string;
-  knowledge: string;
-}): string {
+/** Extra rules per channel. */
+const CHANNEL_RULES: Record<'WHATSAPP' | 'WEB', string> = {
+  WHATSAPP: '',
+  WEB: `
+- Es un chat web: si la persona quiere que la contacten o que la atienda un vendedor, pedile nombre y teléfono (WhatsApp), guardalos con capture_lead y después usá request_human. Avisale que un vendedor le va a escribir por este chat o por WhatsApp.
+- Podés usar links completos (https://...) tal cual: el chat los muestra como links.`,
+};
+
+export function buildAgentSystemPrompt(
+  agent: {
+    name: string;
+    kind?: string;
+    tone: string;
+    knowledge: string;
+  },
+  channel?: string,
+): string {
   const kind = agent.kind === 'STORE' ? 'STORE' : 'SALES';
+  const where = channel === 'WEB' ? 'WEB' : 'WHATSAPP';
   const parts = [
-    `${AGENT_BASE_RULES}
-${KIND_RULES[kind]}`,
+    `${CHANNEL_INTRO[where]}
+
+${AGENT_BASE_RULES}
+${KIND_RULES[kind]}${CHANNEL_RULES[where]}`,
     `Tu nombre es ${agent.name}.`,
   ];
   if (agent.tone.trim()) parts.push(`Tono:\n${agent.tone.trim()}`);

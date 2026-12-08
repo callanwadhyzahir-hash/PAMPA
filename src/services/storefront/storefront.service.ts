@@ -18,6 +18,26 @@ export interface StorefrontCatalog {
   checkout: StorefrontCheckoutConfig;
 }
 
+/** The store's virtual assistant (web chat), when the store has one. */
+export interface StoreChatStatus {
+  enabled: boolean;
+  agentName: string | null;
+}
+
+export interface StoreChatMessage {
+  id: string;
+  /** user = the visitor, assistant = the bot, human = a seller from the inbox. */
+  role: 'user' | 'assistant' | 'human';
+  content: string;
+  createdAt: string;
+}
+
+export interface StoreChatThread {
+  botPaused: boolean;
+  needsHuman: boolean;
+  messages: StoreChatMessage[];
+}
+
 /** One device listing: grouped new units or a single used unit. */
 export interface StorefrontDevice {
   id: string;
@@ -267,6 +287,21 @@ export const storefrontService = {
     return storefrontFetch<StorefrontDevice>(
       `/${encodeURIComponent(slug)}/devices/${encodeURIComponent(listingId)}`,
     );
+  },
+  getChat(slug: string) {
+    return storefrontFetch<StoreChatStatus>(`/${encodeURIComponent(slug)}/chat`);
+  },
+  getChatMessages(slug: string, session: string) {
+    return storefrontFetch<StoreChatThread>(
+      `/${encodeURIComponent(slug)}/chat/messages?session=${encodeURIComponent(session)}`,
+    );
+  },
+  sendChatMessage(slug: string, session: string, text: string) {
+    return storefrontFetch<StoreChatThread>(`/${encodeURIComponent(slug)}/chat/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session, text }),
+    });
   },
   getTradeIn(slug: string) {
     return storefrontFetch<TradeInConfig>(`/${encodeURIComponent(slug)}/trade-in`);

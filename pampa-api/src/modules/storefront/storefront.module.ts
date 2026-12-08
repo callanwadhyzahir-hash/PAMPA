@@ -39,6 +39,7 @@ import { TradeInAdminController } from './trade-in/trade-in-admin.controller';
     StorefrontService,
     StorefrontCheckoutService,
     StorefrontDevicesService,
+    StorefrontTradeInService,
     CatalogOrderNotifier,
     CheckoutSecretCipher,
     MercadoPagoClient,

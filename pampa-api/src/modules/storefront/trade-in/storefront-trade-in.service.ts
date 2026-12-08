@@ -122,6 +122,24 @@ export class StorefrontTradeInService {
     };
   }
 
+  /**
+   * Quote for the store's chat assistant: same computation as the public
+   * quote, without the per-IP limit (the agent's own limits apply). Also
+   * returns the quote link so the buyer can lock it in the store.
+   */
+  async quoteForAgent(slug: string, answers: TradeInAnswers) {
+    const catalog = await this.requireCatalog(slug);
+    const result = await this.evaluate(catalog, answers);
+    if (!result.accepted)
+      return { accepted: false as const, reason: result.reason };
+    return {
+      accepted: true as const,
+      valueUsd: result.stored.valueUsd,
+      valueArs: result.stored.valueArs,
+      validUntil: result.stored.validUntil,
+    };
+  }
+
   async submit(slug: string, input: TradeInRequestDto, clientIp: string) {
     const catalog = await this.requireCatalog(slug);
     await this.rateLimit.consume({

@@ -1,4 +1,8 @@
 import type { AiToolDefinition } from '../ai/provider/ai-tool.interface';
+import {
+  TRADE_IN_BATTERY as TRADE_IN_BATTERY_FOR_TOOL,
+  TRADE_IN_CONDITIONS as TRADE_IN_CONDITIONS_FOR_TOOL,
+} from '../storefront/trade-in/trade-in-settings';
 import type { AgentCatalogService } from './agent-catalog.service';
 import type { AgentsRepository, LeadFields } from './agents.repository';
 
@@ -68,6 +72,54 @@ export function buildCatalogTool(catalog: AgentCatalogService): AgentTool {
         context.ownerCompanyId,
         typeof args.query === 'string' ? args.query : '',
       ),
+  };
+}
+
+/** Plan canje quote over the owner's store settings, for STORE agents. */
+export function buildTradeInTool(catalog: AgentCatalogService): AgentTool {
+  return {
+    definition: {
+      name: 'quote_trade_in',
+      description:
+        'Cotiza el iPhone usado del cliente para el plan canje (lo entrega como parte de pago o lo vende). Llamala sin datos para saber qué modelos se toman; si faltan datos te dice cuáles (needs) y las opciones válidas.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          model: {
+            type: 'string',
+            description:
+              'Modelo exacto de la lista de modelos (ej: "iPhone 13 Pro")',
+          },
+          capacity: { type: 'string', description: 'Capacidad (ej: "128GB")' },
+          condition: {
+            type: 'string',
+            enum: [...TRADE_IN_CONDITIONS_FOR_TOOL],
+            description: 'Estado estético',
+          },
+          battery: {
+            type: 'string',
+            enum: [...TRADE_IN_BATTERY_FOR_TOOL],
+            description: 'Rango de salud de batería',
+          },
+          unlocked: {
+            type: 'boolean',
+            description: 'Liberado y sin cuenta de iCloud',
+          },
+          works: {
+            type: 'boolean',
+            description: 'Funciona todo bien (pantalla, cámaras, Face ID)',
+          },
+          withBox: { type: 'boolean', description: 'Entrega la caja original' },
+          withCable: {
+            type: 'boolean',
+            description: 'Entrega el cable original',
+          },
+          withCharger: { type: 'boolean', description: 'Entrega cargador' },
+        },
+      },
+    },
+    handler: async (args, context) =>
+      catalog.quoteTradeIn(context.ownerCompanyId, args),
   };
 }
 

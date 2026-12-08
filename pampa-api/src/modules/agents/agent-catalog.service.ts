@@ -2,6 +2,15 @@ import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import { StorefrontService } from '../storefront/storefront.service';
+import { StorefrontTradeInService } from '../storefront/trade-in/storefront-trade-in.service';
+import {
+  TRADE_IN_ACCESSORIES,
+  TRADE_IN_BATTERY,
+  TRADE_IN_CONDITIONS,
+  type TradeInAccessory,
+  type TradeInBattery,
+  type TradeInCondition,
+} from '../storefront/trade-in/trade-in-settings';
 import { AgentsRepository } from './agents.repository';
 
 const MAX_PRODUCTS = 6;
@@ -34,6 +43,7 @@ export class AgentCatalogService {
   constructor(
     private readonly repository: AgentsRepository,
     private readonly storefront: StorefrontService,
+    private readonly tradeIn: StorefrontTradeInService,
     config: ConfigService,
   ) {
     this.frontendUrl = (
@@ -96,5 +106,77 @@ export class AgentCatalogService {
     }));
 
     return { items: [...deviceItems, ...productItems] };
+  }
+
+  /**
+   * Plan canje quote for the chat: with incomplete answers it returns the
+   * options the store accepts (models, conditions, battery ranges) so the
+   * agent knows what to ask; with all answers, the store's own quote.
+   */
+  async quoteTradeIn(
+    companyId: string,
+    args: Record<string, unknown>,
+  ): Promise<unknown> {
+    const slug = await this.repository.findEnabledCatalogSlug(companyId);
+    if (!slug) return { error: 'STORE_DISABLED' };
+    const config = await this.tradeIn.publicConfig(slug);
+    if (!config.enabled) return { error: 'TRADE_IN_DISABLED' };
+    const quoteUrl = `${this.frontendUrl}/c/${slug}/plan-canje`;
+
+    const model = typeof args.model === 'string' ? args.model.trim() : '';
+    const capacity =
+      typeof args.capacity === 'string' ? args.capacity.trim() : '';
+    const match = config.models.find(
+      (item) => item.model.toLowerCase() === model.toLowerCase(),
+    );
+    const condition = TRADE_IN_CONDITIONS.find((v) => v === args.condition);
+    const battery = TRADE_IN_BATTERY.find((v) => v === args.battery);
+    const options = {
+      models: config.models,
+      conditions: config.conditions.map(({ value, label, detail }) => ({
+        value,
+        label,
+        detail,
+      })),
+      battery: config.battery,
+      accessories: config.accessories,
+      acceptsFaulty: config.acceptsFaulty,
+      quoteUrl,
+    };
+    if (!match) {
+      return model
+        ? { accepted: false, reason: 'MODEL_NOT_ACCEPTED', ...options }
+        : { needs: ['model'], ...options };
+    }
+    const capacityMatch = match.capacities.find(
+      (item) => item.toLowerCase() === capacity.toLowerCase(),
+    );
+    const missing = [
+      !capacityMatch && 'capacity',
+      !condition && 'condition',
+      !battery && 'battery',
+      typeof args.unlocked !== 'boolean' && 'unlocked',
+      typeof args.works !== 'boolean' && 'works',
+    ].filter(Boolean);
+    if (missing.length > 0) return { needs: missing, ...options };
+
+    const accessoryArgs: Record<TradeInAccessory, string> = {
+      BOX: 'withBox',
+      CABLE: 'withCable',
+      CHARGER: 'withCharger',
+    };
+    const accessories = TRADE_IN_ACCESSORIES.filter(
+      (key) => args[accessoryArgs[key]] === true,
+    );
+    const quote = await this.tradeIn.quoteForAgent(slug, {
+      model: match.model,
+      capacity: capacityMatch!,
+      condition: condition as TradeInCondition,
+      battery: battery as TradeInBattery,
+      unlocked: args.unlocked as boolean,
+      works: args.works as boolean,
+      accessories,
+    });
+    return { ...quote, quoteUrl, notes: config.notes };
   }
 }

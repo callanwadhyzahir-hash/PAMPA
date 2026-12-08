@@ -6,6 +6,7 @@ import { AgentCatalogService } from './agent-catalog.service';
 import {
   buildAgentTools,
   buildCatalogTool,
+  buildTradeInTool,
   type AgentTool,
   type AgentToolContext,
 } from './agent-tools';
@@ -57,7 +58,11 @@ export class AgentEngineService {
     catalog: AgentCatalogService,
   ) {
     this.salesTools = buildAgentTools(repository);
-    this.storeTools = [...this.salesTools, buildCatalogTool(catalog)];
+    this.storeTools = [
+      ...this.salesTools,
+      buildCatalogTool(catalog),
+      buildTradeInTool(catalog),
+    ];
   }
 
   async handleIncoming(message: IncomingMessage): Promise<AgentReply> {
@@ -116,7 +121,7 @@ export class AgentEngineService {
       ownerCompanyId: agent.owner_company_id,
       agentId: agent.id,
       contactKey: message.contactKey,
-      systemPrompt: buildAgentSystemPrompt(agent),
+      systemPrompt: buildAgentSystemPrompt(agent, message.channel),
       history: history.map((row) => ({
         // A manual reply from the inbox reads to the model as its own turn.
         role: row.role === 'user' ? 'user' : 'assistant',

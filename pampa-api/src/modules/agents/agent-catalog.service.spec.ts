@@ -1,6 +1,7 @@
 import type { ConfigService } from '@nestjs/config';
 
 import type { StorefrontService } from '../storefront/storefront.service';
+import type { StorefrontTradeInService } from '../storefront/trade-in/storefront-trade-in.service';
 import { AgentCatalogService } from './agent-catalog.service';
 import type { AgentsRepository } from './agents.repository';
 
@@ -44,12 +45,30 @@ function setup(slug: string | null = 'nova-icenter') {
   const config = {
     get: () => 'https://pampa-erp.com/',
   };
+  const tradeIn = {
+    publicConfig: jest.fn().mockResolvedValue({
+      enabled: true,
+      notes: 'Sujeto a revisión.',
+      models: [{ model: 'iPhone 13 Pro', capacities: ['128GB', '256GB'] }],
+      conditions: [{ value: 'MUY_BUENO', label: 'Muy bueno', detail: 'x' }],
+      battery: [{ value: 'B90', label: '90% – 94%' }],
+      accessories: [{ value: 'BOX', label: 'Caja original' }],
+      acceptsFaulty: false,
+    }),
+    quoteForAgent: jest.fn().mockResolvedValue({
+      accepted: true,
+      valueUsd: 420,
+      valueArs: '600000.00',
+      validUntil: '2026-12-10T00:00:00.000Z',
+    }),
+  };
   const service = new AgentCatalogService(
     repository as unknown as AgentsRepository,
     storefront as unknown as StorefrontService,
+    tradeIn as unknown as StorefrontTradeInService,
     config as unknown as ConfigService,
   );
-  return { service, storefront };
+  return { service, storefront, tradeIn };
 }
 
 describe('AgentCatalogService', () => {
@@ -88,5 +107,42 @@ describe('AgentCatalogService', () => {
       error: 'STORE_DISABLED',
     });
     expect(storefront.listProducts).not.toHaveBeenCalled();
+  });
+
+  it('asks for what is missing before quoting a trade-in', async () => {
+    const { service, tradeIn } = setup();
+    const result = await service.quoteTradeIn('company-1', {
+      model: 'iphone 13 pro',
+      capacity: '128gb',
+    });
+    expect(result).toMatchObject({
+      needs: ['condition', 'battery', 'unlocked', 'works'],
+      quoteUrl: 'https://pampa-erp.com/c/nova-icenter/plan-canje',
+    });
+    expect(tradeIn.quoteForAgent).not.toHaveBeenCalled();
+  });
+
+  it('quotes a trade-in with the store settings', async () => {
+    const { service, tradeIn } = setup();
+    const result = await service.quoteTradeIn('company-1', {
+      model: 'iPhone 13 Pro',
+      capacity: '128GB',
+      condition: 'MUY_BUENO',
+      battery: 'B90',
+      unlocked: true,
+      works: true,
+      withBox: true,
+      withCharger: false,
+    });
+    expect(tradeIn.quoteForAgent).toHaveBeenCalledWith('nova-icenter', {
+      model: 'iPhone 13 Pro',
+      capacity: '128GB',
+      condition: 'MUY_BUENO',
+      battery: 'B90',
+      unlocked: true,
+      works: true,
+      accessories: ['BOX'],
+    });
+    expect(result).toMatchObject({ accepted: true, valueUsd: 420 });
   });
 });

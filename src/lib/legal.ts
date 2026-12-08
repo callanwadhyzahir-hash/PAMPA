@@ -12,7 +12,7 @@ export const LEGAL = {
   termsVersion: "2026-12-03",
   lastUpdated: "3 de diciembre de 2026",
   /** Nombre y apellido o razón social del titular. */
-  holderName: null as string | null,
+  holderName: "Wadhy Zahir Callan" as string | null,
   /** CUIT del titular, formato 20-12345678-9. */
   holderTaxId: null as string | null,
   /** Domicilio legal, p. ej. "Calle 123, San Fernando del Valle de Catamarca". */

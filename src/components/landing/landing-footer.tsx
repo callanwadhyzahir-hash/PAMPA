@@ -28,7 +28,7 @@ export function LandingFooter() {
         </div>
         <div className="text-sage-60 md:text-right">
           <p>Hecho en Argentina</p>
-          <p className="mt-5 font-mono text-caption text-deep-fern">© {new Date().getFullYear()} PAMPA</p>
+          <p className="mt-5 font-mono text-caption text-deep-fern">© {new Date().getFullYear()} PAMPA{LEGAL.holderName ? ` · ${LEGAL.holderName}` : ""}</p>
         </div>
       </div>
     </footer>

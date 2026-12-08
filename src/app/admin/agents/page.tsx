@@ -5,7 +5,6 @@ import {
   CheckCircle2,
   MessageCircle,
   Plus,
-  RotateCcw,
   Save,
   UserRound,
   Users,
@@ -16,7 +15,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WhatsappInbox } from "@/components/agents/whatsapp-inbox";
-import { WhatsappPhone, type PhoneMessage } from "@/components/agents/whatsapp-phone";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -27,9 +25,7 @@ import {
   type WhatsappCheckResult,
   agentsAdminService,
   type AgentConfig,
-  type AgentConversation,
   type AgentLead,
-  type AgentMessage,
   type AgentSummary,
   type LeadStatus,
 } from "@/services/platform-admin/agents-admin.service";
@@ -38,11 +34,10 @@ import {
   type PlatformCompanyRow,
 } from "@/services/platform-admin/platform-admin.service";
 
-type Tab = "inbox" | "simulator" | "leads" | "config";
+type Tab = "inbox" | "leads" | "config";
 
 const tabs: { value: Tab; label: string }[] = [
   { value: "inbox", label: "Conversaciones" },
-  { value: "simulator", label: "Simulador" },
   { value: "leads", label: "Leads" },
   { value: "config", label: "Configuración" },
 ];
@@ -63,10 +58,6 @@ function errorMessage(reason: unknown) {
     : reason instanceof Error
       ? reason.message
       : "No se pudo completar la operación.";
-}
-
-function newContactKey() {
-  return `sim-${Math.random().toString(36).slice(2, 10)}`;
 }
 
 function formatTime(value: string) {
@@ -245,331 +236,6 @@ function InboxTab({ agent }: { agent: AgentConfig }) {
           <WhatsappInbox api={api} conversations={conversations} onChanged={() => void load()} />
         </div>
       )}
-    </div>
-  );
-}
-
-const DEMO_PROMPTS: Record<AgentKind, string[]> = {
-  STORE: [
-    "Hola! ¿Tienen iPhone 15 Pro?",
-    "¿Cuánto sale el cargador de 20W?",
-    "¿Tienen usados con buena batería?",
-    "¿Hacen envíos al interior?",
-    "¿Puedo entregar mi iPhone como parte de pago?",
-    "Quiero hablar con una persona",
-  ],
-  SALES: [
-    "Hola, ¿qué es PAMPA?",
-    "Tengo una tienda de iPhone en Córdoba",
-    "¿Cuánto cuesta?",
-    "¿El bot de WhatsApp responde con mi stock?",
-    "¿Tiene facturación electrónica?",
-    "Quiero que me llamen",
-  ],
-};
-
-function toPhoneMessages(messages: AgentMessage[], pending: boolean): PhoneMessage[] {
-  const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
-  return messages.map((message, index) => ({
-    id: `${index}-${message.createdAt}`,
-    from: message.role === "user" ? "me" : "them",
-    text: message.content,
-    at: new Date(message.createdAt),
-    // The message waiting for an answer shows grey ticks; answered ones turn blue.
-    status: pending && index === lastUserIndex ? "delivered" : "read",
-  }));
-}
-
-function SimulatorTab({ agent }: { agent: AgentConfig }) {
-  const [conversations, setConversations] = useState<AgentConversation[]>([]);
-  const [contactKey, setContactKey] = useState(newContactKey);
-  const [contactName, setContactName] = useState("");
-  const [conversationId, setConversationId] = useState<string | null>(null);
-  const [messages, setMessages] = useState<AgentMessage[]>([]);
-  const [sending, setSending] = useState(false);
-  const [typing, setTyping] = useState(false);
-  const [needsHuman, setNeedsHuman] = useState(false);
-  const [readOnly, setReadOnly] = useState(false);
-  const [presenting, setPresenting] = useState(false);
-  const [presentingBare, setPresentingBare] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const businessName = agent.kind === "SALES" ? "PAMPA" : agent.ownerCompany.name;
-
-  const loadConversations = useCallback(async () => {
-    const all = await agentsAdminService.conversations(agent.id);
-    setConversations(all);
-  }, [agent.id]);
-
-  useEffect(() => {
-    const timer = window.setTimeout(
-      () => void loadConversations().catch(() => undefined),
-      0,
-    );
-    return () => window.clearTimeout(timer);
-  }, [loadConversations]);
-
-  useEffect(() => {
-    if (!presenting) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setPresenting(false);
-    };
-    window.addEventListener("keydown", onKey);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [presenting]);
-
-  function startPresenting() {
-    const mobile = window.matchMedia("(max-width: 640px)").matches;
-    setPresentingBare(mobile);
-    setPresenting(true);
-    // Real full screen hides the browser bars where allowed (Android, desktop); iPhone Safari ignores it.
-    if (mobile && document.fullscreenEnabled && !document.fullscreenElement) {
-      void document.documentElement.requestFullscreen?.().catch(() => undefined);
-    }
-  }
-
-  function stopPresenting() {
-    setPresenting(false);
-    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
-  }
-
-  async function openConversation(conversation: AgentConversation) {
-    setError(null);
-    setContactKey(conversation.contactKey);
-    setContactName(conversation.contactName ?? "");
-    setConversationId(conversation.id);
-    setNeedsHuman(conversation.needsHuman);
-    setReadOnly(conversation.channel === "WHATSAPP");
-    try {
-      setMessages(await agentsAdminService.messages(agent.id, conversation.id));
-    } catch (reason) {
-      setError(errorMessage(reason));
-    }
-  }
-
-  function startNew() {
-    setContactKey(newContactKey());
-    setConversationId(null);
-    setMessages([]);
-    setNeedsHuman(false);
-    setReadOnly(false);
-    setError(null);
-  }
-
-  async function reset() {
-    if (conversationId) {
-      await agentsAdminService
-        .deleteConversation(agent.id, conversationId)
-        .catch(() => undefined);
-    }
-    startNew();
-    void loadConversations().catch(() => undefined);
-  }
-
-  async function send(message: string) {
-    if (!message.trim() || sending || readOnly) return;
-    setError(null);
-    setSending(true);
-    setMessages((current) => [
-      ...current,
-      { role: "user", content: message.trim(), createdAt: new Date().toISOString() },
-    ]);
-    // Like the real app: a beat before the business starts typing.
-    const typingTimer = window.setTimeout(() => setTyping(true), 700);
-    try {
-      const result = await agentsAdminService.sendSimulatorMessage(agent.id, {
-        contactKey,
-        contactName: contactName.trim() || undefined,
-        text: message.trim(),
-      });
-      setConversationId(result.conversationId);
-      setNeedsHuman(result.needsHuman);
-      if (result.reply) {
-        setMessages((current) => [
-          ...current,
-          { role: "assistant", content: result.reply, createdAt: new Date().toISOString() },
-        ]);
-      }
-      void loadConversations().catch(() => undefined);
-    } catch (reason) {
-      setError(errorMessage(reason));
-    } finally {
-      window.clearTimeout(typingTimer);
-      setTyping(false);
-      setSending(false);
-    }
-  }
-
-  const phoneProps = {
-    businessName,
-    messages: toPhoneMessages(messages, sending),
-    typing,
-    onSend: (text: string) => void send(text),
-    composerNote: readOnly ? "Conversación real de WhatsApp (solo lectura)" : undefined,
-    footerChip: needsHuman ? "El asistente derivó la conversación a una persona" : undefined,
-  };
-
-  const phone = (
-    <WhatsappPhone
-      businessName={businessName}
-      messages={toPhoneMessages(messages, sending)}
-      typing={typing}
-      onSend={(text) => void send(text)}
-      composerNote={
-        readOnly ? "Conversación real de WhatsApp (solo lectura)" : undefined
-      }
-      footerChip={needsHuman ? "El asistente derivó la conversación a una persona" : undefined}
-    />
-  );
-
-  const prompts = DEMO_PROMPTS[agent.kind] ?? DEMO_PROMPTS.SALES;
-
-  if (presenting && presentingBare) {
-    return (
-      <div className="fixed inset-0 z-[100] h-[100dvh] bg-white">
-        <WhatsappPhone {...phoneProps} variant="bare" onBack={stopPresenting} />
-      </div>
-    );
-  }
-
-  if (presenting) {
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1f3b33,#0b1411_70%)] p-4">
-        <button
-          type="button"
-          onClick={stopPresenting}
-          className="absolute top-4 right-4 rounded-full bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20"
-        >
-          Salir (Esc)
-        </button>
-        {phone}
-        {!readOnly ? (
-          <div className="flex max-w-3xl flex-wrap justify-center gap-2">
-            {prompts.map((prompt) => (
-              <button
-                key={prompt}
-                type="button"
-                disabled={sending}
-                onClick={() => void send(prompt)}
-                className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white transition-colors hover:bg-white/20 disabled:opacity-50"
-              >
-                {prompt}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
-      <div className="space-y-4">
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0">
-            <CardTitle className="text-sm">Demo en vivo</CardTitle>
-            <Button size="sm" variant="lime" onClick={startPresenting}>
-              Pantalla completa
-            </Button>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              Escribís como si fueras el cliente. En la compu, pantalla completa
-              sirve para mostrarlo en una llamada; en el celular queda igual a
-              WhatsApp para pasárselo al cliente (salís con la flecha ‹).
-            </p>
-            <label className="block space-y-1 text-xs">
-              <span className="font-medium">Nombre del cliente (opcional)</span>
-              <Input
-                value={contactName}
-                onChange={(event) => setContactName(event.target.value)}
-                placeholder="Ej: Martín"
-                maxLength={120}
-                disabled={readOnly}
-              />
-            </label>
-            <div className="space-y-1.5">
-              <p className="text-xs font-medium">Mensajes sugeridos</p>
-              <div className="flex flex-wrap gap-1.5">
-                {prompts.map((prompt) => (
-                  <button
-                    key={prompt}
-                    type="button"
-                    disabled={sending || readOnly}
-                    onClick={() => void send(prompt)}
-                    className="rounded-full border border-border px-2.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50"
-                  >
-                    {prompt}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={startNew}>
-                <Plus className="size-4" /> Nuevo chat
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={readOnly || messages.length === 0}
-                onClick={() => void reset()}
-              >
-                <RotateCcw className="size-4" /> Reiniciar
-              </Button>
-            </div>
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-sm">Conversaciones</CardTitle>
-          </CardHeader>
-          <CardContent className="max-h-80 space-y-1 overflow-y-auto">
-            {conversations.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Todavía no hay conversaciones.
-              </p>
-            ) : (
-              conversations.map((conversation) => (
-                <button
-                  key={conversation.id}
-                  type="button"
-                  onClick={() => void openConversation(conversation)}
-                  className={cn(
-                    "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                    conversation.id === conversationId && "bg-muted",
-                  )}
-                >
-                  <span className="truncate">
-                    {conversation.contactName ?? conversation.contactKey}
-                  </span>
-                  <span className="flex shrink-0 items-center gap-1">
-                    {conversation.channel === "WHATSAPP" ? (
-                      <Badge variant="success">WA</Badge>
-                    ) : null}
-                    {conversation.needsHuman ? (
-                      <Badge variant="danger">Humano</Badge>
-                    ) : null}
-                    {conversation.leadStatus ? (
-                      <Badge variant="info">Lead</Badge>
-                    ) : null}
-                  </span>
-                </button>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="rounded-2xl bg-[radial-gradient(ellipse_at_top,#1f3b33,#0b1411_75%)] px-3 py-8 sm:px-6">
-        {phone}
-      </div>
     </div>
   );
 }
@@ -1043,8 +709,7 @@ export default function AdminAgentsPage() {
             <MessageCircle className="size-6" /> Agentes
           </h1>
           <p className="text-sm text-muted-foreground">
-            Agentes de WhatsApp con PAMPA IA. Probalos en el simulador hasta
-            conectar el número real.
+            Agentes de WhatsApp con PAMPA IA: conversaciones, leads y configuración.
           </p>
         </div>
         <div className="flex gap-2">
@@ -1118,9 +783,6 @@ export default function AdminAgentsPage() {
           </div>
           {tab === "inbox" ? (
             <InboxTab key={selected.id} agent={selected} />
-          ) : null}
-          {tab === "simulator" ? (
-            <SimulatorTab key={selected.id} agent={selected} />
           ) : null}
           {tab === "leads" ? (
             <LeadsTab key={selected.id} agent={selected} />

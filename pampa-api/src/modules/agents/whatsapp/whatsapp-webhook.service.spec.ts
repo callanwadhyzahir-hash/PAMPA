@@ -1,3 +1,4 @@
+import { AgentAlertService } from './agent-alert.service';
 import { createHmac } from 'node:crypto';
 
 import type { AgentEngineService } from '../agent-engine.service';
@@ -85,14 +86,16 @@ function setup(
           ),
     ),
   };
+  const alerts = { notifyEscalation: jest.fn().mockResolvedValue(undefined) };
   const service = new WhatsappWebhookService(
     config as unknown as WhatsappConfigService,
     credentials as unknown as WhatsappCredentialsService,
     client as unknown as WhatsappClient,
     repository as unknown as AgentsRepository,
     engine as unknown as AgentEngineService,
+    alerts as unknown as AgentAlertService,
   );
-  return { service, client, repository, engine, credentials };
+  return { service, client, repository, engine, credentials, alerts };
 }
 
 describe('WhatsApp webhook', () => {
@@ -205,6 +208,34 @@ describe('WhatsApp webhook', () => {
       '5491158696318',
       '¡Hola Martín!',
     );
+  });
+
+  it('alerts the team only when the message escalates the conversation', async () => {
+    const calm = setup();
+    await calm.service.process(payload({ text: { body: 'Hola' } }));
+    expect(calm.alerts.notifyEscalation).not.toHaveBeenCalled();
+
+    const escalated = setup({
+      reply: {
+        conversationId: 'conv-1',
+        reply: 'Ya le aviso al equipo',
+        needsHuman: true,
+        escalated: true,
+        creditsUsed: 1,
+      },
+    });
+    await escalated.service.process(
+      payload({ text: { body: 'Quiero hablar con alguien' } }),
+    );
+    expect(escalated.alerts.notifyEscalation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'agent-1' }),
+      {
+        contactKey: '5491158696318',
+        contactName: 'Martín',
+        lastMessage: 'Quiero hablar con alguien',
+      },
+    );
+    expect(escalated.client.sendText).toHaveBeenCalled();
   });
 
   it('does not answer without a token or while a person attends', async () => {

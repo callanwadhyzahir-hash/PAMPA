@@ -79,6 +79,36 @@ export class WhatsappClient {
     }
   }
 
+  /**
+   * Approved template message: the only way to write to someone outside the
+   * 24 h service window. Body parameters are plain text (no new lines).
+   */
+  async sendTemplate(
+    accessToken: string,
+    phoneNumberId: string,
+    waId: string,
+    name: string,
+    languageCode: string,
+    bodyParameters: string[],
+  ) {
+    await this.post(accessToken, `${phoneNumberId}/messages`, {
+      messaging_product: 'whatsapp',
+      recipient_type: 'individual',
+      to: toWhatsappRecipient(waId),
+      type: 'template',
+      template: {
+        name,
+        language: { code: languageCode },
+        components: [
+          {
+            type: 'body',
+            parameters: bodyParameters.map((text) => ({ type: 'text', text })),
+          },
+        ],
+      },
+    });
+  }
+
   /** Blue ticks + typing indicator while the agent thinks. Best effort. */
   async markRead(
     accessToken: string,

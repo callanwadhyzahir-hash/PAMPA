@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { AgentEngineService } from '../agent-engine.service';
 import { AgentsRepository } from '../agents.repository';
+import { AgentAlertService } from './agent-alert.service';
 import { WhatsappCredentialsService } from './whatsapp-credentials.service';
 import { WhatsappClient } from './whatsapp.client';
 import { WhatsappConfigService } from './whatsapp.config';
@@ -134,6 +135,7 @@ export class WhatsappWebhookService {
     private readonly client: WhatsappClient,
     private readonly repository: AgentsRepository,
     private readonly engine: AgentEngineService,
+    private readonly alerts: AgentAlertService,
   ) {}
 
   /** Meta's subscription handshake (GET hub.mode=subscribe). */
@@ -233,6 +235,13 @@ export class WhatsappWebhookService {
         text: message.text,
         externalId: message.messageId,
       });
+      if (result.escalated) {
+        void this.alerts.notifyEscalation(agent, {
+          contactKey: message.from,
+          contactName: message.contactName ?? null,
+          lastMessage: message.text,
+        });
+      }
       if (result.duplicate || result.paused) return;
       reply = result.reply;
     } catch (error) {

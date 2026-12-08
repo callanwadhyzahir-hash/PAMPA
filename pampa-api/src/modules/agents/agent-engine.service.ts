@@ -36,6 +36,8 @@ export interface AgentReply {
   conversationId: string;
   reply: string;
   needsHuman: boolean;
+  /** This message made the conversation need a person (it didn't before): alert the team. */
+  escalated?: boolean;
   creditsUsed: number;
 }
 
@@ -98,7 +100,8 @@ export class AgentEngineService {
         paused: true,
         conversationId: conversation.id,
         reply: '',
-        needsHuman: conversation.needs_human,
+        needsHuman: true,
+        escalated: !conversation.needs_human,
         creditsUsed: 0,
       };
     }
@@ -137,10 +140,12 @@ export class AgentEngineService {
       agent.id,
       conversation.id,
     );
+    const needsHuman = updated?.needs_human ?? false;
     return {
       conversationId: conversation.id,
       reply: result.reply,
-      needsHuman: updated?.needs_human ?? false,
+      needsHuman,
+      escalated: needsHuman && !conversation.needs_human,
       creditsUsed: result.creditsUsed,
     };
   }

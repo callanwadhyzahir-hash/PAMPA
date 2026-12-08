@@ -1,0 +1,122 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+
+import { AgentsRepository } from '../agents.repository';
+import { WhatsappCredentialsService } from './whatsapp-credentials.service';
+import { WhatsappClient } from './whatsapp.client';
+
+/** WhatsApp lets a business write freely only within 24 h of the person's last message. */
+const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_TEMPLATE = 'aviso_atencion';
+const TEMPLATE_LANGUAGE = 'es_AR';
+const PREVIEW_CHARS = 180;
+
+interface AlertAgent {
+  id: string;
+  whatsapp_phone_number_id: string | null;
+  whatsapp_access_token_enc: string | null;
+  whatsapp_app_secret_enc: string | null;
+}
+
+export interface EscalationAlert {
+  contactKey: string;
+  contactName: string | null;
+  lastMessage: string;
+}
+
+/** wa_id form of an Argentine mobile (549…), the way conversations store contacts. */
+export function toArgentineWaId(digits: string): string {
+  if (
+    digits.startsWith('54') &&
+    !digits.startsWith('549') &&
+    digits.length === 12
+  ) {
+    return `549${digits.slice(2)}`;
+  }
+  return digits;
+}
+
+/** Template parameters can't carry new lines, tabs or long runs of spaces. */
+function oneLine(text: string, max: number) {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+/**
+ * Pings PAMPA's team on WhatsApp when its own sales bot hands a conversation
+ * to a person (AGENT_ALERT_WHATSAPP = the team member's number). Sent from the
+ * agent's number: free-form text while the team member is inside the 24 h
+ * window with that number, otherwise the approved utility template
+ * (AGENT_ALERT_TEMPLATE, default "aviso_atencion"). Only for agents on PAMPA's
+ * global credentials: a client's bot never writes to PAMPA's team. Best
+ * effort: a failed alert is logged, never breaks the customer's reply.
+ */
+@Injectable()
+export class AgentAlertService {
+  private readonly logger = new Logger(AgentAlertService.name);
+  private readonly alertWaId: string | null;
+  private readonly template: string;
+  private readonly panelUrl: string;
+
+  constructor(
+    config: ConfigService,
+    private readonly repository: AgentsRepository,
+    private readonly credentials: WhatsappCredentialsService,
+    private readonly client: WhatsappClient,
+  ) {
+    const digits = (config.get<string>('AGENT_ALERT_WHATSAPP') ?? '').replace(
+      /\D/g,
+      '',
+    );
+    this.alertWaId = digits.length >= 10 ? toArgentineWaId(digits) : null;
+    this.template =
+      config.get<string>('AGENT_ALERT_TEMPLATE')?.trim() || DEFAULT_TEMPLATE;
+    const frontend = (
+      config.get<string>('FRONTEND_URL') || 'https://pampa-erp.com'
+    ).replace(/\/+$/, '');
+    this.panelUrl = `${frontend}/admin/agents`;
+  }
+
+  async notifyEscalation(agent: AlertAgent, alert: EscalationAlert) {
+    if (!this.alertWaId || !agent.whatsapp_phone_number_id) return;
+    if (agent.whatsapp_access_token_enc) return; // a client's own bot
+    const accessToken = this.credentials.accessTokenFor(agent);
+    if (!accessToken) return;
+
+    const who = alert.contactName
+      ? `${oneLine(alert.contactName, 60)} (+${alert.contactKey})`
+      : `+${alert.contactKey}`;
+    const preview = oneLine(alert.lastMessage, PREVIEW_CHARS);
+
+    try {
+      const window = await this.repository.findContactConversation(
+        agent.id,
+        this.alertWaId,
+      );
+      const open =
+        window?.last_user_message_at != null &&
+        Date.now() - window.last_user_message_at.getTime() < SERVICE_WINDOW_MS;
+      if (open) {
+        await this.client.sendText(
+          accessToken,
+          agent.whatsapp_phone_number_id,
+          this.alertWaId,
+          `🔔 *${who}* necesita que lo atiendas.\n\nÚltimo mensaje: "${preview}"\n\nRespondé desde ${this.panelUrl}`,
+        );
+      } else {
+        await this.client.sendTemplate(
+          accessToken,
+          agent.whatsapp_phone_number_id,
+          this.alertWaId,
+          this.template,
+          TEMPLATE_LANGUAGE,
+          [who, preview],
+        );
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Escalation alert not delivered: ${error instanceof Error ? error.message : 'unknown'}`,
+      );
+    }
+  }
+}

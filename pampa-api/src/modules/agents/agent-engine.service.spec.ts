@@ -75,6 +75,7 @@ describe('AgentEngineService', () => {
       conversationId: 'conv-1',
       reply: 'Cuesta $55.000 por mes.',
       needsHuman: false,
+      escalated: false,
       creditsUsed: 1.5,
     });
     const sent = input();

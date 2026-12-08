@@ -315,6 +315,18 @@ export class AgentsRepository {
     });
   }
 
+  /** The WhatsApp conversation an agent has with one contact (24 h window checks). */
+  findContactConversation(agentId: string, contactKey: string) {
+    return this.prisma.agent_conversation.findFirst({
+      where: {
+        agent_id: agentId,
+        channel: 'WHATSAPP',
+        contact_key: contactKey,
+      },
+      select: { last_user_message_at: true },
+    });
+  }
+
   markNeedsHuman(conversationId: string) {
     return this.prisma.agent_conversation.update({
       where: { id: conversationId },

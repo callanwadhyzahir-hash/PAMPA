@@ -48,6 +48,9 @@ interface CatalogForm {
   showDevices: boolean;
 }
 
+// Cards default to 24px of padding, too much beside the page gutter on a phone.
+const CARD_MOBILE = 'max-sm:[--card-spacing:--spacing(4)]';
+
 const emptyForm: CatalogForm = {
   branchId: '',
   warehouseId: '',
@@ -290,9 +293,9 @@ export default function CatalogSettingsPage() {
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-4 p-4 sm:space-y-6 sm:p-6">
       <div>
-        <h1 className="flex items-center gap-2 text-2xl font-semibold">
+        <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
           <Store className="size-6 text-primary" aria-hidden="true" />
           Catálogo público
         </h1>
@@ -302,24 +305,27 @@ export default function CatalogSettingsPage() {
       </div>
 
       {status?.configured ? (
-        <Card>
-          <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3">
+        <Card className={CARD_MOBILE}>
+          <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 items-start gap-3 sm:items-center">
               <Badge variant={form.isEnabled ? 'success' : 'neutral'}>
                 {form.isEnabled ? 'Activo' : 'Desactivado'}
               </Badge>
-              <div>
-                <p className="text-sm font-medium">{publicUrl || 'Guardá el catálogo para generar el enlace.'}</p>
+              <div className="min-w-0">
+                <p className="text-sm font-medium break-all">{publicUrl || 'Guardá el catálogo para generar el enlace.'}</p>
                 <p className="text-xs text-muted-foreground">
                   {status.publishedProducts} producto{status.publishedProducts === 1 ? '' : 's'} publicado
                   {status.publishedProducts === 1 ? '' : 's'}
                 </p>
               </div>
             </div>
-            <div className="flex gap-2">
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0">
               <Button type="button" variant="outline" size="sm" onClick={() => void copyLink()} disabled={!publicUrl}>
                 {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                {copied ? 'Copiado' : 'Copiar enlace'}
+                <span>
+                  {copied ? 'Copiado' : 'Copiar'}
+                  {copied ? null : <span className="hidden sm:inline"> enlace</span>}
+                </span>
               </Button>
               <Button type="button" variant="outline" size="sm" onClick={() => void shareLink()} disabled={!publicUrl}>
                 <Share2 className="size-4" />
@@ -332,7 +338,9 @@ export default function CatalogSettingsPage() {
                   size="sm"
                   render={<a href={publicUrl} target="_blank" rel="noreferrer" />}
                 >
-                  Ver catálogo
+                  <span>
+                    Ver<span className="hidden sm:inline"> catálogo</span>
+                  </span>
                 </Button>
               ) : null}
             </div>
@@ -342,20 +350,21 @@ export default function CatalogSettingsPage() {
 
       {status?.configured ? (
         <Link href="/dashboard/catalog/checkout" className="block">
-          <Card className="border-primary/40 bg-primary/5 transition-colors hover:border-primary">
-            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                <CreditCard className="size-6" aria-hidden="true" />
+          <Card className={`${CARD_MOBILE} border-primary/40 bg-primary/5 transition-colors hover:border-primary`}>
+            <CardContent className="flex items-center gap-3 sm:gap-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary sm:size-12">
+                <CreditCard className="size-5 sm:size-6" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-base font-semibold">Cobros y envíos</p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground sm:hidden">Mercado Pago, transferencia, retiro y envíos.</p>
+                <p className="hidden text-sm text-muted-foreground sm:block">
                   Elegí cómo te pagan (Mercado Pago, transferencia, efectivo) y cómo entregás (retiro,
                   reparto propio, envíos a todo el país con Andreani, OCA o Correo Argentino).
                 </p>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-foreground">
-                Configurar <ArrowRight className="size-4" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary p-2 text-sm font-medium text-primary-foreground sm:px-3">
+                <span className="hidden sm:inline">Configurar</span> <ArrowRight className="size-4" aria-hidden="true" />
               </span>
             </CardContent>
           </Card>
@@ -364,20 +373,21 @@ export default function CatalogSettingsPage() {
 
       {status?.configured && user?.company.businessVertical === 'APPLE' ? (
         <Link href="/dashboard/catalog/trade-in" className="block">
-          <Card className="transition-colors hover:border-primary">
-            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center">
-              <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                <RefreshCw className="size-6" aria-hidden="true" />
+          <Card className={`${CARD_MOBILE} transition-colors hover:border-primary`}>
+            <CardContent className="flex items-center gap-3 sm:gap-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary sm:size-12">
+                <RefreshCw className="size-5 sm:size-6" aria-hidden="true" />
               </span>
               <div className="min-w-0 flex-1">
                 <p className="text-base font-semibold">Plan canje online</p>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground sm:hidden">Cotizá iPhones usados como parte de pago.</p>
+                <p className="hidden text-sm text-muted-foreground sm:block">
                   Tus clientes cotizan su iPhone usado en la tienda y lo entregan como parte de pago. Cargá cuánto pagás
                   por cada modelo.
                 </p>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-3 py-2 text-sm font-medium">
-                Configurar <ArrowRight className="size-4" aria-hidden="true" />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border p-2 text-sm font-medium sm:px-3">
+                <span className="hidden sm:inline">Configurar</span> <ArrowRight className="size-4" aria-hidden="true" />
               </span>
             </CardContent>
           </Card>
@@ -385,7 +395,7 @@ export default function CatalogSettingsPage() {
       ) : null}
 
       <form onSubmit={handleSubmit} className="space-y-6">
-        <Card>
+        <Card className={CARD_MOBILE}>
           <CardHeader>
             <CardTitle>Configuración</CardTitle>
             <CardDescription>
@@ -491,7 +501,7 @@ export default function CatalogSettingsPage() {
           </CardContent>
         </Card>
 
-        <Card data-tour="catalog-visibility">
+        <Card className={CARD_MOBILE} data-tour="catalog-visibility">
           <CardHeader>
             <CardTitle>Visibilidad</CardTitle>
           </CardHeader>
@@ -532,13 +542,13 @@ export default function CatalogSettingsPage() {
         {saveError ? <p className="text-sm text-destructive">{saveError}</p> : null}
 
         {canManage ? (
-          <Button type="submit" variant="lime" disabled={saving} data-tour="catalog-save-button">
+          <Button type="submit" variant="lime" className="w-full sm:w-auto" disabled={saving} data-tour="catalog-save-button">
             {saving ? 'Guardando…' : 'Guardar catálogo'}
           </Button>
         ) : null}
       </form>
 
-      <Card data-tour="catalog-products-list">
+      <Card className={CARD_MOBILE} data-tour="catalog-products-list">
         <CardHeader>
           <CardTitle>Productos publicados</CardTitle>
           <CardDescription>Elegí qué productos se muestran en el catálogo público.</CardDescription>
@@ -558,9 +568,9 @@ export default function CatalogSettingsPage() {
           ) : (
             <ul className="divide-y divide-border">
               {products.map((product) => (
-                <li key={product.id} className="flex items-center gap-3 py-2.5">
+                <li key={product.id} className="flex items-center gap-2 py-2.5 sm:gap-3">
                   <ProductPickerRow
-                    className="flex-1"
+                    className="min-w-0 flex-1"
                     imageUrl={product.image_url}
                     name={product.name}
                     code={product.code}
@@ -571,9 +581,11 @@ export default function CatalogSettingsPage() {
                     variant={product.catalog_visible ? 'lime' : 'outline'}
                     disabled={!canManage || togglingId === product.id}
                     onClick={() => void toggleProductVisibility(product)}
+                    aria-label={product.catalog_visible ? 'Visible, ocultar del catálogo' : 'Oculto, mostrar en el catálogo'}
+                    className="shrink-0"
                   >
                     {product.catalog_visible ? <Eye className="size-4" /> : <EyeOff className="size-4" />}
-                    {product.catalog_visible ? 'Visible' : 'Oculto'}
+                    <span className="hidden sm:inline">{product.catalog_visible ? 'Visible' : 'Oculto'}</span>
                   </Button>
                 </li>
               ))}
@@ -599,8 +611,8 @@ function ToggleRow({
   disabled?: boolean;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-3">
-      <div>
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-border p-3 sm:gap-4">
+      <div className="min-w-0">
         <p className="text-sm font-medium">{label}</p>
         <p className="text-xs text-muted-foreground">{description}</p>
       </div>

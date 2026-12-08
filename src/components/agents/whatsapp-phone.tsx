@@ -176,6 +176,10 @@ export interface WhatsappPhoneProps {
   /** Extra chip inside the chat, under the messages (e.g. "pidió una persona"). */
   footerChip?: string;
   className?: string;
+  /** "bare" fills the real screen (no device frame, no fake status bar), for showing it on an actual phone. */
+  variant?: "framed" | "bare";
+  /** Makes the header's back arrow clickable (e.g. to leave full screen). */
+  onBack?: () => void;
 }
 
 /**
@@ -192,7 +196,10 @@ export function WhatsappPhone({
   composerNote,
   footerChip,
   className,
+  variant = "framed",
+  onBack,
 }: WhatsappPhoneProps) {
+  const bare = variant === "bare";
   const [text, setText] = useState("");
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -211,16 +218,29 @@ export function WhatsappPhone({
   return (
     <div
       className={cn(
-        "relative mx-auto w-full max-w-[390px] rounded-[54px] bg-[#1b1b1d] p-[11px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55),inset_0_0_0_2px_#3a3a3c]",
+        bare
+          ? "h-full w-full"
+          : "relative mx-auto w-full max-w-[390px] rounded-[54px] bg-[#1b1b1d] p-[11px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55),inset_0_0_0_2px_#3a3a3c]",
         className,
       )}
     >
-      <div className="flex h-[780px] max-h-[82dvh] flex-col overflow-hidden rounded-[44px] bg-white font-[system-ui,-apple-system,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]">
-        <StatusBar />
+      <div
+        className={cn(
+          "flex flex-col overflow-hidden bg-white font-[system-ui,-apple-system,'Segoe_UI',Roboto,Helvetica,Arial,sans-serif]",
+          bare ? "h-full pt-[env(safe-area-inset-top)]" : "h-[780px] max-h-[82dvh] rounded-[44px]",
+        )}
+      >
+        {bare ? null : <StatusBar />}
 
         {/* Chat header */}
         <div className="flex shrink-0 items-center gap-2 border-b border-black/5 bg-white px-2 pt-1 pb-2 text-[#111b21]">
-          <ChevronLeft className="size-7 shrink-0 text-[#111b21]" strokeWidth={2} aria-hidden="true" />
+          {onBack ? (
+            <button type="button" onClick={onBack} aria-label="Salir" className="-m-1 shrink-0 p-1">
+              <ChevronLeft className="size-7 text-[#111b21]" strokeWidth={2} aria-hidden="true" />
+            </button>
+          ) : (
+            <ChevronLeft className="size-7 shrink-0 text-[#111b21]" strokeWidth={2} aria-hidden="true" />
+          )}
           <Avatar name={businessName} imageUrl={businessAvatarUrl} />
           <div className="min-w-0 flex-1 leading-tight">
             <p className="flex items-center gap-1 truncate text-[16px] font-semibold">
@@ -296,7 +316,10 @@ export function WhatsappPhone({
         </div>
 
         {/* Composer */}
-        <div className="shrink-0 px-2 pt-1.5 pb-6" style={{ backgroundColor: WA.chatBg }}>
+        <div
+          className={cn("shrink-0 px-2 pt-1.5", bare ? "pb-[max(0.5rem,env(safe-area-inset-bottom))]" : "pb-6")}
+          style={{ backgroundColor: WA.chatBg }}
+        >
           {composerNote ? (
             <p className="rounded-full bg-white px-4 py-2.5 text-center text-[13px] text-[#667781]">{composerNote}</p>
           ) : (
@@ -343,7 +366,7 @@ export function WhatsappPhone({
               </button>
             </form>
           )}
-          <div className="mx-auto mt-3 h-[5px] w-[134px] rounded-full bg-black" aria-hidden="true" />
+          {bare ? null : <div className="mx-auto mt-3 h-[5px] w-[134px] rounded-full bg-black" aria-hidden="true" />}
         </div>
       </div>
     </div>

@@ -226,6 +226,7 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
   const [needsHuman, setNeedsHuman] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
   const [presenting, setPresenting] = useState(false);
+  const [presentingBare, setPresentingBare] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const businessName = agent.kind === "SALES" ? "PAMPA" : agent.ownerCompany.name;
@@ -249,8 +250,28 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
       if (event.key === "Escape") setPresenting(false);
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [presenting]);
+
+  function startPresenting() {
+    const mobile = window.matchMedia("(max-width: 640px)").matches;
+    setPresentingBare(mobile);
+    setPresenting(true);
+    // Real full screen hides the browser bars where allowed (Android, desktop); iPhone Safari ignores it.
+    if (mobile && document.fullscreenEnabled && !document.fullscreenElement) {
+      void document.documentElement.requestFullscreen?.().catch(() => undefined);
+    }
+  }
+
+  function stopPresenting() {
+    setPresenting(false);
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  }
 
   async function openConversation(conversation: AgentConversation) {
     setError(null);
@@ -319,6 +340,15 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     }
   }
 
+  const phoneProps = {
+    businessName,
+    messages: toPhoneMessages(messages, sending),
+    typing,
+    onSend: (text: string) => void send(text),
+    composerNote: readOnly ? "Conversación real de WhatsApp (solo lectura)" : undefined,
+    footerChip: needsHuman ? "El asistente derivó la conversación a una persona" : undefined,
+  };
+
   const phone = (
     <WhatsappPhone
       businessName={businessName}
@@ -334,12 +364,20 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
 
   const prompts = DEMO_PROMPTS[agent.kind] ?? DEMO_PROMPTS.SALES;
 
+  if (presenting && presentingBare) {
+    return (
+      <div className="fixed inset-0 z-[100] h-[100dvh] bg-white">
+        <WhatsappPhone {...phoneProps} variant="bare" onBack={stopPresenting} />
+      </div>
+    );
+  }
+
   if (presenting) {
     return (
       <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1f3b33,#0b1411_70%)] p-4">
         <button
           type="button"
-          onClick={() => setPresenting(false)}
+          onClick={stopPresenting}
           className="absolute top-4 right-4 rounded-full bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20"
         >
           Salir (Esc)
@@ -370,14 +408,15 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
         <Card>
           <CardHeader className="flex-row items-center justify-between space-y-0">
             <CardTitle className="text-sm">Demo en vivo</CardTitle>
-            <Button size="sm" variant="lime" onClick={() => setPresenting(true)}>
+            <Button size="sm" variant="lime" onClick={startPresenting}>
               Pantalla completa
             </Button>
           </CardHeader>
           <CardContent className="space-y-3">
             <p className="text-xs text-muted-foreground">
-              Escribís como si fueras el cliente. Pantalla completa sirve para
-              mostrarlo en una llamada.
+              Escribís como si fueras el cliente. En la compu, pantalla completa
+              sirve para mostrarlo en una llamada; en el celular queda igual a
+              WhatsApp para pasárselo al cliente (salís con la flecha ‹).
             </p>
             <label className="block space-y-1 text-xs">
               <span className="font-medium">Nombre del cliente (opcional)</span>

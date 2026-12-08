@@ -7,7 +7,7 @@ const links = [
   { href: "#producto", label: "Producto" },
   { href: "#tienda", label: "Tienda online" },
   { href: "#ia", label: "PAMPA IA" },
-  { href: "#plan", label: "Plan" },
+  { href: "#plan", label: "Precios" },
   { href: "#preguntas", label: "Preguntas" },
 ];
 

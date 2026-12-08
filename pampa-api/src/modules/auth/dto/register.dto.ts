@@ -21,7 +21,7 @@ import {
   type AppleBusinessProfile,
   type BusinessVertical,
 } from '../../core/companies/business-profile';
-import { CURRENT_TERMS_VERSION } from '../legal/terms-version';
+import { ACCEPTED_TERMS_VERSIONS } from '../legal/terms-version';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
@@ -85,7 +85,7 @@ export class RegisterDto {
   password!: string;
 
   /** Must match the Terms version currently published on the site. */
-  @IsIn([CURRENT_TERMS_VERSION], {
+  @IsIn(ACCEPTED_TERMS_VERSIONS, {
     message: 'Debés aceptar los Términos y la Política de privacidad vigentes.',
   })
   acceptedTermsVersion!: string;

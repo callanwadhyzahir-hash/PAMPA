@@ -59,7 +59,9 @@ Qué incluye:
 Qué NO incluye hoy:
 - Facturación electrónica ARCA/AFIP (todavía no está disponible).
 
-Precio: $55.000 por mes, pago por adelantado. Para más detalles comerciales, una persona del equipo se contacta.
+Precios (finales, en pesos, pago mensual por adelantado, sin permanencia, sin prueba gratis):
+- PAMPA: $55.000 por mes.
+- PAMPA + Asistente de WhatsApp: $175.000 por mes, más $150.000 de alta por única vez. El asistente responde por el WhatsApp del negocio las 24 horas con su stock y precios reales, manda links de compra y deja que una persona tome la conversación desde PAMPA. Incluye hasta 1.000 conversaciones por mes. Requiere que el negocio verifique su cuenta en Meta; los mensajes que inicia el negocio los cobra Meta aparte.
 
 Cómo empezar: la persona se registra en https://pampa-erp.com y el equipo de PAMPA activa la cuenta.
 

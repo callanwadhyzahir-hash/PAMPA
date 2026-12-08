@@ -1,14 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
-  Bot,
   CheckCircle2,
   MessageCircle,
   Plus,
   RotateCcw,
   Save,
-  Send,
   UserRound,
   Users,
 } from "lucide-react";
@@ -17,6 +15,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/pampa-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WhatsappPhone, type PhoneMessage } from "@/components/agents/whatsapp-phone";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
@@ -185,17 +184,51 @@ function CreateAgentCard({
   );
 }
 
+const DEMO_PROMPTS: Record<AgentKind, string[]> = {
+  STORE: [
+    "Hola! ¿Tienen iPhone 15 Pro?",
+    "¿Cuánto sale el cargador de 20W?",
+    "¿Tienen usados con buena batería?",
+    "¿Hacen envíos al interior?",
+    "¿Puedo entregar mi iPhone como parte de pago?",
+    "Quiero hablar con una persona",
+  ],
+  SALES: [
+    "Hola, ¿qué es PAMPA?",
+    "Tengo una tienda de iPhone en Córdoba",
+    "¿Cuánto cuesta?",
+    "¿El bot de WhatsApp responde con mi stock?",
+    "¿Tiene facturación electrónica?",
+    "Quiero que me llamen",
+  ],
+};
+
+function toPhoneMessages(messages: AgentMessage[], pending: boolean): PhoneMessage[] {
+  const lastUserIndex = messages.map((message) => message.role).lastIndexOf("user");
+  return messages.map((message, index) => ({
+    id: `${index}-${message.createdAt}`,
+    from: message.role === "user" ? "me" : "them",
+    text: message.content,
+    at: new Date(message.createdAt),
+    // The message waiting for an answer shows grey ticks; answered ones turn blue.
+    status: pending && index === lastUserIndex ? "delivered" : "read",
+  }));
+}
+
 function SimulatorTab({ agent }: { agent: AgentConfig }) {
   const [conversations, setConversations] = useState<AgentConversation[]>([]);
   const [contactKey, setContactKey] = useState(newContactKey);
+  const [contactName, setContactName] = useState("");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AgentMessage[]>([]);
-  const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [typing, setTyping] = useState(false);
   const [needsHuman, setNeedsHuman] = useState(false);
   const [readOnly, setReadOnly] = useState(false);
+  const [presenting, setPresenting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+
+  const businessName = agent.kind === "SALES" ? "PAMPA" : agent.ownerCompany.name;
 
   const loadConversations = useCallback(async () => {
     const all = await agentsAdminService.conversations(agent.id);
@@ -211,12 +244,18 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
   }, [loadConversations]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, sending]);
+    if (!presenting) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setPresenting(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [presenting]);
 
   async function openConversation(conversation: AgentConversation) {
     setError(null);
     setContactKey(conversation.contactKey);
+    setContactName(conversation.contactName ?? "");
     setConversationId(conversation.id);
     setNeedsHuman(conversation.needsHuman);
     setReadOnly(conversation.channel === "WHATSAPP");
@@ -246,174 +285,187 @@ function SimulatorTab({ agent }: { agent: AgentConfig }) {
     void loadConversations().catch(() => undefined);
   }
 
-  async function send() {
-    const message = text.trim();
-    if (!message || sending) return;
-    setText("");
+  async function send(message: string) {
+    if (!message.trim() || sending || readOnly) return;
     setError(null);
     setSending(true);
     setMessages((current) => [
       ...current,
-      { role: "user", content: message, createdAt: new Date().toISOString() },
+      { role: "user", content: message.trim(), createdAt: new Date().toISOString() },
     ]);
+    // Like the real app: a beat before the business starts typing.
+    const typingTimer = window.setTimeout(() => setTyping(true), 700);
     try {
       const result = await agentsAdminService.sendSimulatorMessage(agent.id, {
         contactKey,
-        text: message,
+        contactName: contactName.trim() || undefined,
+        text: message.trim(),
       });
       setConversationId(result.conversationId);
       setNeedsHuman(result.needsHuman);
-      setMessages((current) => [
-        ...current,
-        {
-          role: "assistant",
-          content: result.reply,
-          createdAt: new Date().toISOString(),
-        },
-      ]);
+      if (result.reply) {
+        setMessages((current) => [
+          ...current,
+          { role: "assistant", content: result.reply, createdAt: new Date().toISOString() },
+        ]);
+      }
       void loadConversations().catch(() => undefined);
     } catch (reason) {
       setError(errorMessage(reason));
     } finally {
+      window.clearTimeout(typingTimer);
+      setTyping(false);
       setSending(false);
     }
   }
 
-  return (
-    <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
-      <Card className="h-fit">
-        <CardHeader className="flex-row items-center justify-between space-y-0">
-          <CardTitle className="text-sm">Conversaciones</CardTitle>
-          <Button size="sm" variant="outline" onClick={startNew}>
-            <Plus className="size-4" /> Nuevo
-          </Button>
-        </CardHeader>
-        <CardContent className="space-y-1">
-          {conversations.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Todavía no hay conversaciones.
-            </p>
-          ) : (
-            conversations.map((conversation) => (
-              <button
-                key={conversation.id}
-                type="button"
-                onClick={() => void openConversation(conversation)}
-                className={cn(
-                  "flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
-                  conversation.id === conversationId && "bg-muted",
-                )}
-              >
-                <span className="truncate">
-                  {conversation.contactName ?? conversation.contactKey}
-                </span>
-                <span className="flex items-center gap-1">
-                  {conversation.channel === "WHATSAPP" ? (
-                    <Badge variant="success">WA</Badge>
-                  ) : null}
-                  {conversation.needsHuman ? (
-                    <Badge variant="danger">Humano</Badge>
-                  ) : null}
-                  {conversation.leadStatus ? (
-                    <Badge variant="info">Lead</Badge>
-                  ) : null}
-                </span>
-              </button>
-            ))
-          )}
-        </CardContent>
-      </Card>
+  const phone = (
+    <WhatsappPhone
+      businessName={businessName}
+      messages={toPhoneMessages(messages, sending)}
+      typing={typing}
+      onSend={(text) => void send(text)}
+      composerNote={
+        readOnly ? "Conversación real de WhatsApp (solo lectura)" : undefined
+      }
+      footerChip={needsHuman ? "El asistente derivó la conversación a una persona" : undefined}
+    />
+  );
 
-      <Card className="flex h-[640px] flex-col overflow-hidden">
-        <div className="flex items-center justify-between border-b bg-emerald-700 px-4 py-3 text-white">
-          <div className="flex items-center gap-2">
-            <span className="flex size-8 items-center justify-center rounded-full bg-white/20">
-              <Bot className="size-4" />
-            </span>
-            <div className="leading-tight">
-              <p className="text-sm font-semibold">{agent.name}</p>
-              <p className="text-xs text-white/70">
-                {readOnly ? "WhatsApp" : "Simulador"} · {contactKey}
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            className="text-white hover:bg-white/15 hover:text-white"
-            disabled={readOnly}
-            onClick={() => void reset()}
-          >
-            <RotateCcw className="size-4" /> Reiniciar
-          </Button>
-        </div>
-        <div className="flex-1 space-y-2 overflow-y-auto bg-[#efeae2] p-4 dark:bg-zinc-900">
-          {messages.length === 0 ? (
-            <p className="mx-auto mt-10 max-w-sm text-center text-sm text-muted-foreground">
-              Escribí como si fueras un prospecto que llega por WhatsApp. Ej:
-              &quot;Hola, tengo una tienda de iPhone, ¿qué es PAMPA?&quot;
-            </p>
-          ) : null}
-          {messages.map((message, index) => (
-            <div
-              key={index}
-              className={cn(
-                "flex",
-                message.role === "user" ? "justify-end" : "justify-start",
-              )}
-            >
-              <div
-                className={cn(
-                  "max-w-[80%] whitespace-pre-wrap rounded-lg px-3 py-2 text-sm shadow-sm",
-                  message.role === "user"
-                    ? "bg-[#d9fdd3] text-zinc-900 dark:bg-emerald-900 dark:text-zinc-50"
-                    : "bg-white text-zinc-900 dark:bg-zinc-800 dark:text-zinc-50",
-                )}
+  const prompts = DEMO_PROMPTS[agent.kind] ?? DEMO_PROMPTS.SALES;
+
+  if (presenting) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 overflow-y-auto bg-[radial-gradient(ellipse_at_top,#1f3b33,#0b1411_70%)] p-4">
+        <button
+          type="button"
+          onClick={() => setPresenting(false)}
+          className="absolute top-4 right-4 rounded-full bg-white/10 px-4 py-2 text-sm text-white hover:bg-white/20"
+        >
+          Salir (Esc)
+        </button>
+        {phone}
+        {!readOnly ? (
+          <div className="flex max-w-3xl flex-wrap justify-center gap-2">
+            {prompts.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                disabled={sending}
+                onClick={() => void send(prompt)}
+                className="rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs text-white transition-colors hover:bg-white/20 disabled:opacity-50"
               >
-                {message.content}
+                {prompt}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+      <div className="space-y-4">
+        <Card>
+          <CardHeader className="flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm">Demo en vivo</CardTitle>
+            <Button size="sm" variant="lime" onClick={() => setPresenting(true)}>
+              Pantalla completa
+            </Button>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <p className="text-xs text-muted-foreground">
+              Escribís como si fueras el cliente. Pantalla completa sirve para
+              mostrarlo en una llamada.
+            </p>
+            <label className="block space-y-1 text-xs">
+              <span className="font-medium">Nombre del cliente (opcional)</span>
+              <Input
+                value={contactName}
+                onChange={(event) => setContactName(event.target.value)}
+                placeholder="Ej: Martín"
+                maxLength={120}
+                disabled={readOnly}
+              />
+            </label>
+            <div className="space-y-1.5">
+              <p className="text-xs font-medium">Mensajes sugeridos</p>
+              <div className="flex flex-wrap gap-1.5">
+                {prompts.map((prompt) => (
+                  <button
+                    key={prompt}
+                    type="button"
+                    disabled={sending || readOnly}
+                    onClick={() => void send(prompt)}
+                    className="rounded-full border border-border px-2.5 py-1 text-left text-xs hover:bg-muted disabled:opacity-50"
+                  >
+                    {prompt}
+                  </button>
+                ))}
               </div>
             </div>
-          ))}
-          {sending ? (
-            <p className="text-xs text-muted-foreground">
-              {agent.name} está escribiendo…
-            </p>
-          ) : null}
-          {needsHuman ? (
-            <p className="mx-auto w-fit rounded-md bg-amber-100 px-3 py-1 text-xs text-amber-900">
-              El agente pidió que una persona tome esta conversación.
-            </p>
-          ) : null}
-          <div ref={bottomRef} />
-        </div>
-        {error ? (
-          <p className="border-t px-4 py-2 text-sm text-destructive">{error}</p>
-        ) : null}
-        {readOnly ? (
-          <p className="border-t p-3 text-sm text-muted-foreground">
-            Conversación real de WhatsApp: solo lectura. El agente responde solo
-            desde el número conectado.
-          </p>
-        ) : (
-          <form
-            className="flex gap-2 border-t p-3"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send();
-            }}
-          >
-            <Input
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="Escribí un mensaje"
-              maxLength={2000}
-            />
-            <Button type="submit" disabled={!text.trim() || sending}>
-              <Send className="size-4" />
-            </Button>
-          </form>
-        )}
-      </Card>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={startNew}>
+                <Plus className="size-4" /> Nuevo chat
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={readOnly || messages.length === 0}
+                onClick={() => void reset()}
+              >
+                <RotateCcw className="size-4" /> Reiniciar
+              </Button>
+            </div>
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-sm">Conversaciones</CardTitle>
+          </CardHeader>
+          <CardContent className="max-h-80 space-y-1 overflow-y-auto">
+            {conversations.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                Todavía no hay conversaciones.
+              </p>
+            ) : (
+              conversations.map((conversation) => (
+                <button
+                  key={conversation.id}
+                  type="button"
+                  onClick={() => void openConversation(conversation)}
+                  className={cn(
+                    "flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted",
+                    conversation.id === conversationId && "bg-muted",
+                  )}
+                >
+                  <span className="truncate">
+                    {conversation.contactName ?? conversation.contactKey}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1">
+                    {conversation.channel === "WHATSAPP" ? (
+                      <Badge variant="success">WA</Badge>
+                    ) : null}
+                    {conversation.needsHuman ? (
+                      <Badge variant="danger">Humano</Badge>
+                    ) : null}
+                    {conversation.leadStatus ? (
+                      <Badge variant="info">Lead</Badge>
+                    ) : null}
+                  </span>
+                </button>
+              ))
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="rounded-2xl bg-[radial-gradient(ellipse_at_top,#1f3b33,#0b1411_75%)] px-3 py-8 sm:px-6">
+        {phone}
+      </div>
     </div>
   );
 }

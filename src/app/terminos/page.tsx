@@ -2,6 +2,7 @@ import Link from "next/link";
 
 import { ContactEmail, LegalDocument, LegalList, LegalSection } from "@/components/legal/legal-document";
 import { LEGAL, legalHolder } from "@/lib/legal";
+import { formatArs, PRICING } from "@/lib/pricing";
 
 export const metadata = {
   title: "Términos y Condiciones | PAMPA",
@@ -33,6 +34,10 @@ export default function TermsPage() {
           mejorarse, cambiar o agregarse con el tiempo. El servicio incluye soporte personalizado por los canales
           informados al Cliente.
         </p>
+        <p>
+          Como servicio adicional, el Cliente puede contratar el Asistente de WhatsApp, que responde a sus clientes
+          desde el número de WhatsApp del Cliente (punto 12).
+        </p>
       </LegalSection>
 
       <LegalSection title="3. Cuenta y usuarios">
@@ -48,7 +53,8 @@ export default function TermsPage() {
       <LegalSection title="4. Precio y forma de pago">
         <LegalList
           items={[
-            "El servicio se contrata como suscripción mensual. El precio es el informado al Cliente al momento de contratar, por escrito (propuesta comercial, correo o mensaje). Salvo que se indique lo contrario, el precio informado es final.",
+            `El servicio se contrata como suscripción mensual. Precios vigentes, finales y en pesos: plan PAMPA, ${formatArs(PRICING.erpMonthly)} por mes; plan PAMPA + Asistente de WhatsApp, ${formatArs(PRICING.agentPlanMonthly)} por mes, más un cargo de alta de ${formatArs(PRICING.agentSetup)} por única vez.`,
+            "Si PAMPA acuerda por escrito con el Cliente un precio distinto (por ejemplo, una bonificación), rige ese precio por el plazo acordado.",
             "La suscripción se abona por mes adelantado, al inicio de cada período mensual, por los medios de pago que PAMPA informe.",
             "No hay permanencia mínima: el Cliente puede dar de baja el servicio cuando quiera (punto 7).",
             "PAMPA puede modificar el precio avisando al Cliente por correo electrónico con al menos 30 días de anticipación. Si el Cliente no está de acuerdo, puede dar de baja el servicio antes de que el nuevo precio entre en vigencia.",
@@ -120,7 +126,22 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="12. Uso aceptable">
+      <LegalSection title="12. Asistente de WhatsApp">
+        <LegalList
+          items={[
+            "El Asistente de WhatsApp se contrata solo junto con el plan PAMPA. Responde con inteligencia artificial los mensajes que los clientes del Cliente envían a su número, usando la información que el Cliente carga en PAMPA (catálogo publicado, precios, disponibilidad y los textos de conocimiento acordados).",
+            "El número, la cuenta de WhatsApp Business y la app de Meta son del Cliente y quedan a su nombre. El Cliente debe aceptar y cumplir las condiciones y políticas de Meta y WhatsApp (incluida la prohibición de enviar mensajes no solicitados) y verificar su negocio ante Meta. PAMPA no responde por bloqueos, límites, suspensiones ni rechazos de verificación decididos por Meta.",
+            `El cargo de alta cubre la configuración y puesta en marcha. La mensualidad del plan con asistente empieza a correr el día en que el número queda funcionando; hasta entonces rige el precio del plan PAMPA.`,
+            `El plan incluye hasta ${PRICING.agentConversationsIncluded.toLocaleString("es-AR")} conversaciones por mes. Si se superan, el asistente sigue funcionando ese mes y PAMPA avisa al Cliente para acordar un plan acorde a su volumen.`,
+            "Los cargos de Meta por mensajes que inicia el negocio (plantillas) no están incluidos: Meta los factura directamente al Cliente en su cuenta.",
+            "Las respuestas generadas con inteligencia artificial pueden contener errores. El asistente no confirma pagos, reservas, envíos ni descuentos y deriva a una persona del Cliente cuando hace falta. El Cliente es responsable de revisar las conversaciones, de la información que carga y de lo que ofrece a sus clientes.",
+            "Respecto de los datos personales de quienes escriben al número, el Cliente es el responsable de la base de datos y PAMPA actúa como encargado del tratamiento: los usa solo para operar el asistente, según las instrucciones del Cliente y la Política de privacidad. Las conversaciones se conservan 90 días y luego se eliminan.",
+            "El Cliente puede dar de baja solo el asistente y conservar el plan PAMPA, con el mismo aviso y efecto que la baja del servicio (punto 7). El cargo de alta no se reintegra, salvo lo previsto en el punto 6.",
+          ]}
+        />
+      </LegalSection>
+
+      <LegalSection title="13. Uso aceptable">
         <p>El Cliente se compromete a no:</p>
         <LegalList
           items={[
@@ -133,7 +154,7 @@ export default function TermsPage() {
         <p>PAMPA puede suspender cuentas que incumplan estas reglas, con aviso previo salvo urgencia.</p>
       </LegalSection>
 
-      <LegalSection title="13. Disponibilidad y soporte">
+      <LegalSection title="14. Disponibilidad y soporte">
         <p>
           PAMPA trabaja para que el servicio esté disponible de forma continua, pero puede haber interrupciones por
           mantenimiento, actualizaciones o fallas de proveedores externos. Cuando sea posible, los mantenimientos
@@ -141,7 +162,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="14. Responsabilidad">
+      <LegalSection title="15. Responsabilidad">
         <p>
           En la medida permitida por la ley, PAMPA no responde por lucro cesante, pérdida de ventas ni daños indirectos,
           ni por fallas de servicios de terceros (Mercado Pago, transportistas, proveedores de internet, etc.). La
@@ -150,7 +171,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="15. Propiedad intelectual">
+      <LegalSection title="16. Propiedad intelectual">
         <p>
           El software, la marca PAMPA y sus diseños pertenecen a su titular. La suscripción otorga al Cliente un derecho
           de uso personal, no exclusivo e intransferible mientras esté vigente. El Cliente conserva todos los derechos
@@ -158,7 +179,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="16. Cambios en estos Términos">
+      <LegalSection title="17. Cambios en estos Términos">
         <p>
           PAMPA puede actualizar estos Términos. Los cambios relevantes se avisarán por correo electrónico con al menos
           30 días de anticipación. Si el Cliente no está de acuerdo, puede dar de baja el servicio; si continúa usándolo
@@ -166,7 +187,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="17. Ley aplicable y jurisdicción">
+      <LegalSection title="18. Ley aplicable y jurisdicción">
         <p>
           Estos Términos se rigen por las leyes de la República Argentina. Ante cualquier controversia, las partes se
           someten a los tribunales ordinarios de {LEGAL.jurisdiction}, sin perjuicio de los derechos que la ley reconoce
@@ -174,7 +195,7 @@ export default function TermsPage() {
         </p>
       </LegalSection>
 
-      <LegalSection title="18. Contacto">
+      <LegalSection title="19. Contacto">
         <p>
           Consultas sobre estos Términos: <ContactEmail />. Versión {LEGAL.termsVersion}.
         </p>

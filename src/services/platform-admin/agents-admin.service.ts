@@ -5,6 +5,7 @@ interface ApiEnvelope<T> {
 }
 
 export type LeadStatus = "NEW" | "CONTACTED" | "WON" | "LOST";
+export type AgentKind = "SALES" | "STORE";
 
 export interface AgentCompanyRef {
   id: string;
@@ -15,11 +16,15 @@ export interface AgentConfig {
   id: string;
   name: string;
   isActive: boolean;
+  kind: AgentKind;
   tone: string;
   knowledge: string;
   ownerCompany: AgentCompanyRef;
   demoCompany: AgentCompanyRef | null;
   whatsappPhoneNumberId: string | null;
+  whatsappWabaId: string | null;
+  hasOwnAccessToken: boolean;
+  hasOwnAppSecret: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,8 +53,18 @@ export interface AgentConversation {
   leadStatus: LeadStatus | null;
 }
 
+export interface WhatsappCheckResult {
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  nameStatus: string | null;
+  qualityRating: string | null;
+  codeVerificationStatus: string | null;
+  subscribed: boolean;
+  usingOwnCredentials: boolean;
+}
+
 export interface AgentMessage {
-  role: "user" | "assistant";
+  role: "user" | "assistant" | "human";
   content: string;
   createdAt: string;
 }
@@ -80,7 +95,7 @@ export const agentsAdminService = {
     return (await apiFetch<ApiEnvelope<AgentSummary[]>>(base)).data;
   },
 
-  async create(input: { ownerCompanyId: string; name: string }) {
+  async create(input: { ownerCompanyId: string; name: string; kind: AgentKind }) {
     return (
       await apiFetch<ApiEnvelope<AgentConfig>>(base, {
         method: "POST",
@@ -99,6 +114,10 @@ export const agentsAdminService = {
       knowledge: string;
       demoCompanyId: string | null;
       whatsappPhoneNumberId: string | null;
+      kind: AgentKind;
+      whatsappWabaId: string | null;
+      whatsappAccessToken: string | null;
+      whatsappAppSecret: string | null;
     }>,
   ) {
     return (
@@ -106,6 +125,14 @@ export const agentsAdminService = {
         method: "PATCH",
         headers: json,
         body: JSON.stringify(input),
+      })
+    ).data;
+  },
+
+  async checkWhatsapp(id: string) {
+    return (
+      await apiFetch<ApiEnvelope<WhatsappCheckResult>>(`${base}/${id}/whatsapp/check`, {
+        method: "POST",
       })
     ).data;
   },

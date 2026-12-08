@@ -4,7 +4,9 @@ import { ConfigService } from '@nestjs/config';
 /**
  * WhatsApp Cloud API settings, read once at boot. Missing values never break
  * the boot: the webhook just refuses to verify/answer until they are set.
- * The access token only lives in this class — never logged or returned.
+ * These are PAMPA's own app values; a client agent brings its own token and
+ * app secret (encrypted on the agent row, see WhatsappCredentialsService).
+ * Tokens are never logged or returned.
  */
 @Injectable()
 export class WhatsappConfigService {
@@ -20,14 +22,8 @@ export class WhatsappConfigService {
     this.graphVersion = config.get<string>('WHATSAPP_GRAPH_VERSION') || 'v25.0';
   }
 
-  get canSend(): boolean {
-    return Boolean(this.accessToken);
-  }
-
-  requireAccessToken(): string {
-    if (!this.accessToken) {
-      throw new Error('WHATSAPP_ACCESS_TOKEN is not configured.');
-    }
+  /** PAMPA's own token, used by agents without client credentials. */
+  get globalAccessToken(): string | undefined {
     return this.accessToken;
   }
 }

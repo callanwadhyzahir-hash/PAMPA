@@ -37,20 +37,39 @@ export class WhatsappSendError extends Error {
   constructor(
     readonly status: number,
     readonly code?: number,
+    /** Meta's own error text — safe to show an admin, never contains the token. */
+    readonly metaMessage?: string,
   ) {
-    super(`WhatsApp send failed (status ${status}, code ${code ?? 'n/a'})`);
+    super(`WhatsApp request failed (status ${status}, code ${code ?? 'n/a'})`);
   }
 }
 
+export interface WhatsappPhoneInfo {
+  displayPhoneNumber: string | null;
+  verifiedName: string | null;
+  nameStatus: string | null;
+  qualityRating: string | null;
+  codeVerificationStatus: string | null;
+}
+
+/**
+ * Thin Cloud API client. Every call takes the access token explicitly: each
+ * agent sends with its own client's token (or PAMPA's global one).
+ */
 @Injectable()
 export class WhatsappClient {
   private readonly logger = new Logger(WhatsappClient.name);
 
   constructor(private readonly config: WhatsappConfigService) {}
 
-  async sendText(phoneNumberId: string, waId: string, text: string) {
+  async sendText(
+    accessToken: string,
+    phoneNumberId: string,
+    waId: string,
+    text: string,
+  ) {
     for (const body of splitWhatsappText(text)) {
-      await this.post(phoneNumberId, {
+      await this.post(accessToken, `${phoneNumberId}/messages`, {
         messaging_product: 'whatsapp',
         recipient_type: 'individual',
         to: toWhatsappRecipient(waId),
@@ -61,9 +80,13 @@ export class WhatsappClient {
   }
 
   /** Blue ticks + typing indicator while the agent thinks. Best effort. */
-  async markRead(phoneNumberId: string, messageId: string) {
+  async markRead(
+    accessToken: string,
+    phoneNumberId: string,
+    messageId: string,
+  ) {
     try {
-      await this.post(phoneNumberId, {
+      await this.post(accessToken, `${phoneNumberId}/messages`, {
         messaging_product: 'whatsapp',
         status: 'read',
         message_id: messageId,
@@ -74,26 +97,72 @@ export class WhatsappClient {
     }
   }
 
-  private async post(phoneNumberId: string, payload: unknown) {
-    const response = await fetch(
-      `https://graph.facebook.com/${this.config.graphVersion}/${encodeURIComponent(phoneNumberId)}/messages`,
-      {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.config.requireAccessToken()}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(15_000),
+  /** Reads the number's public profile — doubles as a token check. */
+  async getPhoneNumber(
+    accessToken: string,
+    phoneNumberId: string,
+  ): Promise<WhatsappPhoneInfo> {
+    const fields =
+      'display_phone_number,verified_name,name_status,quality_rating,code_verification_status';
+    const body = (await this.request(
+      accessToken,
+      'GET',
+      `${phoneNumberId}?fields=${fields}`,
+    )) as Record<string, unknown>;
+    const text = (key: string) =>
+      typeof body[key] === 'string' ? body[key] : null;
+    return {
+      displayPhoneNumber: text('display_phone_number'),
+      verifiedName: text('verified_name'),
+      nameStatus: text('name_status'),
+      qualityRating: text('quality_rating'),
+      codeVerificationStatus: text('code_verification_status'),
+    };
+  }
+
+  /** Subscribes the token's app to the WABA so its webhook gets messages. */
+  async subscribeApp(accessToken: string, wabaId: string) {
+    await this.post(accessToken, `${wabaId}/subscribed_apps`, {});
+  }
+
+  private post(accessToken: string, path: string, payload: unknown) {
+    return this.request(accessToken, 'POST', path, payload);
+  }
+
+  private async request(
+    accessToken: string,
+    method: 'GET' | 'POST',
+    path: string,
+    payload?: unknown,
+  ): Promise<unknown> {
+    const [resource, query] = path.split('?');
+    const url = `https://graph.facebook.com/${this.config.graphVersion}/${resource
+      .split('/')
+      .map(encodeURIComponent)
+      .join('/')}${query ? `?${query}` : ''}`;
+    const response = await fetch(url, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        ...(payload === undefined
+          ? {}
+          : { 'Content-Type': 'application/json' }),
       },
-    );
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const body = (await response.json().catch(() => null)) as {
+      error?: { code?: number; message?: string };
+    } | null;
     if (!response.ok) {
-      const body = (await response.json().catch(() => null)) as {
-        error?: { code?: number };
-      } | null;
-      const error = new WhatsappSendError(response.status, body?.error?.code);
+      const error = new WhatsappSendError(
+        response.status,
+        body?.error?.code,
+        body?.error?.message,
+      );
       this.logger.warn(error.message);
       throw error;
     }
+    return body;
   }
 }

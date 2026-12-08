@@ -11,6 +11,7 @@ import {
 } from 'class-validator';
 
 export const LEAD_STATUSES = ['NEW', 'CONTACTED', 'WON', 'LOST'] as const;
+export const AGENT_KINDS = ['SALES', 'STORE'] as const;
 
 export class CreateAgentDto {
   @IsUUID()
@@ -20,6 +21,11 @@ export class CreateAgentDto {
   @MinLength(2)
   @MaxLength(80)
   name!: string;
+
+  /** SALES = PAMPA's own sales bot; STORE = a client store's bot (default texts + catalog search). */
+  @IsOptional()
+  @IsIn(AGENT_KINDS)
+  kind?: (typeof AGENT_KINDS)[number];
 }
 
 export class UpdateAgentDto {
@@ -53,6 +59,30 @@ export class UpdateAgentDto {
   @ValidateIf((_, value) => value !== null)
   @Matches(/^\d{5,40}$/)
   whatsappPhoneNumberId?: string | null;
+
+  @IsOptional()
+  @IsIn(AGENT_KINDS)
+  kind?: (typeof AGENT_KINDS)[number];
+
+  /** Client's WhatsApp Business Account id. null clears it. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @Matches(/^\d{5,40}$/)
+  whatsappWabaId?: string | null;
+
+  /** Client's permanent system-user token. Write-only; null = use PAMPA's global token. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{20,1000}$/)
+  whatsappAccessToken?: string | null;
+
+  /** Client app's secret. Write-only; null = use PAMPA's global app secret. */
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @Matches(/^[A-Za-z0-9]{16,128}$/)
+  whatsappAppSecret?: string | null;
 }
 
 export class SimulatorMessageDto {

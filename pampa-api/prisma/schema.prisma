@@ -1262,43 +1262,55 @@ model device_warranty {
 /// historial de agent_message es la única conversación que PAMPA persiste
 /// (retención 90 días) — ver docs/pampa-agents.md.
 model agent {
-  id                       String               @id(map: "pk_agent") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  owner_company_id         String               @db.Uuid
-  name                     String               @db.VarChar(80)
-  is_active                Boolean              @default(true)
-  tone                     String               @default("") @db.VarChar(1000)
-  knowledge                String               @default("") @db.Text
+  id                        String               @id(map: "pk_agent") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  owner_company_id          String               @db.Uuid
+  name                      String               @db.VarChar(80)
+  is_active                 Boolean              @default(true)
+  tone                      String               @default("") @db.VarChar(1000)
+  knowledge                 String               @default("") @db.Text
   /// Empresa cuyos datos (solo lectura) se usan en el modo DEMO.
-  demo_company_id          String?              @db.Uuid
+  demo_company_id           String?              @db.Uuid
   /// WhatsApp Cloud API phone_number_id que atiende este agente.
-  whatsapp_phone_number_id String?              @unique(map: "uq_agent_whatsapp_phone_number") @db.VarChar(40)
-  created_at               DateTime             @default(now()) @db.Timestamptz(6)
-  updated_at               DateTime             @default(now()) @db.Timestamptz(6)
-  owner_company            company              @relation("agent_owner", fields: [owner_company_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_owner_company")
-  demo_company             company?             @relation("agent_demo", fields: [demo_company_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agent_demo_company")
-  conversations            agent_conversation[]
-  leads                    agent_lead[]
+  whatsapp_phone_number_id  String?              @unique(map: "uq_agent_whatsapp_phone_number") @db.VarChar(40)
+  /// 'SALES' (bot comercial de PAMPA) | 'STORE' (bot de la tienda de un cliente, con búsqueda en su catálogo).
+  kind                      String               @default("SALES") @db.VarChar(10)
+  /// WhatsApp Business Account del cliente (para suscribir la app al webhook).
+  whatsapp_waba_id          String?              @db.VarChar(40)
+  /// Token permanente del usuario del sistema del cliente, cifrado (AES-256-GCM, AGENTS_ENCRYPTION_KEY). null = token global.
+  whatsapp_access_token_enc String?              @db.Text
+  /// Clave secreta de la app de Meta del cliente, cifrada. null = WHATSAPP_APP_SECRET global.
+  whatsapp_app_secret_enc   String?              @db.Text
+  created_at                DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime             @default(now()) @db.Timestamptz(6)
+  owner_company             company              @relation("agent_owner", fields: [owner_company_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_owner_company")
+  demo_company              company?             @relation("agent_demo", fields: [demo_company_id], references: [id], onDelete: SetNull, onUpdate: NoAction, map: "fk_agent_demo_company")
+  conversations             agent_conversation[]
+  leads                     agent_lead[]
 
   @@index([owner_company_id], map: "idx_agent_owner_company")
 }
 
 model agent_conversation {
-  id              String          @id(map: "pk_agent_conversation") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  agent_id        String          @db.Uuid
+  id                   String          @id(map: "pk_agent_conversation") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  agent_id             String          @db.Uuid
   /// 'SIMULATOR' | 'WHATSAPP'
-  channel         String          @db.VarChar(20)
+  channel              String          @db.VarChar(20)
   /// Teléfono (WhatsApp) o id del contacto simulado.
-  contact_key     String          @db.VarChar(120)
-  contact_name    String?         @db.VarChar(120)
+  contact_key          String          @db.VarChar(120)
+  contact_name         String?         @db.VarChar(120)
   /// 'SALES' | 'DEMO'
-  mode            String          @default("SALES") @db.VarChar(10)
-  demo_vertical   String?         @db.VarChar(30)
-  needs_human     Boolean         @default(false)
-  last_message_at DateTime        @default(now()) @db.Timestamptz(6)
-  created_at      DateTime        @default(now()) @db.Timestamptz(6)
-  agent           agent           @relation(fields: [agent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_conversation_agent")
-  messages        agent_message[]
-  leads           agent_lead[]
+  mode                 String          @default("SALES") @db.VarChar(10)
+  demo_vertical        String?         @db.VarChar(30)
+  needs_human          Boolean         @default(false)
+  /// Una persona tomó la conversación desde la bandeja: el bot guarda los mensajes pero no responde.
+  bot_paused           Boolean         @default(false)
+  /// Último mensaje del contacto (ventana de 24 h de WhatsApp para responder sin plantilla).
+  last_user_message_at DateTime?       @db.Timestamptz(6)
+  last_message_at      DateTime        @default(now()) @db.Timestamptz(6)
+  created_at           DateTime        @default(now()) @db.Timestamptz(6)
+  agent                agent           @relation(fields: [agent_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "fk_agent_conversation_agent")
+  messages             agent_message[]
+  leads                agent_lead[]
 
   @@unique([agent_id, channel, contact_key], map: "uq_agent_conversation_contact")
   @@index([agent_id, last_message_at], map: "idx_agent_conversation_agent_last")
@@ -1307,7 +1319,7 @@ model agent_conversation {
 model agent_message {
   id              String             @id(map: "pk_agent_message") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   conversation_id String             @db.Uuid
-  /// 'user' | 'assistant'
+  /// 'user' | 'assistant' | 'human' (respuesta manual desde la bandeja)
   role            String             @db.VarChar(12)
   content         String             @db.Text
   /// Id del mensaje en el canal (wamid de WhatsApp) — evita responder dos veces un reintento del webhook.

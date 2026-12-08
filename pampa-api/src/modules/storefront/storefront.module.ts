@@ -36,6 +36,7 @@ import { TradeInAdminController } from './trade-in/trade-in-admin.controller';
     EnviaClient,
   ],
   exports: [
+    StorefrontService,
     StorefrontCheckoutService,
     StorefrontDevicesService,
     CatalogOrderNotifier,

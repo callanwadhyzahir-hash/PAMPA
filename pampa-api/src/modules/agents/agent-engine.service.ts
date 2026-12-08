@@ -2,8 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { AiGatewayService } from '../ai/gateway/ai-gateway.service';
 import { buildAgentSystemPrompt } from './agent-system-prompt';
+import { AgentCatalogService } from './agent-catalog.service';
 import {
   buildAgentTools,
+  buildCatalogTool,
   type AgentTool,
   type AgentToolContext,
 } from './agent-tools';
@@ -23,9 +25,14 @@ export interface IncomingMessage {
   externalId?: string;
 }
 
-/** `duplicate: true` means the channel re-delivered a message already handled — nothing must be sent. */
+/**
+ * `duplicate: true` means the channel re-delivered a message already handled;
+ * `paused: true` means a person took the conversation over. In both cases
+ * nothing must be sent.
+ */
 export interface AgentReply {
   duplicate?: boolean;
+  paused?: boolean;
   conversationId: string;
   reply: string;
   needsHuman: boolean;
@@ -39,13 +46,16 @@ export interface AgentReply {
  */
 @Injectable()
 export class AgentEngineService {
-  private readonly tools: AgentTool[];
+  private readonly salesTools: AgentTool[];
+  private readonly storeTools: AgentTool[];
 
   constructor(
     private readonly repository: AgentsRepository,
     private readonly gateway: AiGatewayService,
+    catalog: AgentCatalogService,
   ) {
-    this.tools = buildAgentTools(repository);
+    this.salesTools = buildAgentTools(repository);
+    this.storeTools = [...this.salesTools, buildCatalogTool(catalog)];
   }
 
   async handleIncoming(message: IncomingMessage): Promise<AgentReply> {
@@ -81,10 +91,23 @@ export class AgentEngineService {
         creditsUsed: 0,
       };
     }
+    if (conversation.bot_paused) {
+      // A person is attending: surface the new message in their inbox.
+      await this.repository.setNeedsHuman(conversation.id, true);
+      return {
+        paused: true,
+        conversationId: conversation.id,
+        reply: '',
+        needsHuman: conversation.needs_human,
+        creditsUsed: 0,
+      };
+    }
 
+    const tools = agent.kind === 'STORE' ? this.storeTools : this.salesTools;
     const toolContext: AgentToolContext = {
       agentId: agent.id,
       conversationId: conversation.id,
+      ownerCompanyId: agent.owner_company_id,
     };
     const result = await this.gateway.agentChat({
       ownerCompanyId: agent.owner_company_id,
@@ -92,13 +115,14 @@ export class AgentEngineService {
       contactKey: message.contactKey,
       systemPrompt: buildAgentSystemPrompt(agent),
       history: history.map((row) => ({
-        role: row.role === 'assistant' ? 'assistant' : 'user',
+        // A manual reply from the inbox reads to the model as its own turn.
+        role: row.role === 'user' ? 'user' : 'assistant',
         content: row.content,
       })),
       message: text,
-      tools: this.tools.map((tool) => tool.definition),
+      tools: tools.map((tool) => tool.definition),
       executeTool: (name, args) => {
-        const tool = this.tools.find((item) => item.definition.name === name);
+        const tool = tools.find((item) => item.definition.name === name);
         if (!tool) return Promise.resolve({ error: 'TOOL_NOT_FOUND' });
         return tool.handler(args, toolContext);
       },

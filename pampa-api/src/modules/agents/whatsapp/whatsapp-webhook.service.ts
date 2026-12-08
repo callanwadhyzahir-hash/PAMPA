@@ -3,6 +3,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { AgentEngineService } from '../agent-engine.service';
 import { AgentsRepository } from '../agents.repository';
+import { WhatsappCredentialsService } from './whatsapp-credentials.service';
 import { WhatsappClient } from './whatsapp.client';
 import { WhatsappConfigService } from './whatsapp.config';
 
@@ -73,6 +74,21 @@ export function extractFailedStatuses(
   return result;
 }
 
+/** Every phone_number_id a webhook body mentions (messages or statuses). */
+export function extractPhoneNumberIds(
+  payload: WhatsappWebhookPayload,
+): string[] {
+  if (payload?.object !== 'whatsapp_business_account') return [];
+  const ids = new Set<string>();
+  for (const entry of payload.entry ?? []) {
+    for (const change of entry.changes ?? []) {
+      const id = change.value?.metadata?.phone_number_id;
+      if (typeof id === 'string' && id) ids.add(id);
+    }
+  }
+  return [...ids];
+}
+
 export function extractMessages(
   payload: WhatsappWebhookPayload,
 ): IncomingWhatsappMessage[] {
@@ -114,6 +130,7 @@ export class WhatsappWebhookService {
 
   constructor(
     private readonly config: WhatsappConfigService,
+    private readonly credentials: WhatsappCredentialsService,
     private readonly client: WhatsappClient,
     private readonly repository: AgentsRepository,
     private readonly engine: AgentEngineService,
@@ -129,15 +146,33 @@ export class WhatsappWebhookService {
     );
   }
 
-  /** X-Hub-Signature-256 = sha256 HMAC of the raw body with the app secret. */
-  isValidSignature(rawBody: Buffer | undefined, header?: string): boolean {
-    if (!this.config.appSecret || !rawBody || !header?.startsWith('sha256=')) {
+  /**
+   * X-Hub-Signature-256 = sha256 HMAC of the raw body with the app secret of
+   * the app that sent it: PAMPA's own, or the client app that owns one of the
+   * numbers in the body. The body is only parsed to pick candidate secrets;
+   * nothing in it is trusted until one of them matches.
+   */
+  async isValidSignature(
+    rawBody: Buffer | undefined,
+    header?: string,
+  ): Promise<boolean> {
+    if (!rawBody || !header?.startsWith('sha256=')) return false;
+    let phoneNumberIds: string[] = [];
+    try {
+      phoneNumberIds = extractPhoneNumberIds(
+        JSON.parse(rawBody.toString('utf8')) as WhatsappWebhookPayload,
+      );
+    } catch {
       return false;
     }
-    const expected = createHmac('sha256', this.config.appSecret)
-      .update(rawBody)
-      .digest('hex');
-    return safeEqual(header.slice('sha256='.length), expected);
+    const received = header.slice('sha256='.length);
+    const secrets = await this.credentials.appSecretsFor(phoneNumberIds);
+    return secrets.some((secret) =>
+      safeEqual(
+        received,
+        createHmac('sha256', secret).update(rawBody).digest('hex'),
+      ),
+    );
   }
 
   /** Runs after the webhook already answered 200 — never throws. */
@@ -163,16 +198,24 @@ export class WhatsappWebhookService {
       message.phoneNumberId,
     );
     if (!agent || !agent.is_active) return;
-    if (!this.config.canSend) {
-      this.logger.warn('WhatsApp message received but no access token set.');
+    const accessToken = this.credentials.accessTokenFor(agent);
+    if (!accessToken) {
+      this.logger.warn(
+        'WhatsApp message received but the agent has no access token.',
+      );
       return;
     }
     if (await this.repository.messageExists(message.messageId)) return;
 
-    void this.client.markRead(message.phoneNumberId, message.messageId);
+    void this.client.markRead(
+      accessToken,
+      message.phoneNumberId,
+      message.messageId,
+    );
 
     if (message.text === null) {
       await this.client.sendText(
+        accessToken,
         message.phoneNumberId,
         message.from,
         UNSUPPORTED_REPLY,
@@ -190,7 +233,7 @@ export class WhatsappWebhookService {
         text: message.text,
         externalId: message.messageId,
       });
-      if (result.duplicate) return;
+      if (result.duplicate || result.paused) return;
       reply = result.reply;
     } catch (error) {
       this.logger.warn(
@@ -198,7 +241,12 @@ export class WhatsappWebhookService {
       );
       reply = FAILURE_REPLY;
     }
-    await this.client.sendText(message.phoneNumberId, message.from, reply);
+    await this.client.sendText(
+      accessToken,
+      message.phoneNumberId,
+      message.from,
+      reply,
+    );
   }
 }
 

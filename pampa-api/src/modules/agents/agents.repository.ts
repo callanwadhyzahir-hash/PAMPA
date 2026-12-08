@@ -4,6 +4,8 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service';
 
 export type AgentChannel = 'SIMULATOR' | 'WHATSAPP';
+export type AgentKind = 'SALES' | 'STORE';
+export type AgentMessageRole = 'user' | 'assistant' | 'human';
 export type LeadStatus = 'NEW' | 'CONTACTED' | 'WON' | 'LOST';
 
 export interface LeadFields {
@@ -33,6 +35,10 @@ export interface AgentConfigInput {
   knowledge?: string;
   demoCompanyId?: string | null;
   whatsappPhoneNumberId?: string | null;
+  whatsappWabaId?: string | null;
+  /** Already encrypted; null clears it (falls back to the global token). */
+  whatsappAccessTokenEnc?: string | null;
+  whatsappAppSecretEnc?: string | null;
 }
 
 @Injectable()
@@ -69,6 +75,7 @@ export class AgentsRepository {
   createAgent(data: {
     ownerCompanyId: string;
     name: string;
+    kind: AgentKind;
     tone: string;
     knowledge: string;
   }) {
@@ -76,6 +83,7 @@ export class AgentsRepository {
       data: {
         owner_company_id: data.ownerCompanyId,
         name: data.name,
+        kind: data.kind,
         tone: data.tone,
         knowledge: data.knowledge,
       },
@@ -92,6 +100,9 @@ export class AgentsRepository {
         knowledge: data.knowledge,
         demo_company_id: data.demoCompanyId,
         whatsapp_phone_number_id: data.whatsappPhoneNumberId,
+        whatsapp_waba_id: data.whatsappWabaId,
+        whatsapp_access_token_enc: data.whatsappAccessTokenEnc,
+        whatsapp_app_secret_enc: data.whatsappAppSecretEnc,
         updated_at: new Date(),
       },
     });
@@ -145,7 +156,7 @@ export class AgentsRepository {
       where: { conversation_id: conversationId },
       orderBy: { created_at: 'desc' },
       take: limit,
-      select: { role: true, content: true, created_at: true },
+      select: { id: true, role: true, content: true, created_at: true },
     });
     return rows.reverse();
   }
@@ -157,7 +168,7 @@ export class AgentsRepository {
    */
   async addMessage(
     conversationId: string,
-    role: 'user' | 'assistant',
+    role: AgentMessageRole,
     content: string,
     externalId?: string,
   ): Promise<boolean> {
@@ -180,9 +191,13 @@ export class AgentsRepository {
       }
       throw error;
     }
+    const now = new Date();
     await this.prisma.agent_conversation.update({
       where: { id: conversationId },
-      data: { last_message_at: new Date() },
+      data:
+        role === 'user'
+          ? { last_message_at: now, last_user_message_at: now }
+          : { last_message_at: now },
     });
     return true;
   }
@@ -196,6 +211,77 @@ export class AgentsRepository {
   findAgentByWhatsappPhone(phoneNumberId: string) {
     return this.prisma.agent.findUnique({
       where: { whatsapp_phone_number_id: phoneNumberId },
+    });
+  }
+
+  findAgentSecretsByWhatsappPhones(phoneNumberIds: string[]) {
+    return this.prisma.agent.findMany({
+      where: { whatsapp_phone_number_id: { in: phoneNumberIds } },
+      select: { whatsapp_app_secret_enc: true },
+    });
+  }
+
+  /** The owner's public store slug, only while the store is enabled. */
+  async findEnabledCatalogSlug(companyId: string): Promise<string | null> {
+    const catalog = await this.prisma.catalog.findFirst({
+      where: { company_id: companyId, is_enabled: true },
+      select: { slug: true },
+    });
+    return catalog?.slug ?? null;
+  }
+
+  setBotPaused(conversationId: string, paused: boolean) {
+    return this.prisma.agent_conversation.update({
+      where: { id: conversationId },
+      data: { bot_paused: paused },
+    });
+  }
+
+  setNeedsHuman(conversationId: string, needsHuman: boolean) {
+    return this.prisma.agent_conversation.update({
+      where: { id: conversationId },
+      data: { needs_human: needsHuman },
+    });
+  }
+
+  /** Inbox: the WhatsApp conversations of every agent the company owns. */
+  listCompanyConversations(companyId: string) {
+    return this.prisma.agent_conversation.findMany({
+      where: { channel: 'WHATSAPP', agent: { owner_company_id: companyId } },
+      orderBy: [{ needs_human: 'desc' }, { last_message_at: 'desc' }],
+      take: 200,
+      include: {
+        agent: { select: { id: true, name: true } },
+        leads: { select: { name: true, interest: true, status: true } },
+        messages: {
+          orderBy: { created_at: 'desc' },
+          take: 1,
+          select: { role: true, content: true },
+        },
+      },
+    });
+  }
+
+  findCompanyConversation(companyId: string, conversationId: string) {
+    return this.prisma.agent_conversation.findFirst({
+      where: {
+        id: conversationId,
+        channel: 'WHATSAPP',
+        agent: { owner_company_id: companyId },
+      },
+      include: { agent: true },
+    });
+  }
+
+  listCompanyAgents(companyId: string) {
+    return this.prisma.agent.findMany({
+      where: { owner_company_id: companyId },
+      select: {
+        id: true,
+        name: true,
+        is_active: true,
+        whatsapp_phone_number_id: true,
+      },
     });
   }
 

@@ -1,10 +1,16 @@
 import type { AiToolDefinition } from '../ai/provider/ai-tool.interface';
+import type { AgentCatalogService } from './agent-catalog.service';
 import type { AgentsRepository, LeadFields } from './agents.repository';
 
-/** Everything an agent tool may touch: always the agent's own rows, never ERP data and never a user session. */
+/**
+ * Everything an agent tool may touch: the agent's own rows, plus (STORE
+ * agents) what the owner's public store already shows — never other ERP
+ * data and never a user session.
+ */
 export interface AgentToolContext {
   agentId: string;
   conversationId: string;
+  ownerCompanyId: string;
 }
 
 export interface AgentTool {
@@ -37,6 +43,32 @@ function leadFieldsFrom(args: Record<string, unknown>): LeadFields {
     }
   }
   return fields;
+}
+
+/** Read-only search over the owner's public store, for STORE agents. */
+export function buildCatalogTool(catalog: AgentCatalogService): AgentTool {
+  return {
+    definition: {
+      name: 'search_catalog',
+      description:
+        'Busca en la tienda online productos y equipos publicados, con precio, disponibilidad y link. Usala para cualquier pregunta de productos, precios o stock.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: {
+            type: 'string',
+            description:
+              'Qué buscar, en pocas palabras (ej: "iphone 15 pro 256", "cargador usb-c"). Vacío lista lo destacado.',
+          },
+        },
+      },
+    },
+    handler: async (args, context) =>
+      catalog.search(
+        context.ownerCompanyId,
+        typeof args.query === 'string' ? args.query : '',
+      ),
+  };
 }
 
 /**

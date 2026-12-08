@@ -65,6 +65,14 @@ export class AgentsAdminController {
     return this.service.update(context, id, dto);
   }
 
+  @Post(':id/whatsapp/check')
+  checkWhatsapp(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.service.checkWhatsapp(context, id);
+  }
+
   @Post(':id/simulator/messages')
   simulatorMessage(
     @Param('id', ParseUUIDPipe) id: string,

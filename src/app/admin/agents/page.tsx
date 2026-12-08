@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bot,
+  CheckCircle2,
   MessageCircle,
   Plus,
   RotateCcw,
@@ -21,6 +22,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { ApiError } from "@/services/api";
 import {
+  type AgentKind,
+  type WhatsappCheckResult,
   agentsAdminService,
   type AgentConfig,
   type AgentConversation,
@@ -122,7 +125,8 @@ function CreateAgentCard({
 }: {
   onCreated: (agent: AgentConfig) => void;
 }) {
-  const [name, setName] = useState("Asistente PAMPA");
+  const [name, setName] = useState("Asistente de ventas");
+  const [kind, setKind] = useState<AgentKind>("STORE");
   const [ownerCompanyId, setOwnerCompanyId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -133,7 +137,7 @@ function CreateAgentCard({
     setError(null);
     try {
       onCreated(
-        await agentsAdminService.create({ ownerCompanyId, name: name.trim() }),
+        await agentsAdminService.create({ ownerCompanyId, name: name.trim(), kind }),
       );
     } catch (reason) {
       setError(errorMessage(reason));
@@ -152,6 +156,17 @@ function CreateAgentCard({
           La empresa dueña paga los créditos de PAMPA IA que consume el agente y
           necesita tener la IA habilitada.
         </p>
+        <label className="block space-y-1.5 text-sm">
+          <span className="font-medium">Tipo</span>
+          <select
+            className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-sm"
+            value={kind}
+            onChange={(event) => setKind(event.target.value as AgentKind)}
+          >
+            <option value="STORE">Tienda de un cliente (busca en su catálogo)</option>
+            <option value="SALES">Ventas de PAMPA</option>
+          </select>
+        </label>
         <Input
           value={name}
           onChange={(event) => setName(event.target.value)}
@@ -550,6 +565,8 @@ function LeadsTab({ agent }: { agent: AgentConfig }) {
   );
 }
 
+const WEBHOOK_URL = `${(process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001").replace(/\/$/, "")}/webhooks/whatsapp`;
+
 function ConfigTab({
   agent,
   onSaved,
@@ -567,6 +584,14 @@ function ConfigTab({
   const [whatsappPhoneNumberId, setWhatsappPhoneNumberId] = useState(
     agent.whatsappPhoneNumberId ?? "",
   );
+  const [whatsappWabaId, setWhatsappWabaId] = useState(agent.whatsappWabaId ?? "");
+  const [kind, setKind] = useState<AgentKind>(agent.kind);
+  // Write-only secrets: empty = keep what is stored.
+  const [accessToken, setAccessToken] = useState("");
+  const [appSecret, setAppSecret] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [check, setCheck] = useState<WhatsappCheckResult | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -582,8 +607,14 @@ function ConfigTab({
           knowledge,
           demoCompanyId,
           whatsappPhoneNumberId: whatsappPhoneNumberId.trim() || null,
+          whatsappWabaId: whatsappWabaId.trim() || null,
+          kind,
+          ...(accessToken.trim() ? { whatsappAccessToken: accessToken.trim() } : {}),
+          ...(appSecret.trim() ? { whatsappAppSecret: appSecret.trim() } : {}),
         }),
       );
+      setAccessToken("");
+      setAppSecret("");
       setMessage("Cambios guardados.");
     } catch (reason) {
       setMessage(errorMessage(reason));
@@ -592,10 +623,48 @@ function ConfigTab({
     }
   }
 
+  async function clearSecret(field: "whatsappAccessToken" | "whatsappAppSecret") {
+    setSaving(true);
+    setMessage(null);
+    try {
+      onSaved(await agentsAdminService.update(agent.id, { [field]: null }));
+      setMessage("Se volvió a la credencial global de PAMPA.");
+    } catch (reason) {
+      setMessage(errorMessage(reason));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function runCheck() {
+    setChecking(true);
+    setCheck(null);
+    setCheckError(null);
+    try {
+      setCheck(await agentsAdminService.checkWhatsapp(agent.id));
+    } catch (reason) {
+      setCheckError(errorMessage(reason));
+    } finally {
+      setChecking(false);
+    }
+  }
+
   return (
     <Card>
       <CardContent className="space-y-5 pt-6">
         <div className="grid gap-4 sm:grid-cols-2">
+          <label className="space-y-1.5 text-sm">
+            <span className="font-medium">Tipo</span>
+            <select
+              className="h-9 w-full rounded-lg border border-border bg-card px-2.5 text-sm"
+              value={kind}
+              onChange={(event) => setKind(event.target.value as AgentKind)}
+            >
+              <option value="STORE">Tienda de un cliente (busca en su catálogo)</option>
+              <option value="SALES">Ventas de PAMPA</option>
+            </select>
+          </label>
+          <span className="hidden sm:block" />
           <label className="space-y-1.5 text-sm">
             <span className="font-medium">Nombre</span>
             <Input
@@ -641,22 +710,119 @@ function ConfigTab({
             maxLength={20000}
           />
         </label>
-        <label className="block space-y-1.5 text-sm">
-          <span className="font-medium">WhatsApp: Phone Number ID</span>
-          <span className="block text-muted-foreground">
-            El identificador del número en Meta (WhatsApp Manager →
-            Configuración de la API). Vacío = sin WhatsApp.
-          </span>
-          <Input
-            value={whatsappPhoneNumberId}
-            onChange={(event) =>
-              setWhatsappPhoneNumberId(event.target.value.replace(/\D/g, ""))
-            }
-            placeholder="Ej: 1543148082204989"
-            inputMode="numeric"
-            maxLength={40}
-          />
-        </label>
+        <fieldset className="space-y-4 rounded-lg border border-border p-4">
+          <legend className="px-1 text-sm font-medium">WhatsApp</legend>
+          <p className="text-sm text-muted-foreground">
+            Datos de la app de Meta del cliente (guía de alta, pasos 3 y 4). Sin
+            token ni clave propios, el agente usa los de PAMPA. Webhook a cargar en
+            su app: <code className="break-all text-foreground">{WEBHOOK_URL}</code>{" "}
+            con el mismo token de verificación que la app de PAMPA (variable
+            WHATSAPP_VERIFY_TOKEN de Railway), campo <code>messages</code>.
+          </p>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">Phone Number ID</span>
+              <Input
+                value={whatsappPhoneNumberId}
+                onChange={(event) =>
+                  setWhatsappPhoneNumberId(event.target.value.replace(/\D/g, ""))
+                }
+                placeholder="Vacío = sin WhatsApp"
+                inputMode="numeric"
+                maxLength={40}
+              />
+            </label>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">WABA ID</span>
+              <Input
+                value={whatsappWabaId}
+                onChange={(event) =>
+                  setWhatsappWabaId(event.target.value.replace(/\D/g, ""))
+                }
+                placeholder="Cuenta de WhatsApp Business"
+                inputMode="numeric"
+                maxLength={40}
+              />
+            </label>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">Token permanente</span>
+              <Input
+                type="password"
+                autoComplete="off"
+                value={accessToken}
+                onChange={(event) => setAccessToken(event.target.value)}
+                placeholder={
+                  agent.hasOwnAccessToken ? "Guardado (escribí para reemplazar)" : "Usa el de PAMPA"
+                }
+              />
+              {agent.hasOwnAccessToken ? (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline"
+                  onClick={() => void clearSecret("whatsappAccessToken")}
+                  disabled={saving}
+                >
+                  Quitar token propio
+                </button>
+              ) : null}
+            </label>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">Clave secreta de la app</span>
+              <Input
+                type="password"
+                autoComplete="off"
+                value={appSecret}
+                onChange={(event) => setAppSecret(event.target.value)}
+                placeholder={
+                  agent.hasOwnAppSecret ? "Guardada (escribí para reemplazar)" : "Usa la de PAMPA"
+                }
+              />
+              {agent.hasOwnAppSecret ? (
+                <button
+                  type="button"
+                  className="text-xs text-muted-foreground underline"
+                  onClick={() => void clearSecret("whatsappAppSecret")}
+                  disabled={saving}
+                >
+                  Quitar clave propia
+                </button>
+              ) : null}
+            </label>
+          </div>
+          <div className="space-y-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void runCheck()}
+              disabled={checking || !agent.whatsappPhoneNumberId}
+            >
+              <CheckCircle2 className="size-4" />
+              {checking ? "Verificando…" : "Verificar conexión"}
+            </Button>
+            <p className="text-xs text-muted-foreground">
+              Guardá antes de verificar. Consulta el número en Meta con el token
+              del agente y, con WABA ID, suscribe la app al webhook.
+            </p>
+            {checkError ? <p className="text-sm text-destructive">{checkError}</p> : null}
+            {check ? (
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-lg bg-secondary p-3 text-sm">
+                <dt className="text-muted-foreground">Número</dt>
+                <dd>{check.displayPhoneNumber ?? "—"}</dd>
+                <dt className="text-muted-foreground">Nombre visible</dt>
+                <dd>
+                  {check.verifiedName ?? "—"}
+                  {check.nameStatus ? ` (${check.nameStatus})` : ""}
+                </dd>
+                <dt className="text-muted-foreground">Calidad</dt>
+                <dd>{check.qualityRating ?? "—"}</dd>
+                <dt className="text-muted-foreground">Webhook</dt>
+                <dd>{check.subscribed ? "App suscripta a la WABA" : "Sin WABA ID: no se suscribió"}</dd>
+                <dt className="text-muted-foreground">Credenciales</dt>
+                <dd>{check.usingOwnCredentials ? "Del cliente" : "De PAMPA"}</dd>
+              </dl>
+            ) : null}
+          </div>
+        </fieldset>
         <div className="space-y-1.5 text-sm">
           <span className="font-medium">
             Empresa demo (modo DEMO, próxima etapa)

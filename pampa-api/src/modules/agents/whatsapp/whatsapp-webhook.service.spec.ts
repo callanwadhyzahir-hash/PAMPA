@@ -5,6 +5,7 @@ import type { AgentsRepository } from '../agents.repository';
 import { splitWhatsappText, toWhatsappRecipient } from './whatsapp.client';
 import type { WhatsappClient } from './whatsapp.client';
 import type { WhatsappConfigService } from './whatsapp.config';
+import type { WhatsappCredentialsService } from './whatsapp-credentials.service';
 import {
   extractFailedStatuses,
   extractMessages,
@@ -42,13 +43,21 @@ function setup(
     agent?: unknown;
     exists?: boolean;
     reply?: unknown;
-    canSend?: boolean;
+    token?: string | undefined;
+    secrets?: string[];
   } = {},
 ) {
   const config = {
     verifyToken: 'verify-me',
     appSecret: 'app-secret',
-    canSend: options.canSend ?? true,
+  };
+  const credentials = {
+    accessTokenFor: jest
+      .fn()
+      .mockReturnValue('token' in options ? options.token : 'token-1'),
+    appSecretsFor: jest
+      .fn()
+      .mockResolvedValue(options.secrets ?? ['app-secret']),
   };
   const client = {
     sendText: jest.fn().mockResolvedValue(undefined),
@@ -78,11 +87,12 @@ function setup(
   };
   const service = new WhatsappWebhookService(
     config as unknown as WhatsappConfigService,
+    credentials as unknown as WhatsappCredentialsService,
     client as unknown as WhatsappClient,
     repository as unknown as AgentsRepository,
     engine as unknown as AgentEngineService,
   );
-  return { service, client, repository, engine };
+  return { service, client, repository, engine, credentials };
 }
 
 describe('WhatsApp webhook', () => {
@@ -93,13 +103,32 @@ describe('WhatsApp webhook', () => {
     expect(service.verifySubscription('unsubscribe', 'verify-me')).toBe(false);
   });
 
-  it('accepts only bodies signed with the app secret', () => {
+  it('accepts only bodies signed with the app secret', async () => {
     const { service } = setup();
     const body = Buffer.from('{"object":"whatsapp_business_account"}');
     const signature = `sha256=${createHmac('sha256', 'app-secret').update(body).digest('hex')}`;
-    expect(service.isValidSignature(body, signature)).toBe(true);
-    expect(service.isValidSignature(Buffer.from('{}'), signature)).toBe(false);
-    expect(service.isValidSignature(body, undefined)).toBe(false);
+    await expect(service.isValidSignature(body, signature)).resolves.toBe(true);
+    await expect(
+      service.isValidSignature(Buffer.from('{}'), signature),
+    ).resolves.toBe(false);
+    await expect(service.isValidSignature(body, undefined)).resolves.toBe(
+      false,
+    );
+    await expect(
+      service.isValidSignature(Buffer.from('not json'), signature),
+    ).resolves.toBe(false);
+  });
+
+  it("accepts a client app's signature, looking it up by the body's numbers", async () => {
+    const { service, credentials } = setup({
+      secrets: ['app-secret', 'client-secret'],
+    });
+    const body = Buffer.from(
+      JSON.stringify(payload({ text: { body: 'Hola' } }, '999000111')),
+    );
+    const signature = `sha256=${createHmac('sha256', 'client-secret').update(body).digest('hex')}`;
+    await expect(service.isValidSignature(body, signature)).resolves.toBe(true);
+    expect(credentials.appSecretsFor).toHaveBeenCalledWith(['999000111']);
   });
 
   it('extracts text, button and interactive replies; media has no text', () => {
@@ -171,10 +200,29 @@ describe('WhatsApp webhook', () => {
       externalId: 'wamid.1',
     });
     expect(client.sendText).toHaveBeenCalledWith(
+      'token-1',
       '1543148082204989',
       '5491158696318',
       '¡Hola Martín!',
     );
+  });
+
+  it('does not answer without a token or while a person attends', async () => {
+    const noToken = setup({ token: undefined });
+    await noToken.service.process(payload({ text: { body: 'Hola' } }));
+    expect(noToken.engine.handleIncoming).not.toHaveBeenCalled();
+
+    const paused = setup({
+      reply: {
+        paused: true,
+        reply: '',
+        conversationId: 'c',
+        needsHuman: true,
+        creditsUsed: 0,
+      },
+    });
+    await paused.service.process(payload({ text: { body: 'Hola' } }));
+    expect(paused.client.sendText).not.toHaveBeenCalled();
   });
 
   it('ignores numbers with no active agent and already-handled messages', async () => {
@@ -206,6 +254,7 @@ describe('WhatsApp webhook', () => {
     const failing = setup({ reply: new Error('quota') });
     await failing.service.process(payload({ text: { body: 'Hola' } }));
     expect(failing.client.sendText).toHaveBeenCalledWith(
+      'token-1',
       '1543148082204989',
       '5491158696318',
       expect.stringContaining('alguien del equipo'),
@@ -215,6 +264,7 @@ describe('WhatsApp webhook', () => {
     await media.service.process(payload({ type: 'audio' }));
     expect(media.engine.handleIncoming).not.toHaveBeenCalled();
     expect(media.client.sendText).toHaveBeenCalledWith(
+      'token-1',
       '1543148082204989',
       '5491158696318',
       expect.stringContaining('texto'),

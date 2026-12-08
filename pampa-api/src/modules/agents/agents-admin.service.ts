@@ -11,8 +11,12 @@ import { AgentEngineService } from './agent-engine.service';
 import {
   PAMPA_SALES_DEFAULT_KNOWLEDGE,
   PAMPA_SALES_DEFAULT_TONE,
+  STORE_DEFAULT_KNOWLEDGE,
+  STORE_DEFAULT_TONE,
 } from './agent-system-prompt';
 import { AgentsRepository } from './agents.repository';
+import { WhatsappCredentialsService } from './whatsapp/whatsapp-credentials.service';
+import { WhatsappClient, WhatsappSendError } from './whatsapp/whatsapp.client';
 import type {
   CreateAgentDto,
   LeadQueryDto,
@@ -30,9 +34,14 @@ function toAgent(agent: AgentRow) {
     isActive: agent.is_active,
     tone: agent.tone,
     knowledge: agent.knowledge,
+    kind: agent.kind,
     ownerCompany: agent.owner_company,
     demoCompany: agent.demo_company,
     whatsappPhoneNumberId: agent.whatsapp_phone_number_id,
+    whatsappWabaId: agent.whatsapp_waba_id,
+    // Secrets never leave the server: only whether the client's own are set.
+    hasOwnAccessToken: Boolean(agent.whatsapp_access_token_enc),
+    hasOwnAppSecret: Boolean(agent.whatsapp_app_secret_enc),
     createdAt: agent.created_at,
     updatedAt: agent.updated_at,
   };
@@ -44,6 +53,8 @@ export class AgentsAdminService {
     private readonly repository: AgentsRepository,
     private readonly engine: AgentEngineService,
     private readonly audit: SecurityAuditService,
+    private readonly credentials: WhatsappCredentialsService,
+    private readonly whatsapp: WhatsappClient,
   ) {}
 
   async list() {
@@ -63,11 +74,16 @@ export class AgentsAdminService {
     if (!(await this.repository.companyExists(dto.ownerCompanyId))) {
       throw new BadRequestException('La empresa dueña no existe.');
     }
+    const kind = dto.kind ?? 'SALES';
     const agent = await this.repository.createAgent({
       ownerCompanyId: dto.ownerCompanyId,
       name: dto.name.trim(),
-      tone: PAMPA_SALES_DEFAULT_TONE,
-      knowledge: PAMPA_SALES_DEFAULT_KNOWLEDGE,
+      kind,
+      tone: kind === 'STORE' ? STORE_DEFAULT_TONE : PAMPA_SALES_DEFAULT_TONE,
+      knowledge:
+        kind === 'STORE'
+          ? STORE_DEFAULT_KNOWLEDGE
+          : PAMPA_SALES_DEFAULT_KNOWLEDGE,
     });
     await this.audit.record({
       actorUserId: context.userId,
@@ -87,10 +103,13 @@ export class AgentsAdminService {
     ) {
       throw new BadRequestException('La empresa demo no existe.');
     }
+    const { whatsappAccessToken, whatsappAppSecret, ...rest } = dto;
     try {
       await this.repository.updateAgent(id, {
-        ...dto,
+        ...rest,
         name: dto.name?.trim(),
+        whatsappAccessTokenEnc: this.encryptOrClear(whatsappAccessToken),
+        whatsappAppSecretEnc: this.encryptOrClear(whatsappAppSecret),
       });
     } catch (error) {
       if (
@@ -111,6 +130,56 @@ export class AgentsAdminService {
       metadata: { agentId: id, fields: Object.keys(dto) },
     });
     return this.get(id);
+  }
+
+  /**
+   * Checks the agent's WhatsApp wiring against Meta: reads the number with
+   * the agent's token (proves token + phone id) and, with a WABA id,
+   * subscribes the token's app so its webhook receives the messages.
+   */
+  async checkWhatsapp(context: SecurityContext, id: string) {
+    const agent = await this.requireAgent(id);
+    if (!agent.whatsapp_phone_number_id) {
+      throw new BadRequestException('Cargá primero el Phone Number ID.');
+    }
+    const accessToken = this.credentials.accessTokenFor(agent);
+    if (!accessToken) {
+      throw new BadRequestException(
+        'El agente no tiene token propio y no hay token global configurado.',
+      );
+    }
+    try {
+      const phone = await this.whatsapp.getPhoneNumber(
+        accessToken,
+        agent.whatsapp_phone_number_id,
+      );
+      let subscribed = false;
+      if (agent.whatsapp_waba_id) {
+        await this.whatsapp.subscribeApp(accessToken, agent.whatsapp_waba_id);
+        subscribed = true;
+      }
+      await this.audit.record({
+        actorUserId: context.userId,
+        sessionId: context.sessionId,
+        eventType: 'AGENT_WHATSAPP_CHECKED',
+        result: 'SUCCESS',
+        metadata: { agentId: id, subscribed },
+      });
+      return {
+        ...phone,
+        subscribed,
+        usingOwnCredentials: Boolean(agent.whatsapp_access_token_enc),
+      };
+    } catch (error) {
+      if (error instanceof WhatsappSendError) {
+        throw new BadRequestException(
+          `Meta rechazó la consulta (código ${error.code ?? error.status}): ${
+            error.metaMessage ?? 'sin detalle'
+          }`,
+        );
+      }
+      throw error;
+    }
   }
 
   async sendSimulatorMessage(id: string, dto: SimulatorMessageDto) {
@@ -187,6 +256,13 @@ export class AgentsAdminService {
       notes: dto.notes,
     });
     return { updated: true };
+  }
+
+  /** undefined = leave as is, null/'' = clear, text = encrypt. */
+  private encryptOrClear(value: string | null | undefined) {
+    if (value === undefined) return undefined;
+    if (value === null || !value.trim()) return null;
+    return this.credentials.encrypt(value.trim());
   }
 
   private async requireAgent(id: string) {

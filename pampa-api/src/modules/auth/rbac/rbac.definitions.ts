@@ -398,6 +398,12 @@ export const TENANT_PERMISSIONS = [
     'ai',
     'Consultar el consumo de créditos de PAMPA IA de la empresa.',
   ),
+  permission(
+    'agents.inbox',
+    'Atender WhatsApp',
+    'agents',
+    'Ver las conversaciones del asistente de WhatsApp, responder a mano y pausar el bot.',
+  ),
 ] as const satisfies readonly PermissionDefinition[];
 
 export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
@@ -489,6 +495,7 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     'apple.exchange_rate.manage',
     'ai.use',
     'ai.usage.read',
+    'agents.inbox',
   ],
   SELLER: [
     'products.read',
@@ -508,6 +515,7 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     'apple.devices.read',
     'apple.repairs.read',
     'apple.repairs.manage',
+    'agents.inbox',
   ],
   CASHIER: [
     'products.read',

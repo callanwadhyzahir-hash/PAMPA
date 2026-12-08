@@ -10,6 +10,7 @@ import {
   Contact,
   GitBranch,
   LayoutDashboard,
+  MessageCircle,
   Package,
   PackageSearch,
   Plug,
@@ -29,6 +30,7 @@ import {
 
 import { AuthenticatedShell } from "@/components/auth/authenticated-shell";
 import type { NavigationItem } from "@/components/layout/sidebar";
+import { agentsInboxService } from "@/services/agents/agents-inbox.service";
 import { catalogOrdersService } from "@/services/commercial/catalog-orders.service";
 
 const navigation: NavigationItem[] = [
@@ -201,6 +203,13 @@ const navigation: NavigationItem[] = [
     section: "Comercial",
   },
   {
+    label: "WhatsApp",
+    href: "/dashboard/whatsapp",
+    icon: MessageCircle,
+    permission: "agents.inbox",
+    section: "Comercial",
+  },
+  {
     label: "Reportes",
     href: "/dashboard/reports",
     icon: ChartNoAxesCombined,
@@ -238,16 +247,43 @@ function usePendingCatalogOrders() {
   return count;
 }
 
+function useWhatsappNeedsHuman() {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const refresh = () =>
+      agentsInboxService
+        .overview()
+        .then(
+          (result) =>
+            active &&
+            setCount(result.conversations.filter((item) => item.needsHuman).length),
+        )
+        // Roles without agents.inbox simply get no badge.
+        .catch(() => active && setCount(0));
+    void refresh();
+    const timer = window.setInterval(refresh, PENDING_ORDERS_REFRESH_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
+  return count;
+}
+
 export default function DashboardLayout({ children }: { children: ReactNode }) {
   const pendingOrders = usePendingCatalogOrders();
+  const whatsappPending = useWhatsappNeedsHuman();
   const items = useMemo(
     () =>
       navigation.map((item) =>
         item.href === "/dashboard/catalog-orders"
           ? { ...item, badge: pendingOrders }
-          : item,
+          : item.href === "/dashboard/whatsapp"
+            ? { ...item, badge: whatsappPending }
+            : item,
       ),
-    [pendingOrders],
+    [pendingOrders, whatsappPending],
   );
   return <AuthenticatedShell navigation={items}>{children}</AuthenticatedShell>;
 }

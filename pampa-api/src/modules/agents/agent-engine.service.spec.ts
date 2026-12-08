@@ -4,6 +4,7 @@ import type {
   AgentChatInput,
   AiGatewayService,
 } from '../ai/gateway/ai-gateway.service';
+import type { AgentCatalogService } from './agent-catalog.service';
 import { AgentEngineService } from './agent-engine.service';
 import type { AgentsRepository } from './agents.repository';
 
@@ -34,7 +35,11 @@ function setup(
     findConversation: jest.fn().mockResolvedValue({ needs_human: false }),
     upsertLead: jest.fn().mockResolvedValue({}),
     markNeedsHuman: jest.fn().mockResolvedValue({}),
+    setNeedsHuman: jest.fn().mockResolvedValue({}),
     ...overrides,
+  };
+  const catalog = {
+    search: jest.fn().mockResolvedValue({ items: [] }),
   };
   let captured: AgentChatInput | undefined;
   const gateway = {
@@ -50,8 +55,9 @@ function setup(
   const engine = new AgentEngineService(
     repository as unknown as AgentsRepository,
     gateway as unknown as AiGatewayService,
+    catalog as unknown as AgentCatalogService,
   );
-  return { engine, repository, gateway, input: () => captured! };
+  return { engine, repository, gateway, catalog, input: () => captured! };
 }
 
 describe('AgentEngineService', () => {
@@ -175,5 +181,70 @@ describe('AgentEngineService', () => {
 
     await input().executeTool('request_human', { reason: 'pide humano' });
     expect(repository.markNeedsHuman).toHaveBeenCalledWith('conv-1');
+  });
+
+  it('stores but does not answer while a person attends the conversation', async () => {
+    const { engine, repository, gateway } = setup({
+      upsertConversation: jest.fn().mockResolvedValue({
+        id: 'conv-1',
+        bot_paused: true,
+        needs_human: false,
+      }),
+    });
+
+    const result = await engine.handleIncoming({
+      agentId: 'agent-1',
+      channel: 'WHATSAPP',
+      contactKey: '5491100000000',
+      text: '¿Siguen ahí?',
+      externalId: 'wamid.2',
+    });
+
+    expect(result.paused).toBe(true);
+    expect(result.reply).toBe('');
+    expect(gateway.agentChat).not.toHaveBeenCalled();
+    expect(repository.addMessage).toHaveBeenCalledTimes(1);
+    expect(repository.setNeedsHuman).toHaveBeenCalledWith('conv-1', true);
+  });
+
+  it('gives STORE agents the catalog search, scoped to the owner company', async () => {
+    const { engine, catalog, input } = setup({
+      findAgent: jest.fn().mockResolvedValue({ ...agent, kind: 'STORE' }),
+    });
+    await engine.handleIncoming({
+      agentId: 'agent-1',
+      channel: 'SIMULATOR',
+      contactKey: 'sim-1',
+      text: '¿Tenés iPhone 15?',
+    });
+
+    const sent = input();
+    expect(sent.tools.map((tool) => tool.name)).toEqual([
+      'capture_lead',
+      'request_human',
+      'search_catalog',
+    ]);
+    expect(sent.systemPrompt).toContain('search_catalog');
+    await sent.executeTool('search_catalog', { query: 'iphone 15' });
+    expect(catalog.search).toHaveBeenCalledWith('company-pampa', 'iphone 15');
+  });
+
+  it('feeds manual inbox replies to the model as assistant turns', async () => {
+    const { engine, input } = setup({
+      recentMessages: jest.fn().mockResolvedValue([
+        { role: 'user', content: 'Hola', created_at: new Date() },
+        { role: 'human', content: 'Te escribe Ana', created_at: new Date() },
+      ]),
+    });
+    await engine.handleIncoming({
+      agentId: 'agent-1',
+      channel: 'SIMULATOR',
+      contactKey: 'sim-1',
+      text: 'Gracias',
+    });
+    expect(input().history.map((turn) => turn.role)).toEqual([
+      'user',
+      'assistant',
+    ]);
   });
 });

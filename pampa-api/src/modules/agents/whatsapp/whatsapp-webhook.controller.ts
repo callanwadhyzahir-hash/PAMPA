@@ -48,12 +48,12 @@ export class WhatsappWebhookController {
 
   @Post()
   @HttpCode(200)
-  receive(
+  async receive(
     @Req() request: RawBodyRequest<Request>,
     @Headers('x-hub-signature-256') signature: string | undefined,
     @Res() response: Response,
   ) {
-    if (!this.service.isValidSignature(request.rawBody, signature)) {
+    if (!(await this.service.isValidSignature(request.rawBody, signature))) {
       response.status(401).send();
       return;
     }

@@ -41,6 +41,15 @@ export interface AgentConfigInput {
   whatsappAppSecretEnc?: string | null;
 }
 
+/** Who an inbox query covers: every agent of a company, or one agent. */
+export type InboxScope = { companyId: string } | { agentId: string };
+
+function inboxScopeWhere(scope: InboxScope) {
+  return 'agentId' in scope
+    ? { agent_id: scope.agentId }
+    : { agent: { owner_company_id: scope.companyId } };
+}
+
 @Injectable()
 export class AgentsRepository {
   constructor(private readonly prisma: PrismaService) {}
@@ -245,9 +254,10 @@ export class AgentsRepository {
   }
 
   /** Inbox: the WhatsApp conversations of every agent the company owns. */
-  listCompanyConversations(companyId: string) {
+  /** WhatsApp inbox of a company (all its agents) or of a single agent (platform admin). */
+  listInboxConversations(scope: InboxScope) {
     return this.prisma.agent_conversation.findMany({
-      where: { channel: 'WHATSAPP', agent: { owner_company_id: companyId } },
+      where: { channel: 'WHATSAPP', ...inboxScopeWhere(scope) },
       orderBy: [{ needs_human: 'desc' }, { last_message_at: 'desc' }],
       take: 200,
       include: {
@@ -262,12 +272,12 @@ export class AgentsRepository {
     });
   }
 
-  findCompanyConversation(companyId: string, conversationId: string) {
+  findInboxConversation(scope: InboxScope, conversationId: string) {
     return this.prisma.agent_conversation.findFirst({
       where: {
         id: conversationId,
         channel: 'WHATSAPP',
-        agent: { owner_company_id: companyId },
+        ...inboxScopeWhere(scope),
       },
       include: { agent: true },
     });

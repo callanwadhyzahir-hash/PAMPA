@@ -42,7 +42,7 @@ export class AgentsInboxController {
     @CurrentSecurityContext() context: SecurityContext,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.service.messages(context, id);
+    return this.service.messages({ companyId: context.companyId }, id);
   }
 
   @Post('conversations/:id/reply')
@@ -52,7 +52,12 @@ export class AgentsInboxController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: InboxReplyDto,
   ) {
-    return this.service.reply(context, id, dto.text);
+    return this.service.reply(
+      context,
+      { companyId: context.companyId },
+      id,
+      dto.text,
+    );
   }
 
   @Patch('conversations/:id')
@@ -62,6 +67,6 @@ export class AgentsInboxController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateInboxConversationDto,
   ) {
-    return this.service.update(context, id, dto);
+    return this.service.update({ companyId: context.companyId }, id, dto);
   }
 }

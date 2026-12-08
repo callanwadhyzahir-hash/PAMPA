@@ -1,3 +1,4 @@
+import type { InboxConversation, InboxConversationSummary } from "@/services/agents/agents-inbox.service";
 import { apiFetch } from "@/services/api";
 
 interface ApiEnvelope<T> {
@@ -145,6 +146,38 @@ export const agentsAdminService = {
         body: JSON.stringify(input),
       })
     ).data;
+  },
+
+  /** WhatsApp inbox of one agent, same shapes as the client inbox. */
+  inbox(id: string) {
+    const root = `${base}/${id}/inbox`;
+    const json = { "Content-Type": "application/json" };
+    return {
+      async list() {
+        return (await apiFetch<ApiEnvelope<InboxConversationSummary[]>>(root)).data;
+      },
+      async conversation(conversationId: string) {
+        return (await apiFetch<ApiEnvelope<InboxConversation>>(`${root}/${conversationId}`)).data;
+      },
+      async reply(conversationId: string, text: string) {
+        return (
+          await apiFetch<ApiEnvelope<InboxConversation>>(`${root}/${conversationId}/reply`, {
+            method: "POST",
+            headers: json,
+            body: JSON.stringify({ text }),
+          })
+        ).data;
+      },
+      async update(conversationId: string, input: { botPaused?: boolean; needsHuman?: boolean }) {
+        return (
+          await apiFetch<ApiEnvelope<InboxConversation>>(`${root}/${conversationId}`, {
+            method: "PATCH",
+            headers: json,
+            body: JSON.stringify(input),
+          })
+        ).data;
+      },
+    };
   },
 
   async conversations(id: string) {

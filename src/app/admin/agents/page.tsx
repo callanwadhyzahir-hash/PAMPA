@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   MessageCircle,
@@ -15,10 +15,12 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/pampa-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WhatsappInbox } from "@/components/agents/whatsapp-inbox";
 import { WhatsappPhone, type PhoneMessage } from "@/components/agents/whatsapp-phone";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import type { InboxConversationSummary } from "@/services/agents/agents-inbox.service";
 import { ApiError } from "@/services/api";
 import {
   type AgentKind,
@@ -36,9 +38,10 @@ import {
   type PlatformCompanyRow,
 } from "@/services/platform-admin/platform-admin.service";
 
-type Tab = "simulator" | "leads" | "config";
+type Tab = "inbox" | "simulator" | "leads" | "config";
 
 const tabs: { value: Tab; label: string }[] = [
+  { value: "inbox", label: "Conversaciones" },
   { value: "simulator", label: "Simulador" },
   { value: "leads", label: "Leads" },
   { value: "config", label: "Configuración" },
@@ -181,6 +184,68 @@ function CreateAgentCard({
         </Button>
       </CardContent>
     </Card>
+  );
+}
+
+const INBOX_REFRESH_MS = 10_000;
+
+/** Real WhatsApp conversations of the agent, to read and answer by hand. */
+function InboxTab({ agent }: { agent: AgentConfig }) {
+  const api = useMemo(() => agentsAdminService.inbox(agent.id), [agent.id]);
+  const [conversations, setConversations] = useState<InboxConversationSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setConversations(await api.list());
+      setError(null);
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }, [api]);
+
+  useEffect(() => {
+    const first = window.setTimeout(() => void load(), 0);
+    const timer = window.setInterval(() => void load(), INBOX_REFRESH_MS);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [load]);
+
+  if (conversations === null) {
+    return error ? (
+      <p className="text-sm text-destructive">{error}</p>
+    ) : (
+      <p className="text-sm text-muted-foreground">Cargando conversaciones…</p>
+    );
+  }
+
+  const pending = conversations.filter((item) => item.needsHuman).length;
+
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        {agent.whatsappPhoneNumberId
+          ? "Lo que la gente le escribe al número de WhatsApp del asistente. Se actualiza solo."
+          : "El asistente no tiene un número de WhatsApp conectado (Configuración)."}
+        {pending > 0 ? (
+          <span className="ml-1 font-medium text-amber-600 dark:text-amber-400">
+            {pending} {pending === 1 ? "pide" : "piden"} una persona.
+          </span>
+        ) : null}
+      </p>
+      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {conversations.length === 0 ? (
+        <p className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
+          Todavía nadie le escribió al asistente por WhatsApp.
+        </p>
+      ) : (
+        <div className="flex h-[calc(100dvh-16rem)] min-h-[520px]">
+          <WhatsappInbox api={api} conversations={conversations} onChanged={() => void load()} />
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -948,7 +1013,7 @@ function ConfigTab({
 export default function AdminAgentsPage() {
   const [agents, setAgents] = useState<AgentSummary[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [tab, setTab] = useState<Tab>("simulator");
+  const [tab, setTab] = useState<Tab>("inbox");
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -1051,6 +1116,9 @@ export default function AdminAgentsPage() {
               </button>
             ))}
           </div>
+          {tab === "inbox" ? (
+            <InboxTab key={selected.id} agent={selected} />
+          ) : null}
           {tab === "simulator" ? (
             <SimulatorTab key={selected.id} agent={selected} />
           ) : null}

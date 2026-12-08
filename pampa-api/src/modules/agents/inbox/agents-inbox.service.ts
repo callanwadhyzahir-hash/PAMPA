@@ -7,7 +7,7 @@ import {
 
 import { SecurityAuditService } from '../../auth/audit/security-audit.service';
 import type { SecurityContext } from '../../auth/types/security-context';
-import { AgentsRepository } from '../agents.repository';
+import { AgentsRepository, type InboxScope } from '../agents.repository';
 import { WhatsappCredentialsService } from '../whatsapp/whatsapp-credentials.service';
 import { WhatsappClient, WhatsappSendError } from '../whatsapp/whatsapp.client';
 import type { UpdateInboxConversationDto } from './dto/inbox.dto';
@@ -16,10 +16,11 @@ import type { UpdateInboxConversationDto } from './dto/inbox.dto';
 const SERVICE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 /**
- * The client side of the WhatsApp agent: the company sees its agents'
- * WhatsApp conversations, answers by hand (sent from its own number through
- * the Cloud API) and pauses the bot while a person attends. Every query is
- * scoped to agents the session's company owns.
+ * The human side of the WhatsApp agent: see the agents' WhatsApp
+ * conversations, answer by hand (sent from the agent's number through the
+ * Cloud API) and pause the bot while a person attends. Every query is scoped:
+ * a client company sees only its own agents ({ companyId }); the platform
+ * admin works on one agent at a time ({ agentId }), e.g. PAMPA's own bot.
  */
 @Injectable()
 export class AgentsInboxService {
@@ -33,9 +34,8 @@ export class AgentsInboxService {
   async overview(context: SecurityContext) {
     const [agents, conversations] = await Promise.all([
       this.repository.listCompanyAgents(context.companyId),
-      this.repository.listCompanyConversations(context.companyId),
+      this.listConversations({ companyId: context.companyId }),
     ]);
-    const now = Date.now();
     return {
       agents: agents.map((agent) => ({
         id: agent.id,
@@ -43,34 +43,37 @@ export class AgentsInboxService {
         isActive: agent.is_active,
         whatsappConnected: Boolean(agent.whatsapp_phone_number_id),
       })),
-      conversations: conversations.map((row) => {
-        const lead = row.leads[0];
-        const last = row.messages[0];
-        return {
-          id: row.id,
-          agent: row.agent,
-          contactKey: row.contact_key,
-          contactName: row.contact_name ?? lead?.name ?? null,
-          needsHuman: row.needs_human,
-          botPaused: row.bot_paused,
-          lastMessageAt: row.last_message_at,
-          lastMessage: last
-            ? { role: last.role, preview: last.content.slice(0, 140) }
-            : null,
-          canReply: this.inWindow(row.last_user_message_at, now),
-          lead: lead
-            ? { name: lead.name, interest: lead.interest, status: lead.status }
-            : null,
-        };
-      }),
+      conversations,
     };
   }
 
-  async messages(context: SecurityContext, conversationId: string) {
-    const conversation = await this.requireConversation(
-      context,
-      conversationId,
-    );
+  async listConversations(scope: InboxScope) {
+    const rows = await this.repository.listInboxConversations(scope);
+    const now = Date.now();
+    return rows.map((row) => {
+      const lead = row.leads[0];
+      const last = row.messages[0];
+      return {
+        id: row.id,
+        agent: row.agent,
+        contactKey: row.contact_key,
+        contactName: row.contact_name ?? lead?.name ?? null,
+        needsHuman: row.needs_human,
+        botPaused: row.bot_paused,
+        lastMessageAt: row.last_message_at,
+        lastMessage: last
+          ? { role: last.role, preview: last.content.slice(0, 140) }
+          : null,
+        canReply: this.inWindow(row.last_user_message_at, now),
+        lead: lead
+          ? { name: lead.name, interest: lead.interest, status: lead.status }
+          : null,
+      };
+    });
+  }
+
+  async messages(scope: InboxScope, conversationId: string) {
+    const conversation = await this.requireConversation(scope, conversationId);
     const rows = await this.repository.recentMessages(conversation.id, 200);
     return {
       id: conversation.id,
@@ -92,11 +95,13 @@ export class AgentsInboxService {
    * Manual reply from the inbox. Taking the conversation pauses the bot (so
    * it doesn't answer over the person) and clears the "needs human" flag.
    */
-  async reply(context: SecurityContext, conversationId: string, text: string) {
-    const conversation = await this.requireConversation(
-      context,
-      conversationId,
-    );
+  async reply(
+    context: SecurityContext,
+    scope: InboxScope,
+    conversationId: string,
+    text: string,
+  ) {
+    const conversation = await this.requireConversation(scope, conversationId);
     const body = text.trim();
     if (!body) throw new BadRequestException('Escribí un mensaje.');
     if (!this.inWindow(conversation.last_user_message_at, Date.now())) {
@@ -142,25 +147,22 @@ export class AgentsInboxService {
       result: 'SUCCESS',
       metadata: { conversationId: conversation.id, agentId: agent.id },
     });
-    return this.messages(context, conversation.id);
+    return this.messages(scope, conversation.id);
   }
 
   async update(
-    context: SecurityContext,
+    scope: InboxScope,
     conversationId: string,
     dto: UpdateInboxConversationDto,
   ) {
-    const conversation = await this.requireConversation(
-      context,
-      conversationId,
-    );
+    const conversation = await this.requireConversation(scope, conversationId);
     if (dto.botPaused !== undefined) {
       await this.repository.setBotPaused(conversation.id, dto.botPaused);
     }
     if (dto.needsHuman !== undefined) {
       await this.repository.setNeedsHuman(conversation.id, dto.needsHuman);
     }
-    return this.messages(context, conversation.id);
+    return this.messages(scope, conversation.id);
   }
 
   private inWindow(lastUserMessageAt: Date | null, now: number) {
@@ -170,12 +172,9 @@ export class AgentsInboxService {
     );
   }
 
-  private async requireConversation(
-    context: SecurityContext,
-    conversationId: string,
-  ) {
-    const conversation = await this.repository.findCompanyConversation(
-      context.companyId,
+  private async requireConversation(scope: InboxScope, conversationId: string) {
+    const conversation = await this.repository.findInboxConversation(
+      scope,
       conversationId,
     );
     if (!conversation)

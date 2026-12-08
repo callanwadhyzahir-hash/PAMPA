@@ -22,6 +22,11 @@ import { PlatformAdminGuard } from '../auth/guards/platform-admin.guard';
 import type { SecurityContext } from '../auth/types/security-context';
 import { AgentsAdminService } from './agents-admin.service';
 import {
+  InboxReplyDto,
+  UpdateInboxConversationDto,
+} from './inbox/dto/inbox.dto';
+import { AgentsInboxService } from './inbox/agents-inbox.service';
+import {
   CreateAgentDto,
   LeadQueryDto,
   SimulatorMessageDto,
@@ -36,7 +41,43 @@ import {
 @UseGuards(PlatformAdminGuard)
 @Controller('platform-admin/agents')
 export class AgentsAdminController {
-  constructor(private readonly service: AgentsAdminService) {}
+  constructor(
+    private readonly service: AgentsAdminService,
+    private readonly inbox: AgentsInboxService,
+  ) {}
+
+  /** WhatsApp inbox of one agent (e.g. PAMPA's own sales bot). */
+  @Get(':id/inbox')
+  inboxConversations(@Param('id', ParseUUIDPipe) id: string) {
+    return this.inbox.listConversations({ agentId: id });
+  }
+
+  @Get(':id/inbox/:conversationId')
+  inboxConversation(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+  ) {
+    return this.inbox.messages({ agentId: id }, conversationId);
+  }
+
+  @Post(':id/inbox/:conversationId/reply')
+  inboxReply(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Body() dto: InboxReplyDto,
+  ) {
+    return this.inbox.reply(context, { agentId: id }, conversationId, dto.text);
+  }
+
+  @Patch(':id/inbox/:conversationId')
+  inboxUpdate(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('conversationId', ParseUUIDPipe) conversationId: string,
+    @Body() dto: UpdateInboxConversationDto,
+  ) {
+    return this.inbox.update({ agentId: id }, conversationId, dto);
+  }
 
   @Get()
   list() {

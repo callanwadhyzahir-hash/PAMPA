@@ -35,7 +35,7 @@ function conversation(overrides: Record<string, unknown> = {}) {
 
 function setup(found: unknown = conversation()) {
   const repository = {
-    findCompanyConversation: jest.fn().mockResolvedValue(found),
+    findInboxConversation: jest.fn().mockResolvedValue(found),
     recentMessages: jest.fn().mockResolvedValue([]),
     addMessage: jest.fn().mockResolvedValue(true),
     setBotPaused: jest.fn().mockResolvedValue({}),
@@ -56,18 +56,32 @@ function setup(found: unknown = conversation()) {
 describe('AgentsInboxService', () => {
   it('scopes every conversation lookup to the session company', async () => {
     const { service, repository } = setup(null);
-    await expect(service.messages(context, 'conv-x')).rejects.toBeInstanceOf(
-      NotFoundException,
-    );
-    expect(repository.findCompanyConversation).toHaveBeenCalledWith(
-      'company-1',
+    await expect(
+      service.messages({ companyId: context.companyId }, 'conv-x'),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(repository.findInboxConversation).toHaveBeenCalledWith(
+      { companyId: 'company-1' },
       'conv-x',
+    );
+  });
+
+  it('lets the platform admin work on a single agent inbox', async () => {
+    const { service, repository } = setup();
+    await service.messages({ agentId: 'agent-1' }, 'conv-1');
+    expect(repository.findInboxConversation).toHaveBeenCalledWith(
+      { agentId: 'agent-1' },
+      'conv-1',
     );
   });
 
   it('sends a manual reply from the client number and pauses the bot', async () => {
     const { service, repository, whatsapp } = setup();
-    await service.reply(context, 'conv-1', '  Hola Ana, te atiendo yo  ');
+    await service.reply(
+      context,
+      { companyId: context.companyId },
+      'conv-1',
+      '  Hola Ana, te atiendo yo  ',
+    );
 
     expect(whatsapp.sendText).toHaveBeenCalledWith(
       'token-1',
@@ -91,7 +105,12 @@ describe('AgentsInboxService', () => {
       }),
     );
     await expect(
-      service.reply(context, 'conv-1', 'Hola'),
+      service.reply(
+        context,
+        { companyId: context.companyId },
+        'conv-1',
+        'Hola',
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(whatsapp.sendText).not.toHaveBeenCalled();
   });
@@ -100,7 +119,12 @@ describe('AgentsInboxService', () => {
     const { service, repository, whatsapp } = setup();
     whatsapp.sendText.mockRejectedValue(new WhatsappSendError(400, 131047));
     await expect(
-      service.reply(context, 'conv-1', 'Hola'),
+      service.reply(
+        context,
+        { companyId: context.companyId },
+        'conv-1',
+        'Hola',
+      ),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(repository.addMessage).not.toHaveBeenCalled();
   });

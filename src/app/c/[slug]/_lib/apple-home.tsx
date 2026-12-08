@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ChevronLeft, ChevronRight, RefreshCw, Smartphone } from 'lucide-react';
 
@@ -75,23 +75,85 @@ function CatalogImage({ src, alt, className = '' }: { src: string | null; alt: s
   return <img src={src} alt={alt} className={className} loading="lazy" />;
 }
 
-/** Auto-rotating full-width banner: featured devices + plan canje. */
+/** Swipe distance (fraction of the banner width) that changes the slide. */
+const SWIPE_THRESHOLD = 0.18;
+
+/** Auto-rotating full-width banner: featured devices + plan canje. Swipeable on touch screens. */
 function HeroCarousel({ slides }: { slides: ReactNode[] }) {
   const [index, setIndex] = useState(0);
+  const [dragX, setDragX] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const touch = useRef<{ x: number; y: number; axis: 'x' | 'y' | null; width: number } | null>(null);
+  const swiped = useRef(false);
   const count = slides.length;
+  const current = count ? index % count : 0;
+
+  // Restarts after every change (auto or manual) and pauses while the finger is down.
   useEffect(() => {
-    if (count < 2) return;
-    const timer = window.setInterval(() => setIndex((current) => (current + 1) % count), 6000);
-    return () => window.clearInterval(timer);
-  }, [count]);
+    if (count < 2 || dragging) return;
+    const timer = window.setTimeout(() => setIndex((value) => (value + 1) % count), 6000);
+    return () => window.clearTimeout(timer);
+  }, [count, current, dragging]);
+
   if (!count) return null;
-  const current = index % count;
+
+  function onTouchStart(event: TouchEvent<HTMLDivElement>) {
+    if (count < 2) return;
+    const point = event.touches[0];
+    touch.current = { x: point.clientX, y: point.clientY, axis: null, width: event.currentTarget.offsetWidth || 1 };
+    swiped.current = false;
+    setDragging(true);
+  }
+
+  function onTouchMove(event: TouchEvent<HTMLDivElement>) {
+    const start = touch.current;
+    if (!start) return;
+    const point = event.touches[0];
+    const dx = point.clientX - start.x;
+    const dy = point.clientY - start.y;
+    if (!start.axis) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      start.axis = Math.abs(dx) > Math.abs(dy) ? 'x' : 'y';
+    }
+    if (start.axis === 'x') {
+      swiped.current = true;
+      setDragX(dx);
+    }
+  }
+
+  function onTouchEnd() {
+    const start = touch.current;
+    touch.current = null;
+    setDragging(false);
+    if (start?.axis === 'x' && Math.abs(dragX) > start.width * SWIPE_THRESHOLD) {
+      setIndex((current + (dragX < 0 ? 1 : -1) + count) % count);
+    }
+    setDragX(0);
+  }
+
   return (
     <section className="relative px-4 pt-4 sm:px-6 sm:pt-6" aria-roledescription="carrusel">
-      <div className="relative overflow-hidden rounded-[28px]">
-        <div className="flex transition-transform duration-700 ease-out" style={{ transform: `translateX(-${current * 100}%)` }}>
+      <div
+        className="relative touch-pan-y overflow-hidden rounded-[28px]"
+        onTouchStart={onTouchStart}
+        onTouchMove={onTouchMove}
+        onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
+        onClickCapture={(event) => {
+          // The tap that ends a swipe must not open the slide's link.
+          if (swiped.current) {
+            event.preventDefault();
+            event.stopPropagation();
+            swiped.current = false;
+          }
+        }}
+      >
+        <div
+          className={`flex ${dragging ? '' : 'transition-transform duration-500 ease-out'}`}
+          style={{ transform: `translateX(calc(-${current * 100}% + ${dragX}px))` }}
+        >
           {slides.map((slide, i) => (
-            <div key={i} className="w-full shrink-0 overflow-hidden" aria-hidden={i !== current}>
+            <div key={i} className="w-full shrink-0 overflow-hidden select-none" aria-hidden={i !== current} draggable={false}>
               {slide}
             </div>
           ))}

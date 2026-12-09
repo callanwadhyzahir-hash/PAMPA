@@ -102,7 +102,7 @@ function Bubble({ message, agentName }: { message: StoreChatMessage; agentName: 
       ) : null}
       <div
         aria-label={mine ? 'Vos' : message.role === 'human' ? 'Vendedor' : agentName}
-        className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug whitespace-pre-wrap ${
+        className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-[14px] leading-snug whitespace-pre-wrap [overflow-wrap:anywhere] ${
           mine ? 'rounded-br-md bg-[#0071e3] text-white' : 'rounded-bl-md bg-[#f0f0f3] text-[#1d1d1f]'
         }`}
       >

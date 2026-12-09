@@ -195,18 +195,19 @@ function ChatPanel({
           }
         >
           {conversation.botPaused ? <Play className="size-4" /> : <Pause className="size-4" />}
-          {conversation.botPaused ? "Reactivar bot" : "Pausar bot"}
+          <span className="hidden sm:inline">{conversation.botPaused ? "Reactivar bot" : "Pausar bot"}</span>
+          <span className="sm:hidden">{conversation.botPaused ? "Reactivar" : "Pausar"}</span>
         </Button>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto bg-[#efeae2] p-3 sm:p-4 dark:bg-zinc-900">
+      <div className="min-h-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto bg-[#efeae2] p-3 sm:p-4 dark:bg-zinc-900">
         {conversation.messages.map((message) => {
           const mine = message.role !== "user";
           return (
             <div key={message.id} className={cn("flex", mine ? "justify-end" : "justify-start")}>
               <div
                 className={cn(
-                  "max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap text-zinc-900 shadow-sm sm:max-w-[70%]",
+                  "max-w-[85%] min-w-0 rounded-lg px-3 py-2 text-sm whitespace-pre-wrap text-zinc-900 shadow-sm [overflow-wrap:anywhere] sm:max-w-[70%]",
                   message.role === "user" && "bg-white",
                   message.role === "assistant" && "bg-[#d9fdd3]",
                   message.role === "human" && "bg-[#cfe9ff]",
@@ -292,11 +293,11 @@ export function WhatsappInbox({
   return (
     <div
       className={cn(
-        "grid min-h-0 flex-1 overflow-hidden rounded-lg border border-border bg-card lg:grid-cols-[340px_1fr]",
+        "grid min-h-0 min-w-0 flex-1 grid-cols-1 overflow-hidden rounded-lg border border-border bg-card lg:grid-cols-[340px_minmax(0,1fr)]",
         className,
       )}
     >
-      <div className={cn("min-h-0 overflow-y-auto lg:border-r lg:border-border", selectedId && "hidden lg:block")}>
+      <div className={cn("min-h-0 min-w-0 overflow-y-auto lg:border-r lg:border-border", selectedId && "hidden lg:block")}>
         {conversations.map((item) => (
           <ConversationRow
             key={item.id}
@@ -306,7 +307,7 @@ export function WhatsappInbox({
           />
         ))}
       </div>
-      <div className={cn("min-h-0", !selectedId && "hidden lg:block")}>
+      <div className={cn("min-h-0 min-w-0", !selectedId && "hidden lg:block")}>
         {selectedId ? (
           <ChatPanel
             key={selectedId}

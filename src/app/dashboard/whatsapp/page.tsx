@@ -56,7 +56,7 @@ export default function WhatsappInboxPage() {
   const pending = conversations.filter((item) => item.needsHuman).length;
 
   return (
-    <div className="flex h-[calc(100dvh-4rem)] flex-col gap-4 p-4 sm:p-6">
+    <div className="flex h-[calc(100dvh-4rem)] min-w-0 flex-col gap-4 p-4 sm:p-6">
       <div>
         <h1 className="flex items-center gap-2 text-xl font-semibold sm:text-2xl">
           <MessageCircle className="size-6 text-primary" aria-hidden="true" />

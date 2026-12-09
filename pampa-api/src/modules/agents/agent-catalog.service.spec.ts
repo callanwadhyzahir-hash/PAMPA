@@ -49,7 +49,7 @@ function setup(slug: string | null = 'nova-icenter') {
     publicConfig: jest.fn().mockResolvedValue({
       enabled: true,
       notes: 'Sujeto a revisión.',
-      models: [{ model: 'iPhone 13 Pro', capacities: ['128GB', '256GB'] }],
+      models: [{ model: 'iPhone 13 Pro', capacities: ['128 GB', '256 GB'] }],
       conditions: [{ value: 'MUY_BUENO', label: 'Muy bueno', detail: 'x' }],
       battery: [{ value: 'B90', label: '90% – 94%' }],
       accessories: [{ value: 'BOX', label: 'Caja original' }],
@@ -125,7 +125,7 @@ describe('AgentCatalogService', () => {
   it('quotes a trade-in with the store settings', async () => {
     const { service, tradeIn } = setup();
     const result = await service.quoteTradeIn('company-1', {
-      model: 'iPhone 13 Pro',
+      model: 'iphone 13 pro',
       capacity: '128GB',
       condition: 'MUY_BUENO',
       battery: 'B90',
@@ -136,7 +136,7 @@ describe('AgentCatalogService', () => {
     });
     expect(tradeIn.quoteForAgent).toHaveBeenCalledWith('nova-icenter', {
       model: 'iPhone 13 Pro',
-      capacity: '128GB',
+      capacity: '128 GB',
       condition: 'MUY_BUENO',
       battery: 'B90',
       unlocked: true,

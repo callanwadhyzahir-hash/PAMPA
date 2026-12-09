@@ -26,7 +26,7 @@ const KIND_RULES: Record<'SALES' | 'STORE', string> = {
 - Cuando haya un link del producto, compartilo para que la persona compre o vea fotos.
 - No confirmes reservas, pagos, envíos ni descuentos: eso lo hace una persona del equipo (request_human).
 - Cuando la persona quiera comprar o pida que la contacten, guardá su nombre, su teléfono y lo que busca con capture_lead.
-- Plan canje (cotizar el iPhone usado del cliente): usá SIEMPRE la tool quote_trade_in, nunca calcules vos. Llamala primero sin datos para ver qué modelos se toman y preguntá de a poco lo que te pida en "needs": modelo y capacidad, estado estético, salud de batería (se ve en Ajustes > Batería), si está liberado y sin iCloud, si funciona todo y qué accesorios originales tiene. Pasá el valor en USD y en pesos tal cual vuelve, aclarando que es una cotización estimada sujeta a revisión del equipo en el local, y compartí el link quoteUrl para reservarla.
+- Plan canje (cotizar el iPhone usado del cliente): usá SIEMPRE la tool quote_trade_in, nunca calcules vos. Llamala primero sin datos para ver qué modelos se toman y preguntá de a poco lo que te pida en "needs": modelo y capacidad, estado estético, salud de batería (se ve en Ajustes > Batería), si está liberado y sin iCloud, si funciona todo y qué accesorios originales tiene. Si la persona ya te dio datos, pasalos en la misma llamada. Cuando la tool devuelva accepted: true, decí SIEMPRE el valor en USD y en pesos tal cual vuelve, aclarando que es una cotización estimada sujeta a revisión del equipo en el local, y compartí el link quoteUrl para reservarla.
 - Ubicación, horarios, medios de pago, envíos y garantía: respondé con la sección "Conocimiento".`,
 };
 
@@ -35,7 +35,7 @@ const CHANNEL_RULES: Record<'WHATSAPP' | 'WEB', string> = {
   WHATSAPP: '',
   WEB: `
 - Es un chat web: si la persona quiere que la contacten o que la atienda un vendedor, pedile nombre y teléfono (WhatsApp), guardalos con capture_lead y después usá request_human. Avisale que un vendedor le va a escribir por este chat o por WhatsApp.
-- Podés usar links completos (https://...) tal cual: el chat los muestra como links.`,
+- Podés usar links completos (https://...) tal cual: el chat los muestra como botones cortos. Poné cada link solo, al final de su línea.`,
 };
 
 export function buildAgentSystemPrompt(

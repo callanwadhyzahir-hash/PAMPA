@@ -46,6 +46,19 @@ function sessionFor(slug: string) {
 
 const URL_PATTERN = /(https?:\/\/[^\s)]+)/g;
 
+/** Short label for a link the assistant sends (store links read as actions). */
+function linkLabel(url: string) {
+  if (url.includes('/equipo/')) return 'Ver equipo';
+  if (url.includes('/producto/')) return 'Ver producto';
+  if (url.includes('/plan-canje')) return 'Cotizar en la tienda';
+  if (/\/c\/[^/]+\/?$/.test(url)) return 'Ir a la tienda';
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return url;
+  }
+}
+
 /** Plain text with clickable links and **bold**, nothing else (the bot writes chat-style text). */
 function MessageText({ text }: { text: string }) {
   const parts = text.split(URL_PATTERN);
@@ -57,8 +70,13 @@ function MessageText({ text }: { text: string }) {
           const tail = part.slice(clean.length);
           return (
             <Fragment key={index}>
-              <a href={clean} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">
-                {clean.length > 48 ? `${clean.slice(0, 45)}…` : clean}
+              <a
+                href={clean}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-medium text-[#0066cc] underline-offset-2 hover:underline"
+              >
+                {linkLabel(clean)} ›
               </a>
               {tail}
             </Fragment>
@@ -115,10 +133,14 @@ function ChatPanel({
   const [humanAttending, setHumanAttending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  /** While a message is in flight the send response is the source of truth: polls would show it twice. */
+  const sendingRef = useRef(false);
 
   const load = useCallback(async () => {
+    if (sendingRef.current) return;
     try {
       const thread = await storefrontService.getChatMessages(slug, session);
+      if (sendingRef.current) return;
       setMessages(thread.messages);
       setHumanAttending(thread.botPaused);
     } catch {
@@ -146,6 +168,7 @@ function ChatPanel({
   async function send(value: string) {
     const body = value.trim();
     if (!body || pending) return;
+    sendingRef.current = true;
     setPending(body);
     setText('');
     setError(null);
@@ -157,6 +180,7 @@ function ChatPanel({
       setError(reason instanceof Error ? reason.message : 'No se pudo enviar el mensaje.');
       setText(body);
     } finally {
+      sendingRef.current = false;
       setPending(null);
     }
   }

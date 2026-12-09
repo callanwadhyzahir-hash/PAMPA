@@ -126,8 +126,10 @@ export class AgentCatalogService {
     const model = typeof args.model === 'string' ? args.model.trim() : '';
     const capacity =
       typeof args.capacity === 'string' ? args.capacity.trim() : '';
+    // The model may write "iphone 13 pro" / "128GB": compare without case or spaces.
+    const loose = (value: string) => value.toLowerCase().replace(/\s+/g, '');
     const match = config.models.find(
-      (item) => item.model.toLowerCase() === model.toLowerCase(),
+      (item) => loose(item.model) === loose(model),
     );
     const condition = TRADE_IN_CONDITIONS.find((v) => v === args.condition);
     const battery = TRADE_IN_BATTERY.find((v) => v === args.battery);
@@ -149,7 +151,7 @@ export class AgentCatalogService {
         : { needs: ['model'], ...options };
     }
     const capacityMatch = match.capacities.find(
-      (item) => item.toLowerCase() === capacity.toLowerCase(),
+      (item) => loose(item) === loose(capacity),
     );
     const missing = [
       !capacityMatch && 'capacity',

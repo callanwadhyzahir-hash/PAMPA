@@ -1,6 +1,7 @@
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import compression from 'compression';
 import type { NextFunction, Request, Response } from 'express';
 
 import { AppModule } from './app.module';
@@ -47,6 +48,8 @@ async function bootstrap() {
     }
     next();
   });
+  // JSON responses compress 5-10x; cuts Railway egress and Netlify proxy time.
+  app.use(compression({ threshold: 1024 }));
 
   app.useGlobalPipes(
     new ValidationPipe({

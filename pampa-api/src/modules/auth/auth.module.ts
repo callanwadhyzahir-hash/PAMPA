@@ -15,6 +15,7 @@ import { SessionRepository } from './sessions/session.repository';
 import { SessionService } from './sessions/session.service';
 import { SecurityAuditModule } from './audit/security-audit.module';
 import { RateLimitService } from './rate-limit/rate-limit.service';
+import { AuthHousekeepingService } from './housekeeping/auth-housekeeping.service';
 import { PasswordRecoveryRepository } from './password/password-recovery.repository';
 import { PasswordRecoveryService } from './password/password-recovery.service';
 import { PasswordNotifierService } from './password/password-notifier.service';
@@ -65,6 +66,7 @@ import { EmailVerificationNotifierService } from './email-verification/email-ver
     SessionService,
     SessionContextService,
     RateLimitService,
+    AuthHousekeepingService,
     PasswordRecoveryRepository,
     PasswordRecoveryService,
     PasswordNotifierService,

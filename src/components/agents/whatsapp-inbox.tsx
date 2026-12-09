@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowLeft, Bot, CheckCheck, Pause, Play, Send, UserRound } from "lucide-react";
+import { ArrowLeft, Bot, CheckCheck, Pause, Play, Send, Trash2, UserRound } from "lucide-react";
 
 import { ErrorState, LoadingState } from "@/components/pampa-ui";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,8 @@ export interface WhatsappInboxApi {
   conversation(id: string): Promise<InboxConversation>;
   reply(id: string, text: string): Promise<InboxConversation>;
   update(id: string, input: { botPaused?: boolean; needsHuman?: boolean }): Promise<InboxConversation>;
+  /** Deletes the conversation and its messages; only the platform admin offers it. */
+  remove?(id: string): Promise<void>;
 }
 
 const CHAT_REFRESH_MS = 8_000;
@@ -103,6 +105,7 @@ function ChatPanel({
   onBack: () => void;
   onChanged: () => void;
 }) {
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [conversation, setConversation] = useState<InboxConversation | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState("");
@@ -143,6 +146,20 @@ function ChatPanel({
       setError(inboxErrorMessage(reason));
       return false;
     } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!api.remove) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.remove(conversationId);
+      onChanged();
+      onBack();
+    } catch (reason) {
+      setError(inboxErrorMessage(reason));
       setBusy(false);
     }
   }
@@ -198,6 +215,31 @@ function ChatPanel({
           <span className="hidden sm:inline">{conversation.botPaused ? "Reactivar bot" : "Pausar bot"}</span>
           <span className="sm:hidden">{conversation.botPaused ? "Reactivar" : "Pausar"}</span>
         </Button>
+        {api.remove ? (
+          confirmDelete ? (
+            <>
+              <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void remove()}>
+                <Trash2 className="size-4" />
+                Confirmar borrado
+              </Button>
+              <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => setConfirmDelete(false)}>
+                Cancelar
+              </Button>
+            </>
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy}
+              onClick={() => setConfirmDelete(true)}
+              aria-label="Borrar conversación"
+            >
+              <Trash2 className="size-4" />
+              <span className="hidden sm:inline">Borrar</span>
+            </Button>
+          )
+        ) : null}
       </div>
 
       <div className="min-h-0 flex-1 space-y-2 overflow-x-hidden overflow-y-auto bg-[#efeae2] p-3 sm:p-4 dark:bg-zinc-900">

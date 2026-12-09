@@ -159,6 +159,9 @@ export const agentsAdminService = {
       async conversation(conversationId: string) {
         return (await apiFetch<ApiEnvelope<InboxConversation>>(`${root}/${conversationId}`)).data;
       },
+      async remove(conversationId: string) {
+        await apiFetch(`${base}/${id}/conversations/${conversationId}`, { method: "DELETE" });
+      },
       async reply(conversationId: string, text: string) {
         return (
           await apiFetch<ApiEnvelope<InboxConversation>>(`${root}/${conversationId}/reply`, {

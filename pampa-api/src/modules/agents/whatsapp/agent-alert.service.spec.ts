@@ -67,6 +67,23 @@ describe('AgentAlertService', () => {
     expect(client.sendTemplate).not.toHaveBeenCalled();
   });
 
+  it('names the demo store and links to its inbox', async () => {
+    const { service, client } = setup({ lastUserAt: new Date() });
+    await service.notifyEscalation(pampaAgent, {
+      ...alert,
+      source: 'Nova iCenter (demo)',
+      panelPath: '/dashboard/whatsapp',
+    });
+    expect(client.sendText).toHaveBeenCalledWith(
+      'token-1',
+      '1541141979079102',
+      '5491158696318',
+      expect.stringMatching(
+        /Nova iCenter \(demo\)[\s\S]*\/dashboard\/whatsapp/,
+      ),
+    );
+  });
+
   it('falls back to the approved template outside the window, on one line', async () => {
     const old = new Date(Date.now() - 25 * 60 * 60 * 1000);
     const { service, client } = setup({ lastUserAt: old });

@@ -22,6 +22,10 @@ export interface EscalationAlert {
   contactKey: string;
   contactName: string | null;
   lastMessage: string;
+  /** Which bot handed off when the number is shared, e.g. "Nova iCenter (demo)". */
+  source?: string;
+  /** Where to answer; defaults to the admin agents page. */
+  panelPath?: string;
 }
 
 /** wa_id form of an Argentine mobile (549…), the way conversations store contacts. */
@@ -57,6 +61,7 @@ export class AgentAlertService {
   private readonly alertWaId: string | null;
   private readonly template: string;
   private readonly panelUrl: string;
+  private readonly frontendUrl: string;
 
   constructor(
     config: ConfigService,
@@ -74,6 +79,7 @@ export class AgentAlertService {
     const frontend = (
       config.get<string>('FRONTEND_URL') || 'https://pampa-erp.com'
     ).replace(/\/+$/, '');
+    this.frontendUrl = frontend;
     this.panelUrl = `${frontend}/admin/agents`;
   }
 
@@ -83,9 +89,15 @@ export class AgentAlertService {
     const accessToken = this.credentials.accessTokenFor(agent);
     if (!accessToken) return;
 
-    const who = alert.contactName
+    const contact = alert.contactName
       ? `${oneLine(alert.contactName, 60)} (+${alert.contactKey})`
       : `+${alert.contactKey}`;
+    const who = alert.source
+      ? `${contact} · ${oneLine(alert.source, 60)}`
+      : contact;
+    const panelUrl = alert.panelPath
+      ? `${this.frontendUrl}${alert.panelPath}`
+      : this.panelUrl;
     const preview = oneLine(alert.lastMessage, PREVIEW_CHARS);
 
     try {
@@ -101,7 +113,7 @@ export class AgentAlertService {
           accessToken,
           agent.whatsapp_phone_number_id,
           this.alertWaId,
-          `🔔 *${who}* necesita que lo atiendas.\n\nÚltimo mensaje: "${preview}"\n\nRespondé desde ${this.panelUrl}`,
+          `🔔 *${who}* necesita que lo atiendas.\n\nÚltimo mensaje: "${preview}"\n\nRespondé desde ${panelUrl}`,
         );
       } else {
         await this.client.sendTemplate(

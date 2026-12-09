@@ -1,5 +1,5 @@
 import { AgentAlertService } from './agent-alert.service';
-import type { AgentDemoRouter } from './agent-demo-router';
+import type { AgentDemoRouter, DemoRoute } from './agent-demo-router';
 import { createHmac } from 'node:crypto';
 
 import type { AgentEngineService } from '../agent-engine.service';
@@ -47,7 +47,7 @@ function setup(
     reply?: unknown;
     token?: string | undefined;
     secrets?: string[];
-    route?: { agentId: string; demo: boolean; note?: string };
+    route?: DemoRoute;
   } = {},
 ) {
   const config = {
@@ -247,9 +247,14 @@ describe('WhatsApp webhook', () => {
     expect(escalated.client.sendText).toHaveBeenCalled();
   });
 
-  it('lets the demo store agent answer on the shared number, without alerts', async () => {
+  it('lets the demo store agent answer on the shared number, alerting with the store', async () => {
     const { service, engine, client, alerts } = setup({
-      route: { agentId: 'store-agent', demo: true, note: 'demo' },
+      route: {
+        agentId: 'store-agent',
+        demo: true,
+        note: 'demo',
+        storeName: 'Nova iCenter',
+      },
       reply: {
         conversationId: 'conv-9',
         reply: 'Te paso con un vendedor',
@@ -268,7 +273,13 @@ describe('WhatsApp webhook', () => {
       '5491158696318',
       'Te paso con un vendedor',
     );
-    expect(alerts.notifyEscalation).not.toHaveBeenCalled();
+    expect(alerts.notifyEscalation).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'agent-1' }),
+      expect.objectContaining({
+        source: 'Nova iCenter (demo)',
+        panelPath: '/dashboard/whatsapp',
+      }),
+    );
   });
 
   it('does not answer without a token or while a person attends', async () => {

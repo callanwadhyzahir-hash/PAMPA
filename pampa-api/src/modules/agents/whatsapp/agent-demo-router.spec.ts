@@ -41,6 +41,7 @@ describe('AgentDemoRouter', () => {
       agentId: 'nova',
       demo: true,
       note: DEMO_STORE_NOTE,
+      storeName: 'Nova iCenter',
     });
   });
 

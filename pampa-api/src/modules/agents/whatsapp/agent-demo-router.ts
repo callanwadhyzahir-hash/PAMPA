@@ -26,6 +26,8 @@ export interface DemoRoute {
   /** true = the demo store's agent answers; false = the number's own agent. */
   demo: boolean;
   note?: string;
+  /** The demo store's name, when demo is true. */
+  storeName?: string;
 }
 
 /**
@@ -57,6 +59,7 @@ export class AgentDemoRouter {
       agentId: demo.id,
       demo: true,
       note: DEMO_STORE_NOTE,
+      storeName,
     };
 
     if (EXIT_PATTERN.test(text)) return stay;

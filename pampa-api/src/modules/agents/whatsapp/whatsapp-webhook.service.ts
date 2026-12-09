@@ -244,12 +244,19 @@ export class WhatsappWebhookService {
         externalId: message.messageId,
         note: route.note,
       });
-      // Demo hand-offs land in the demo company's inbox, not PAMPA's phone.
-      if (result.escalated && !route.demo) {
+      if (result.escalated) {
+        // Sent from the number's own agent; a demo hand-off says which store
+        // and points to the demo company's inbox.
         void this.alerts.notifyEscalation(agent, {
           contactKey: message.from,
           contactName: message.contactName ?? null,
           lastMessage: message.text,
+          ...(route.demo
+            ? {
+                source: `${route.storeName ?? 'Tienda'} (demo)`,
+                panelPath: '/dashboard/whatsapp',
+              }
+            : {}),
         });
       }
       if (result.duplicate || result.paused) return;

@@ -18,7 +18,11 @@ const alert = {
 };
 
 function setup(
-  options: { env?: Record<string, string>; lastUserAt?: Date | null } = {},
+  options: {
+    env?: Record<string, string>;
+    lastUserAt?: Date | null;
+    demoLastUserAt?: Date;
+  } = {},
 ) {
   const env: Record<string, string> = {
     AGENT_ALERT_WHATSAPP: '541158696318',
@@ -27,13 +31,16 @@ function setup(
   };
   const config = { get: (key: string) => env[key] };
   const repository = {
-    findContactConversation: jest
+    findContactConversation: jest.fn((agentId: string) => {
+      const at =
+        agentId === 'demo-agent' ? options.demoLastUserAt : options.lastUserAt;
+      return Promise.resolve(
+        at === undefined ? null : { last_user_message_at: at },
+      );
+    }),
+    findDemoAgent: jest
       .fn()
-      .mockResolvedValue(
-        options.lastUserAt === undefined
-          ? null
-          : { last_user_message_at: options.lastUserAt },
-      ),
+      .mockResolvedValue({ id: 'demo-agent', names: ['Nova iCenter'] }),
   };
   const credentials = { accessTokenFor: jest.fn().mockReturnValue('token-1') };
   const client = {
@@ -50,6 +57,23 @@ function setup(
 }
 
 describe('AgentAlertService', () => {
+  it('counts the window opened through the demo store agent on the shared number', async () => {
+    const { service, repository, client } = setup({
+      demoLastUserAt: new Date(),
+    });
+    await service.notifyEscalation(
+      { ...pampaAgent, demo_company_id: 'company-nova' },
+      alert,
+    );
+
+    expect(repository.findContactConversation).toHaveBeenCalledWith(
+      'demo-agent',
+      '5491158696318',
+    );
+    expect(client.sendText).toHaveBeenCalled();
+    expect(client.sendTemplate).not.toHaveBeenCalled();
+  });
+
   it('writes free-form text while the team member is inside the 24 h window', async () => {
     const { service, repository, client } = setup({ lastUserAt: new Date() });
     await service.notifyEscalation(pampaAgent, alert);

@@ -16,6 +16,8 @@ interface AlertAgent {
   whatsapp_phone_number_id: string | null;
   whatsapp_access_token_enc: string | null;
   whatsapp_app_secret_enc: string | null;
+  /** Set when the number is shared with a demo store's agent (AgentDemoRouter). */
+  demo_company_id?: string | null;
 }
 
 export interface EscalationAlert {
@@ -101,13 +103,7 @@ export class AgentAlertService {
     const preview = oneLine(alert.lastMessage, PREVIEW_CHARS);
 
     try {
-      const window = await this.repository.findContactConversation(
-        agent.id,
-        this.alertWaId,
-      );
-      const open =
-        window?.last_user_message_at != null &&
-        Date.now() - window.last_user_message_at.getTime() < SERVICE_WINDOW_MS;
+      const open = await this.isWindowOpen(agent);
       if (open) {
         await this.client.sendText(
           accessToken,
@@ -130,5 +126,30 @@ export class AgentAlertService {
         `Escalation alert not delivered: ${error instanceof Error ? error.message : 'unknown'}`,
       );
     }
+  }
+
+  /**
+   * The 24 h window belongs to the number, not to one agent: when the number
+   * is shared with a demo store, the team member's last message may be stored
+   * under the demo agent's conversation.
+   */
+  private async isWindowOpen(agent: AlertAgent) {
+    const demo = agent.demo_company_id
+      ? await this.repository.findDemoAgent({
+          id: agent.id,
+          demo_company_id: agent.demo_company_id,
+        })
+      : null;
+    const agentIds = demo ? [agent.id, demo.id] : [agent.id];
+    const windows = await Promise.all(
+      agentIds.map((id) =>
+        this.repository.findContactConversation(id, this.alertWaId!),
+      ),
+    );
+    return windows.some(
+      (window) =>
+        window?.last_user_message_at != null &&
+        Date.now() - window.last_user_message_at.getTime() < SERVICE_WINDOW_MS,
+    );
   }
 }

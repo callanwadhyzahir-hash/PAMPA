@@ -1,4 +1,5 @@
 import { AgentAlertService } from './agent-alert.service';
+import type { AgentDemoRouter } from './agent-demo-router';
 import { createHmac } from 'node:crypto';
 
 import type { AgentEngineService } from '../agent-engine.service';
@@ -46,6 +47,7 @@ function setup(
     reply?: unknown;
     token?: string | undefined;
     secrets?: string[];
+    route?: { agentId: string; demo: boolean; note?: string };
   } = {},
 ) {
   const config = {
@@ -87,6 +89,11 @@ function setup(
     ),
   };
   const alerts = { notifyEscalation: jest.fn().mockResolvedValue(undefined) };
+  const demoRouter = {
+    route: jest
+      .fn()
+      .mockResolvedValue(options.route ?? { agentId: 'agent-1', demo: false }),
+  };
   const service = new WhatsappWebhookService(
     config as unknown as WhatsappConfigService,
     credentials as unknown as WhatsappCredentialsService,
@@ -94,6 +101,7 @@ function setup(
     repository as unknown as AgentsRepository,
     engine as unknown as AgentEngineService,
     alerts as unknown as AgentAlertService,
+    demoRouter as unknown as AgentDemoRouter,
   );
   return { service, client, repository, engine, credentials, alerts };
 }
@@ -201,6 +209,7 @@ describe('WhatsApp webhook', () => {
       contactName: 'Martín',
       text: 'Hola',
       externalId: 'wamid.1',
+      note: undefined,
     });
     expect(client.sendText).toHaveBeenCalledWith(
       'token-1',
@@ -236,6 +245,30 @@ describe('WhatsApp webhook', () => {
       },
     );
     expect(escalated.client.sendText).toHaveBeenCalled();
+  });
+
+  it('lets the demo store agent answer on the shared number, without alerts', async () => {
+    const { service, engine, client, alerts } = setup({
+      route: { agentId: 'store-agent', demo: true, note: 'demo' },
+      reply: {
+        conversationId: 'conv-9',
+        reply: 'Te paso con un vendedor',
+        needsHuman: true,
+        escalated: true,
+        creditsUsed: 1,
+      },
+    });
+    await service.process(payload({ text: { body: 'Hola Nova iCenter' } }));
+    expect(engine.handleIncoming).toHaveBeenCalledWith(
+      expect.objectContaining({ agentId: 'store-agent', note: 'demo' }),
+    );
+    expect(client.sendText).toHaveBeenCalledWith(
+      'token-1',
+      '1543148082204989',
+      '5491158696318',
+      'Te paso con un vendedor',
+    );
+    expect(alerts.notifyEscalation).not.toHaveBeenCalled();
   });
 
   it('does not answer without a token or while a person attends', async () => {

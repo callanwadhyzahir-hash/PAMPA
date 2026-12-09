@@ -16,6 +16,7 @@ import { AgentSecretCipher } from './whatsapp/agent-secret-cipher';
 import { WhatsappCredentialsService } from './whatsapp/whatsapp-credentials.service';
 import { WhatsappWebhookController } from './whatsapp/whatsapp-webhook.controller';
 import { AgentAlertService } from './whatsapp/agent-alert.service';
+import { AgentDemoRouter } from './whatsapp/agent-demo-router';
 import { WhatsappWebhookService } from './whatsapp/whatsapp-webhook.service';
 import { WhatsappClient } from './whatsapp/whatsapp.client';
 import { WhatsappConfigService } from './whatsapp/whatsapp.config';
@@ -45,6 +46,7 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
     WhatsappClient,
     WhatsappWebhookService,
     AgentAlertService,
+    AgentDemoRouter,
   ],
   exports: [AgentEngineService],
 })

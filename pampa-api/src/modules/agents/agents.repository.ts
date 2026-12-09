@@ -299,6 +299,51 @@ export class AgentsRepository {
   }
 
   /**
+   * Demo routing: the active STORE agent of the host agent's demo company,
+   * with the names a message may use to ask for it (company, store, slug).
+   */
+  async findDemoAgent(host: { id: string; demo_company_id: string | null }) {
+    if (!host.demo_company_id) return null;
+    const agent = await this.prisma.agent.findFirst({
+      where: {
+        owner_company_id: host.demo_company_id,
+        kind: 'STORE',
+        is_active: true,
+        id: { not: host.id },
+      },
+      orderBy: { created_at: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        owner_company: {
+          select: {
+            name: true,
+            catalog: { select: { slug: true, display_name: true } },
+          },
+        },
+      },
+    });
+    if (!agent) return null;
+    const { catalog } = agent.owner_company;
+    const names = [agent.owner_company.name];
+    if (catalog)
+      names.push(catalog.display_name, catalog.slug.replace(/-/g, ' '));
+    return { id: agent.id, name: agent.name, names };
+  }
+
+  /** The WhatsApp agent that lends its number to a demo company's store agent. */
+  findDemoHostAgent(demoCompanyId: string) {
+    return this.prisma.agent.findFirst({
+      where: {
+        demo_company_id: demoCompanyId,
+        is_active: true,
+        whatsapp_phone_number_id: { not: null },
+      },
+      orderBy: { created_at: 'asc' },
+    });
+  }
+
+  /**
    * Retention: drops messages older than the cutoff and conversations idle
    * since then (messages cascade; leads survive with conversation_id = null).
    */
@@ -326,7 +371,7 @@ export class AgentsRepository {
         channel: 'WHATSAPP',
         contact_key: contactKey,
       },
-      select: { last_user_message_at: true },
+      select: { last_user_message_at: true, last_message_at: true },
     });
   }
 

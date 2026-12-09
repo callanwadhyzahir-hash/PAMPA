@@ -52,7 +52,7 @@ export default function WhatsappInboxPage() {
   }
   if (agents === null) return <LoadingState label="Cargando conversaciones" />;
 
-  const connected = agents.some((agent) => agent.whatsappConnected || agent.webChat);
+  const connected = agents.some((agent) => agent.whatsappConnected);
   const pending = conversations.filter((item) => item.needsHuman).length;
 
   return (
@@ -63,8 +63,7 @@ export default function WhatsappInboxPage() {
           Asistente virtual
         </h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Conversaciones del asistente con tus clientes por WhatsApp y por el chat de tu tienda online. Respondé vos
-          cuando haga falta.
+          Conversaciones del asistente con tus clientes por WhatsApp. Respondé vos cuando haga falta.
           {pending > 0 ? ` ${pending} ${pending === 1 ? "necesita" : "necesitan"} atención.` : ""}
         </p>
       </div>
@@ -73,12 +72,12 @@ export default function WhatsappInboxPage() {
         <EmptyState
           icon={<MessageCircle className="size-6" aria-hidden="true" />}
           title="Tu asistente virtual todavía no está activo"
-          description="El asistente atiende a tus clientes las 24 horas, por WhatsApp y por el chat de tu tienda online, con tu stock y tus precios. Escribile al equipo de PAMPA para activarlo."
+          description="El asistente atiende a tus clientes por WhatsApp las 24 horas, con tu stock y tus precios. Escribile al equipo de PAMPA para activarlo."
         />
       ) : conversations.length === 0 ? (
         <EmptyState
           title="Todavía no hay conversaciones"
-          description="Cuando un cliente escriba por WhatsApp o por el chat de tu tienda, la conversación aparece acá."
+          description="Cuando un cliente escriba por WhatsApp, la conversación aparece acá."
         />
       ) : (
         <WhatsappInbox api={agentsInboxService} conversations={conversations} onChanged={() => void load()} />

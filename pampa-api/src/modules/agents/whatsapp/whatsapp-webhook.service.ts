@@ -4,6 +4,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { AgentEngineService } from '../agent-engine.service';
 import { AgentsRepository } from '../agents.repository';
 import { AgentAlertService } from './agent-alert.service';
+import { AgentDemoRouter } from './agent-demo-router';
 import { WhatsappCredentialsService } from './whatsapp-credentials.service';
 import { WhatsappClient } from './whatsapp.client';
 import { WhatsappConfigService } from './whatsapp.config';
@@ -136,6 +137,7 @@ export class WhatsappWebhookService {
     private readonly repository: AgentsRepository,
     private readonly engine: AgentEngineService,
     private readonly alerts: AgentAlertService,
+    private readonly demoRouter: AgentDemoRouter,
   ) {}
 
   /** Meta's subscription handshake (GET hub.mode=subscribe). */
@@ -227,15 +229,23 @@ export class WhatsappWebhookService {
 
     let reply: string;
     try {
+      // The number may be shared with a demo store's agent (see AgentDemoRouter).
+      const route = await this.demoRouter.route(
+        agent,
+        message.from,
+        message.text,
+      );
       const result = await this.engine.handleIncoming({
-        agentId: agent.id,
+        agentId: route.agentId,
         channel: 'WHATSAPP',
         contactKey: message.from,
         contactName: message.contactName,
         text: message.text,
         externalId: message.messageId,
+        note: route.note,
       });
-      if (result.escalated) {
+      // Demo hand-offs land in the demo company's inbox, not PAMPA's phone.
+      if (result.escalated && !route.demo) {
         void this.alerts.notifyEscalation(agent, {
           contactKey: message.from,
           contactName: message.contactName ?? null,

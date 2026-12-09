@@ -53,3 +53,9 @@ App de Meta "PAMPA Agent" (id 1659691895632973), número de prueba +1 555 632 48
 
 - Tool `quote_trade_in`: cotiza el iPhone usado del cliente con la misma lógica que `/c/[slug]/plan-canje` (modelo/capacidad se comparan sin mayúsculas ni espacios).
 - El chat web de la tienda se probó y se retiró el 2026-12-08 por decisión del usuario: la burbuja de la tienda abre WhatsApp.
+
+## Demo en el número de PAMPA (número compartido)
+
+- Si el agente del número (Asistente PAMPA) tiene `demo_company_id`, el agente STORE activo de esa empresa atiende la demo por el mismo número (`AgentDemoRouter`).
+- Entra a la demo un mensaje que nombra la tienda (empresa, nombre de la tienda o slug), p. ej. el texto de la burbuja "Hola Nova iCenter…"; `SALIR` vuelve a PAMPA; si no, el contacto sigue con el último de los dos que le habló.
+- Las conversaciones de la demo son del agente de la tienda → aparecen en la bandeja de la empresa demo; las respuestas manuales salen por el número del agente anfitrión. Sin alertas al equipo de PAMPA.

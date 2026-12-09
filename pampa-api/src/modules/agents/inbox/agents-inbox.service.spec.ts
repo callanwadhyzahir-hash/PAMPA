@@ -40,6 +40,11 @@ function setup(found: unknown = conversation()) {
     addMessage: jest.fn().mockResolvedValue(true),
     setBotPaused: jest.fn().mockResolvedValue({}),
     setNeedsHuman: jest.fn().mockResolvedValue({}),
+    findDemoHostAgent: jest.fn().mockResolvedValue({
+      id: 'pampa-agent',
+      whatsapp_phone_number_id: '555000999',
+      whatsapp_access_token_enc: null,
+    }),
   };
   const credentials = { accessTokenFor: jest.fn().mockReturnValue('token-1') };
   const whatsapp = { sendText: jest.fn().mockResolvedValue(undefined) };
@@ -96,6 +101,32 @@ describe('AgentsInboxService', () => {
     );
     expect(repository.setBotPaused).toHaveBeenCalledWith('conv-1', true);
     expect(repository.setNeedsHuman).toHaveBeenCalledWith('conv-1', false);
+  });
+
+  it("answers a demo store chat through its host agent's number", async () => {
+    const { service, repository, whatsapp } = setup(
+      conversation({
+        agent: {
+          id: 'store-agent',
+          owner_company_id: 'company-1',
+          whatsapp_phone_number_id: null,
+          whatsapp_access_token_enc: null,
+        },
+      }),
+    );
+    await service.reply(
+      context,
+      { companyId: context.companyId },
+      'conv-1',
+      'Hola',
+    );
+    expect(repository.findDemoHostAgent).toHaveBeenCalledWith('company-1');
+    expect(whatsapp.sendText).toHaveBeenCalledWith(
+      'token-1',
+      '555000999',
+      '5491158696318',
+      'Hola',
+    );
   });
 
   it('refuses to reply outside the 24-hour window', async () => {

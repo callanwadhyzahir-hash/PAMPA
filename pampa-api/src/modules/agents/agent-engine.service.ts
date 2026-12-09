@@ -24,6 +24,8 @@ export interface IncomingMessage {
   text: string;
   /** Channel message id (WhatsApp wamid) — a re-delivered id is ignored. */
   externalId?: string;
+  /** Extra system context for this turn (e.g. the shared-number demo). */
+  note?: string;
 }
 
 /**
@@ -121,7 +123,9 @@ export class AgentEngineService {
       ownerCompanyId: agent.owner_company_id,
       agentId: agent.id,
       contactKey: message.contactKey,
-      systemPrompt: buildAgentSystemPrompt(agent, message.channel),
+      systemPrompt: message.note
+        ? `${buildAgentSystemPrompt(agent, message.channel)}\n\n${message.note}`
+        : buildAgentSystemPrompt(agent, message.channel),
       history: history.map((row) => ({
         // A manual reply from the inbox reads to the model as its own turn.
         role: row.role === 'user' ? 'user' : 'assistant',

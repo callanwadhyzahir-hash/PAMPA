@@ -32,17 +32,19 @@ export class AgentsInboxService {
   ) {}
 
   async overview(context: SecurityContext) {
-    const [agents, conversations] = await Promise.all([
+    const [agents, conversations, demoHost] = await Promise.all([
       this.repository.listCompanyAgents(context.companyId),
       this.listConversations({ companyId: context.companyId }),
+      this.repository.findDemoHostAgent(context.companyId),
     ]);
     return {
       agents: agents.map((agent) => ({
         id: agent.id,
         name: agent.name,
         isActive: agent.is_active,
-        whatsappConnected: Boolean(agent.whatsapp_phone_number_id),
-        webChat: agent.kind === 'STORE' && agent.is_active,
+        whatsappConnected:
+          Boolean(agent.whatsapp_phone_number_id) ||
+          (Boolean(demoHost) && agent.kind === 'STORE' && agent.is_active),
       })),
       conversations,
     };
@@ -121,7 +123,12 @@ export class AgentsInboxService {
         'Pasaron más de 24 horas desde el último mensaje del cliente: WhatsApp no permite responder hasta que vuelva a escribir.',
       );
     }
-    const { agent } = conversation;
+    // A demo store agent answers through the number it borrows from its host.
+    const agent = conversation.agent.whatsapp_phone_number_id
+      ? conversation.agent
+      : ((await this.repository.findDemoHostAgent(
+          conversation.agent.owner_company_id,
+        )) ?? conversation.agent);
     if (!agent.whatsapp_phone_number_id) {
       throw new ServiceUnavailableException(
         'El asistente no tiene un número de WhatsApp conectado.',

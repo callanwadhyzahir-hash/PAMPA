@@ -9,8 +9,6 @@ export interface InboxAgent {
   name: string;
   isActive: boolean;
   whatsappConnected: boolean;
-  /** Answers the online store's chat bubble. */
-  webChat?: boolean;
 }
 
 export type InboxChannel = "WHATSAPP" | "WEB";

@@ -298,41 +298,6 @@ export class AgentsRepository {
     });
   }
 
-  /** The company behind an enabled public store. */
-  async findEnabledCatalogCompany(slug: string): Promise<string | null> {
-    const catalog = await this.prisma.catalog.findFirst({
-      where: { slug, is_enabled: true },
-      select: { company_id: true },
-    });
-    return catalog?.company_id ?? null;
-  }
-
-  /** The agent that answers a company's store web chat: its oldest active STORE agent. */
-  findWebChatAgent(companyId: string) {
-    return this.prisma.agent.findFirst({
-      where: { owner_company_id: companyId, kind: 'STORE', is_active: true },
-      orderBy: { created_at: 'asc' },
-      select: { id: true, name: true },
-    });
-  }
-
-  /** One contact's conversation on a channel, or null. */
-  findConversationByContact(
-    agentId: string,
-    channel: AgentChannel,
-    contactKey: string,
-  ) {
-    return this.prisma.agent_conversation.findUnique({
-      where: {
-        agent_id_channel_contact_key: {
-          agent_id: agentId,
-          channel,
-          contact_key: contactKey,
-        },
-      },
-    });
-  }
-
   /**
    * Retention: drops messages older than the cutoff and conversations idle
    * since then (messages cascade; leads survive with conversation_id = null).

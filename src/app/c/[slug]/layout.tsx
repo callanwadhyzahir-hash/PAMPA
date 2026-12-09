@@ -11,7 +11,7 @@ import { buildWhatsAppUrl, normalizeWhatsappDigits } from '@/lib/whatsapp';
 import { CartProvider, useCart } from './_lib/cart-context';
 import { CatalogProvider, useCatalog } from './_lib/catalog-context';
 import { buildPerks } from './_lib/perks';
-import { StoreAssistant } from './_lib/store-chat';
+import { WhatsappBubble } from './_lib/whatsapp-bubble';
 
 function StoreMark({ size = 'md' }: { size?: 'md' | 'lg' }) {
   const { catalog } = useCatalog();
@@ -272,7 +272,7 @@ function StorefrontShell({ slug, children }: { slug: string; children: ReactNode
       <StorefrontHeader slug={slug} />
       <main className={`mx-auto w-full flex-1 ${apple ? 'max-w-[1280px]' : 'max-w-6xl'}`}>{children}</main>
       <StorefrontFooter slug={slug} />
-      <StoreAssistant slug={slug} />
+      <WhatsappBubble slug={slug} />
     </div>
   );
 }

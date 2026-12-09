@@ -49,10 +49,7 @@ App de Meta "PAMPA Agent" (id 1659691895632973), número de prueba +1 555 632 48
 - Bandeja del cliente (`/dashboard/whatsapp`, permiso `agents.inbox`: dueño, admin, gerente, vendedor): `GET /agents/inbox`, `GET /agents/inbox/conversations/:id`, `POST …/reply`, `PATCH …` (`botPaused`, `needsHuman`). Responder a mano guarda el mensaje con rol `human`, pausa el bot en esa conversación (`agent_conversation.bot_paused`) y limpia `needs_human`. Con el bot pausado, los mensajes entrantes se guardan, no se responden y vuelven a marcar `needs_human`. Solo se puede responder dentro de las 24 h desde `last_user_message_at` (regla de WhatsApp sin plantillas).
 - Alta de un cliente: guía para el cliente en Claude Docs ("Guía: conectar tu WhatsApp al asistente de PAMPA"); en `/admin/agents` se crea el agente `STORE` con la empresa del cliente como dueña (paga los créditos de PAMPA IA), se cargan Phone Number ID, WABA ID, token y clave, y se usa "Verificar conexión".
 
-## Chat web de la tienda (canal `WEB`)
+## Plan canje en agentes STORE
 
-- Si la empresa tiene un agente `STORE` activo, la burbuja de su tienda (`/c/[slug]`) abre un chat con ese agente en vez del link de WhatsApp (`src/app/c/[slug]/_lib/store-chat.tsx`).
-- Endpoints públicos: `GET storefront/:slug/chat` (estado), `GET|POST storefront/:slug/chat/messages` (`session` = id aleatorio del navegador; contact_key `web:<session>`). Límite: 30 mensajes / 10 min por IP, más los límites del gateway.
-- Si el agente falla (cuota IA, proveedor), el visitante recibe un mensaje de derivación y la conversación queda "necesita atención".
-- Las conversaciones web aparecen en `/dashboard/whatsapp` ("Asistente virtual") con la etiqueta "Chat tienda"; la respuesta manual se guarda y el widget la muestra (polling cada 5 s). Sin ventana de 24 h.
-- Tool `quote_trade_in` (agentes STORE): cotiza el plan canje con la misma lógica que `/c/[slug]/plan-canje`.
+- Tool `quote_trade_in`: cotiza el iPhone usado del cliente con la misma lógica que `/c/[slug]/plan-canje` (modelo/capacidad se comparan sin mayúsculas ni espacios).
+- El chat web de la tienda se probó y se retiró el 2026-12-08 por decisión del usuario: la burbuja de la tienda abre WhatsApp.

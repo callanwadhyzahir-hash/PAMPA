@@ -27,7 +27,7 @@
     "platform-admin:bootstrap": "ts-node src/cli/bootstrap-platform-admin.ts"
   },
   "overrides": {
-    "js-yaml": "5.2.2"
+    "js-yaml": "5.6.0"
   },
   "dependencies": {
     "@nestjs/common": "^11.0.1",

@@ -1,16 +1,13 @@
-import { ArrowUpRight, Bot, CreditCard, Store, Truck } from "lucide-react";
+import { ArrowUpRight, Check } from "lucide-react";
 
 import { MagneticButton } from "@/components/landing/magnetic-button";
 import { ProductConsole } from "@/components/landing/product-console";
 import { Reveal } from "@/components/landing/reveal";
 import { SignalPulseBackground } from "@/components/landing/signal-pulse-background";
 
-const highlights = [
-  { icon: Store, label: "Tienda online propia" },
-  { icon: CreditCard, label: "Cobros con Mercado Pago" },
-  { icon: Truck, label: "Envíos a todo el país" },
-  { icon: Bot, label: "Asistente PAMPA IA" },
-];
+const highlights = ["Sin instalar nada", "En marcha en 48 horas", "Sin permanencia"];
+
+const integrations = ["Mercado Pago", "Mercado Libre", "WhatsApp", "Andreani", "OCA", "Lector de códigos"];
 
 export function Hero() {
   return (
@@ -18,28 +15,26 @@ export function Hero() {
       <SignalPulseBackground />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 h-[480px] w-[900px] -translate-x-1/2 rounded-full bg-lime-pulse/10 blur-[120px]"
+        className="pointer-events-none absolute -top-48 left-1/2 h-[520px] w-[1000px] -translate-x-1/2 rounded-full bg-lime-pulse/10 blur-[130px]"
       />
-      <div className="relative z-10 mx-auto grid max-w-[1280px] gap-14 px-5 py-20 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:py-28">
+      <div className="relative z-10 mx-auto grid max-w-[1280px] gap-14 px-5 pt-20 pb-16 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-center lg:pt-28 lg:pb-20">
         <div>
           <Reveal>
             <p className="inline-flex items-center gap-2 rounded-full border border-circuit-border bg-carbon-veil/80 px-3 py-1.5 font-mono text-caption font-medium uppercase tracking-[0.14em] text-moss-80">
-              <span className="size-1.5 rounded-full bg-lime-pulse" aria-hidden="true" />
-              Nuevo · Tu tienda online con checkout
+              <span className="size-1.5 animate-pulse rounded-full bg-lime-pulse" aria-hidden="true" />
+              Sistema de gestión para comercios
             </p>
           </Reveal>
           <Reveal delay={0.08}>
             <h1 className="mt-6 max-w-xl text-heading-lg leading-[1.02] tracking-[-0.02em] text-phosphor-white sm:text-display sm:leading-[0.98]">
-              Vendé en el local
-              <br />y <span className="text-lime-pulse">online</span>.
-              <br />
-              Con un solo sistema.
+              Tu local, tu tienda online y tu WhatsApp.{" "}
+              <span className="bg-gradient-to-r from-lime-pulse to-mint-frost bg-clip-text text-transparent">Un solo sistema.</span>
             </h1>
           </Reveal>
           <Reveal delay={0.16}>
-            <p className="mt-6 max-w-[38rem] text-subheading leading-[1.5] text-moss-80">
-              PAMPA une tu punto de venta, tu stock, tus clientes y tu tienda online. Cobrás con Mercado Pago, despachás a todo
-              el país y le preguntás a la IA cómo viene tu negocio.
+            <p className="mt-6 max-w-[36rem] text-subheading leading-[1.5] text-moss-80">
+              Ventas, stock, clientes y tienda online con Mercado Pago y envíos, en un mismo lugar. Y un asistente que
+              responde tu WhatsApp con tu stock real.
             </p>
           </Reveal>
           <Reveal delay={0.24}>
@@ -51,18 +46,18 @@ export function Hero() {
                 Crear mi cuenta <ArrowUpRight className="size-4" />
               </MagneticButton>
               <a
-                href="#tienda"
+                href="#producto"
                 className="inline-flex items-center justify-center rounded-full border border-circuit-border px-6 py-3.5 text-body-sm font-medium text-phosphor-white transition-colors duration-300 ease-out hover:border-sage-60 hover:bg-carbon-veil"
               >
-                Ver cómo funciona
+                Ver qué incluye
               </a>
             </div>
           </Reveal>
           <Reveal delay={0.32}>
-            <ul className="mt-10 grid max-w-lg grid-cols-2 gap-x-6 gap-y-3">
-              {highlights.map(({ icon: Icon, label }) => (
-                <li key={label} className="flex items-center gap-2.5 text-body-sm text-sage-60">
-                  <Icon className="size-4 shrink-0 text-lime-pulse" />
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2">
+              {highlights.map((label) => (
+                <li key={label} className="flex items-center gap-2 text-body-sm text-sage-60">
+                  <Check className="size-4 shrink-0 text-lime-pulse" />
                   {label}
                 </li>
               ))}
@@ -73,6 +68,21 @@ export function Hero() {
         <Reveal delay={0.2}>
           <ProductConsole />
         </Reveal>
+      </div>
+
+      <div className="relative z-10 border-t border-phosphor-blue-black/80 bg-ground-iron/60 backdrop-blur-sm">
+        <div className="mx-auto flex max-w-[1280px] flex-col gap-3 px-5 py-6 sm:px-8 lg:flex-row lg:items-center lg:gap-10">
+          <p className="shrink-0 font-mono text-caption font-medium uppercase tracking-[0.16em] text-sage-40">
+            Funciona con
+          </p>
+          <ul className="flex flex-wrap gap-x-8 gap-y-2">
+            {integrations.map((name) => (
+              <li key={name} className="text-body-sm font-medium text-sage-60">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
       </div>
     </section>
   );

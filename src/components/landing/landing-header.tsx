@@ -4,10 +4,8 @@ import { Menu, X } from "lucide-react";
 import { useState } from "react";
 
 const links = [
-  { href: "#producto", label: "Producto" },
-  { href: "#tienda", label: "Tienda online" },
-  { href: "#ia", label: "PAMPA IA" },
-  { href: "#plan", label: "Precios" },
+  { href: "#producto", label: "Qué incluye" },
+  { href: "#plan", label: "Planes" },
   { href: "#preguntas", label: "Preguntas" },
 ];
 

@@ -4,34 +4,30 @@ import { Reveal } from "@/components/landing/reveal";
 
 const questions = [
   {
+    q: "¿Cuánto cuesta?",
+    a: "Es un abono mensual en pesos, según el plan. Escribinos por WhatsApp y te pasamos el precio vigente. No hay permanencia: pagás mes a mes y cancelás cuando quieras.",
+  },
+  {
     q: "¿Tengo que instalar algo?",
     a: "No. PAMPA funciona en el navegador de tu computadora, tablet o celular. Si usás lector de código de barras USB, lo conectás y listo.",
   },
   {
-    q: "¿Cómo cobro en la tienda online?",
-    a: "Conectás tu propia cuenta de Mercado Pago y el dinero de cada venta va directo a vos. También podés ofrecer transferencia o efectivo, con descuento si querés.",
-  },
-  {
-    q: "¿Cómo funcionan los envíos?",
-    a: "Elegís qué ofrecer: retiro en el local, reparto propio, tarifas por provincia o cotización en vivo con Andreani y OCA. Podés definir un monto mínimo para envío gratis.",
-  },
-  {
-    q: "¿Puedo usarlo con varias sucursales y empleados?",
-    a: "Sí. Manejás varias sucursales y depósitos, y cada usuario tiene su rol y sus permisos.",
+    q: "¿Cómo cobro y envío en la tienda online?",
+    a: "Conectás tu propia cuenta de Mercado Pago y el dinero va directo a vos. Para envíos elegís retiro en el local, reparto propio o cotización en vivo con Andreani y OCA.",
   },
   {
     q: "¿Emite factura electrónica?",
     a: "Hoy PAMPA registra comprobantes internos de venta. La facturación electrónica con ARCA está en desarrollo.",
   },
   {
-    q: "¿Hay permanencia mínima?",
-    a: "No. Pagás mes a mes y cancelás cuando quieras. Si te vas, tenés 30 días para exportar tus datos.",
+    q: "¿Qué pasa con mis datos si me voy?",
+    a: "Son tuyos. Si das de baja el servicio, tenés 30 días para exportarlos.",
   },
 ];
 
 export function Faq() {
   return (
-    <section id="preguntas" className="border-b border-phosphor-blue-black bg-ground-iron">
+    <section id="preguntas" className="scroll-mt-16 border-b border-phosphor-blue-black bg-void-black">
       <div className="mx-auto grid max-w-[1280px] gap-12 px-5 py-20 sm:px-8 lg:grid-cols-[.8fr_1.2fr] lg:py-24">
         <div>
           <Reveal>

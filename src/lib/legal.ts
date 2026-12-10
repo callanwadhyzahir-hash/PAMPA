@@ -9,8 +9,8 @@
  * texts change materially: registration records which version was accepted.
  */
 export const LEGAL = {
-  termsVersion: "2026-12-08",
-  lastUpdated: "8 de diciembre de 2026",
+  termsVersion: "2026-12-09",
+  lastUpdated: "9 de diciembre de 2026",
   /** Nombre y apellido o razón social del titular. */
   holderName: "Wadhy Zahir Callan" as string | null,
   /** CUIT del titular, formato 20-12345678-9. */

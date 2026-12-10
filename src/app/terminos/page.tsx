@@ -2,7 +2,6 @@ import Link from "next/link";
 
 import { ContactEmail, LegalDocument, LegalList, LegalSection } from "@/components/legal/legal-document";
 import { LEGAL, legalHolder } from "@/lib/legal";
-import { formatArs, PRICING } from "@/lib/pricing";
 
 export const metadata = {
   title: "Términos y Condiciones | PAMPA",
@@ -53,11 +52,12 @@ export default function TermsPage() {
       <LegalSection title="4. Precio y forma de pago">
         <LegalList
           items={[
-            `El servicio se contrata como suscripción mensual. Precios vigentes, finales y en pesos: plan PAMPA, ${formatArs(PRICING.erpMonthly)} por mes; plan PAMPA + Asistente de WhatsApp, ${formatArs(PRICING.agentPlanMonthly)} por mes, más un cargo de alta de ${formatArs(PRICING.agentSetup)} por única vez.`,
+            "El servicio se contrata como suscripción mensual. El precio de cada plan es final, en pesos, y se informa al Cliente al momento de contratar.",
             "Si PAMPA acuerda por escrito con el Cliente un precio distinto (por ejemplo, una bonificación), rige ese precio por el plazo acordado.",
             "La suscripción se abona por mes adelantado, al inicio de cada período mensual, por los medios de pago que PAMPA informe.",
             "No hay permanencia mínima: el Cliente puede dar de baja el servicio cuando quiera (punto 7).",
-            "PAMPA puede modificar el precio avisando al Cliente por correo electrónico con al menos 30 días de anticipación. Si el Cliente no está de acuerdo, puede dar de baja el servicio antes de que el nuevo precio entre en vigencia.",
+            "PAMPA se presta sobre servicios de terceros (infraestructura en la nube, inteligencia artificial, mensajería y otros proveedores), muchos de ellos con costos en moneda extranjera. Cuando esos costos aumentan, los precios pueden actualizarse para poder seguir sosteniendo el servicio con la misma calidad.",
+            "Cualquier cambio de precio se avisa al Cliente por correo electrónico con al menos 30 días de anticipación. Si el Cliente no está de acuerdo, puede dar de baja el servicio antes de que el nuevo precio entre en vigencia.",
           ]}
         />
       </LegalSection>
@@ -131,12 +131,12 @@ export default function TermsPage() {
           items={[
             "El Asistente de WhatsApp se contrata solo junto con el plan PAMPA. Responde con inteligencia artificial los mensajes que los clientes del Cliente envían a su número, usando la información que el Cliente carga en PAMPA (catálogo publicado, precios, disponibilidad y los textos de conocimiento acordados).",
             "El número, la cuenta de WhatsApp Business y la app de Meta son del Cliente y quedan a su nombre. El Cliente debe aceptar y cumplir las condiciones y políticas de Meta y WhatsApp (incluida la prohibición de enviar mensajes no solicitados) y verificar su negocio ante Meta. PAMPA no responde por bloqueos, límites, suspensiones ni rechazos de verificación decididos por Meta.",
-            `El cargo de alta cubre la configuración y puesta en marcha. La mensualidad del plan con asistente empieza a correr el día en que el número queda funcionando; hasta entonces rige el precio del plan PAMPA.`,
-            `El plan incluye hasta ${PRICING.agentConversationsIncluded.toLocaleString("es-AR")} conversaciones por mes. Si se superan, el asistente sigue funcionando ese mes y PAMPA avisa al Cliente para acordar un plan acorde a su volumen.`,
+            "El cargo de alta, si corresponde, cubre la configuración y puesta en marcha. La mensualidad del plan con asistente empieza a correr el día en que el número queda funcionando; hasta entonces rige el precio del plan PAMPA.",
+            `El plan incluye hasta 1.000 conversaciones por mes. Si se superan, el asistente sigue funcionando ese mes y PAMPA avisa al Cliente para acordar un plan acorde a su volumen.`,
             "Los cargos de Meta por mensajes que inicia el negocio (plantillas) no están incluidos: Meta los factura directamente al Cliente en su cuenta.",
             "Las respuestas generadas con inteligencia artificial pueden contener errores. El asistente no confirma pagos, reservas, envíos ni descuentos y deriva a una persona del Cliente cuando hace falta. El Cliente es responsable de revisar las conversaciones, de la información que carga y de lo que ofrece a sus clientes.",
             "Respecto de los datos personales de quienes escriben al número, el Cliente es el responsable de la base de datos y PAMPA actúa como encargado del tratamiento: los usa solo para operar el asistente, según las instrucciones del Cliente y la Política de privacidad. Las conversaciones se conservan 90 días y luego se eliminan.",
-            "El Cliente puede dar de baja solo el asistente y conservar el plan PAMPA, con el mismo aviso y efecto que la baja del servicio (punto 7). El cargo de alta no se reintegra, salvo lo previsto en el punto 6.",
+            "El Cliente puede dar de baja solo el asistente y conservar el plan PAMPA, con el mismo aviso y efecto que la baja del servicio (punto 7). El cargo de alta, si lo hubo, no se reintegra, salvo lo previsto en el punto 6.",
           ]}
         />
       </LegalSection>

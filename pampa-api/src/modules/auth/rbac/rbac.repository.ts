@@ -340,7 +340,7 @@ export class RbacRepository {
     operation: (tx: Prisma.TransactionClient) => Promise<T>,
   ) {
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
+      await tx.$executeRaw`
         SELECT pg_advisory_xact_lock(
           hashtextextended(${companyId}::text, 0)
         )

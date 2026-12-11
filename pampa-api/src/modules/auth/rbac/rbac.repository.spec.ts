@@ -5,7 +5,7 @@ describe('RbacRepository OWNER locking', () => {
   it('takes a company-scoped advisory lock inside the transaction', async () => {
     const events: string[] = [];
     const tx = {
-      $queryRaw: jest.fn().mockImplementation(() => {
+      $executeRaw: jest.fn().mockImplementation(() => {
         events.push('lock');
         return Promise.resolve([{ pg_advisory_xact_lock: null }]);
       }),
@@ -23,6 +23,6 @@ describe('RbacRepository OWNER locking', () => {
     });
 
     expect(events).toEqual(['lock', 'mutation']);
-    expect(tx.$queryRaw).toHaveBeenCalledTimes(1);
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
   });
 });

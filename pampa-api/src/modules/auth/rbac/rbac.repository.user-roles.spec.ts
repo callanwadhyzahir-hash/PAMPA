@@ -9,7 +9,7 @@ function createFixture(options?: {
 }) {
   const roles = options?.roles ?? [{ id: 'role-a', system_code: null }];
   const tx = {
-    $queryRaw: jest.fn().mockResolvedValue([]),
+    $executeRaw: jest.fn().mockResolvedValue([]),
     user: {
       update: jest.fn().mockResolvedValue({ id: 'target' }),
       findFirst: jest

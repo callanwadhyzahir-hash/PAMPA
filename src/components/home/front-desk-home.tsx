@@ -12,6 +12,11 @@ import type { AuthUser } from '@/types/auth';
 
 const REFRESH_MS = 60_000;
 
+function readySince(days: number): string {
+  if (days <= 0) return 'listo hoy';
+  return `listo hace ${days} ${days === 1 ? 'día' : 'días'}`;
+}
+
 function ActionTile({ href, icon: Icon, title, detail }: { href: string; icon: ComponentType<{ className?: string }>; title: string; detail: string }) {
   return (
     <Link href={href} className="flex flex-col gap-2 rounded-sm border border-border bg-card p-4 transition-colors hover:border-primary hover:bg-primary/5">
@@ -93,28 +98,28 @@ export function FrontDeskHome({ user }: { user: AuthUser }) {
         <p className="text-sm text-muted-foreground">Lo que más se hace en el día, a un toque.</p>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div data-tour="frontdesk-actions" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {actions.map((action) => <ActionTile key={action.href} {...action} />)}
       </div>
 
       {withRepairs ? (
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Listos para entregar {ready ? `(${ready.length})` : ''}</h3>
+            <h3 data-tour="frontdesk-ready" className="text-sm font-semibold">Listos para entregar {ready ? `(${ready.length})` : ''}</h3>
             {ready && !ready.length ? <p className="text-sm text-muted-foreground">No hay equipos esperando retiro.</p> : null}
             <ul className="space-y-2">
               {(ready ?? []).map((order) => (
                 <RepairRow
                   key={order.id}
                   order={order}
-                  note={order.ready_at ? `listo hace ${daysBetween(order.ready_at)} días (${formatDate(order.ready_at)})` : 'listo para retirar'}
+                  note={order.ready_at ? `${readySince(daysBetween(order.ready_at))} (${formatDate(order.ready_at)})` : 'listo para retirar'}
                   message={`Hola ${order.customer_name.split(' ')[0]}! Tu ${deviceLabel(order)} ya está listo para retirar. Orden ${orderNumber(order.order_number)}. ${trackingUrl(order.tracking_token)}`}
                 />
               ))}
             </ul>
           </div>
           <div className="space-y-2">
-            <h3 className="text-sm font-semibold">Esperando que el cliente apruebe {waiting ? `(${waiting.length})` : ''}</h3>
+            <h3 data-tour="frontdesk-waiting" className="text-sm font-semibold">Esperando que el cliente apruebe {waiting ? `(${waiting.length})` : ''}</h3>
             {waiting && !waiting.length ? <p className="text-sm text-muted-foreground">Ningún presupuesto sin responder.</p> : null}
             <ul className="space-y-2">
               {(waiting ?? []).map((order) => (

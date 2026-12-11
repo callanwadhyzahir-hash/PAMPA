@@ -3,7 +3,7 @@
 import { PageContainer } from '@/components/layout/page-container';
 import { FrontDeskHome } from '@/components/home/front-desk-home';
 import { TechnicianBench } from '@/components/home/technician-bench';
-import { hasPermission, offersRepairs } from '@/lib/permissions';
+import { audiencesFor } from '@/lib/permissions';
 import type { AuthUser } from '@/types/auth';
 
 /**
@@ -11,14 +11,9 @@ import type { AuthUser } from '@/types/auth';
  * Someone who sells and repairs sees both, the counter first.
  */
 export function StaffHome({ user }: { user: AuthUser }) {
-  const counter =
-    hasPermission(user, 'sales.create') || hasPermission(user, 'stock.receive') || hasPermission(user, 'stock.adjust');
-  // Front desk can open repair orders too, so the bench goes to whoever repairs:
-  // the Técnico/Encargado roles, or a custom role that repairs but doesn't sell.
-  const repairs = offersRepairs(user) && hasPermission(user, 'apple.repairs.manage');
-  const bench =
-    repairs &&
-    (user.roles.some((role) => role === 'TECHNICIAN' || role === 'SUPERVISOR') || !hasPermission(user, 'sales.create'));
+  const audiences = audiencesFor(user);
+  const counter = audiences.includes('counter');
+  const bench = audiences.includes('bench');
   const technicianName = `${user.firstName} ${user.lastName}`.trim();
 
   return (

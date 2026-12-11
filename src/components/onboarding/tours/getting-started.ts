@@ -3,6 +3,9 @@ import { registerTour, type Tour } from "../onboarding-registry";
 export const gettingStartedTour: Tour = {
   id: "getting-started",
   title: "Primeros pasos",
+  // The owner's tour: it walks the business dashboard, which staff don't get.
+  audience: ["owner"],
+  welcome: true,
   steps: [
     {
       id: "welcome",

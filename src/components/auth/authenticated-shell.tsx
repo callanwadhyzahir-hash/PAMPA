@@ -22,6 +22,7 @@ import { authService } from "@/services/auth.service";
 import type { AuthUser } from "@/types/auth";
 import type { NavigationItem } from "@/components/layout/sidebar";
 import { OnboardingProvider, useOnboarding } from "@/components/onboarding/onboarding-provider";
+import { audiencesFor } from "@/lib/permissions";
 import { OnboardingEngine } from "@/components/onboarding/onboarding-engine";
 import { HelpCenter } from "@/components/onboarding/help-center";
 
@@ -112,7 +113,7 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
   );
 
   return (
-    <OnboardingProvider userId={user.id} permissions={user.permissions}>
+    <OnboardingProvider userId={user.id} permissions={user.permissions} audiences={audiencesFor(user)}>
       <MobileNavBridge setMobileNavOpen={setMobileNavOpen} />
       <div className="flex min-h-screen bg-background">
       <Sidebar items={allowedNavigation} className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />

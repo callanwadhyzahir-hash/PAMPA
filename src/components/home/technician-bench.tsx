@@ -76,7 +76,7 @@ export function TechnicianBench({ technicianName }: { technicianName: string }) 
           <p className="text-sm text-muted-foreground">Equipos del taller ordenados por cuál atacar primero.</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="flex rounded-sm border border-border p-0.5 text-sm">
+          <div data-tour="bench-filter" className="flex rounded-sm border border-border p-0.5 text-sm">
             <button type="button" onClick={() => setOnlyMine(false)} className={cn('rounded-sm px-3 py-1', !onlyMine && 'bg-primary/15 font-medium text-primary')}>Todos</button>
             <button type="button" onClick={() => setOnlyMine(true)} className={cn('rounded-sm px-3 py-1', onlyMine && 'bg-primary/15 font-medium text-primary')}>Míos</button>
           </div>
@@ -84,7 +84,7 @@ export function TechnicianBench({ technicianName }: { technicianName: string }) 
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div data-tour="bench-counters" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {(['NOW', 'SOON', 'CAN_WAIT', 'BLOCKED'] as const).map((level) => (
           <div key={level} className={cn('rounded-sm border p-3', BENCH_LEVELS[level].tone)}>
             <p className="text-2xl font-bold">{counts[level]}</p>
@@ -93,17 +93,18 @@ export function TechnicianBench({ technicianName }: { technicianName: string }) 
         ))}
       </div>
 
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-      {orders === null && !error ? <p className="text-sm text-muted-foreground">Cargando taller…</p> : null}
+      {/* The tour anchors to the first row (or the empty/loading message): the whole list is too tall. */}
+      {error ? <p data-tour="bench-list" className="text-sm text-destructive">{error}</p> : null}
+      {orders === null && !error ? <p data-tour="bench-list" className="text-sm text-muted-foreground">Cargando taller…</p> : null}
       {orders !== null && !queue.length ? (
-        <p className="rounded-sm border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+        <p data-tour="bench-list" className="rounded-sm border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           {onlyMine ? 'No tenés equipos asignados. Tomá uno desde su ficha con “Me la quedo”.' : 'No hay equipos pendientes en el taller.'}
         </p>
       ) : null}
 
       <ul className="space-y-2">
-        {queue.map(({ order, verdict }) => (
-          <li key={order.id}>
+        {queue.map(({ order, verdict }, index) => (
+          <li key={order.id} data-tour={index === 0 ? 'bench-list' : undefined}>
             <Link href={`/dashboard/repairs/${order.id}/ficha`} className="flex items-start gap-3 rounded-sm border border-border bg-card p-3 transition-colors hover:border-primary">
               <span className={cn('mt-0.5 shrink-0 rounded-sm border px-2 py-1 text-xs font-semibold', BENCH_LEVELS[verdict.level].tone)}>
                 {BENCH_LEVELS[verdict.level].title}

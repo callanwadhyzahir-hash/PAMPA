@@ -9,6 +9,8 @@ import "./tours/getting-started";
 import "./tours/public-catalog";
 import "./tours/branch-city";
 import "./tours/product-variants";
+import "./tours/role-homes";
+import type { Audience } from "@/lib/permissions";
 
 interface OnboardingContextValue {
   tours: Tour[];
@@ -28,31 +30,48 @@ interface OnboardingContextValue {
 
 const OnboardingContext = createContext<OnboardingContextValue | null>(null);
 
-function visibleSteps(tour: Tour, permissions: string[]): TourStep[] {
-  return tour.steps.filter((step) => !step.permission || permissions.includes(step.permission));
+function inAudience(required: Audience[] | undefined, audiences: Audience[]): boolean {
+  return !required || required.every((audience) => audiences.includes(audience));
+}
+
+function visibleSteps(tour: Tour, permissions: string[], audiences: Audience[]): TourStep[] {
+  return tour.steps.filter(
+    (step) => (!step.permission || permissions.includes(step.permission)) && inAudience(step.audience, audiences),
+  );
 }
 
 export function OnboardingProvider({
   userId,
   permissions,
+  audiences: audienceList,
   children,
 }: {
   userId: string | null;
   permissions: string[];
+  /** See audiencesFor(): decides which welcome tour and which steps apply. */
+  audiences: Audience[];
   children: ReactNode;
 }) {
   const { progressByTour, loaded, updateProgress } = useOnboardingStorage(userId);
+  // The shell rebuilds the array on every render; key it by content so memos stay stable.
+  const audienceKey = audienceList.join(",");
+  const audiences = useMemo(() => (audienceKey ? (audienceKey.split(",") as Audience[]) : []), [audienceKey]);
   const [activeTourId, setActiveTourId] = useState<string | null>(null);
   const [stepIndex, setStepIndex] = useState(0);
   const mobileNavOpener = useRef<((open: boolean) => void) | null>(null);
-  const autoStarted = useRef(false);
   const pathname = usePathname();
 
   // Only tours this user is actually allowed to see — a tour gated behind a permission the
   // user lacks never appears in the Help Center and never auto-starts for them.
   const tours = useMemo(
-    () => Object.values(onboardingRegistry).filter((tour) => !tour.permission || permissions.includes(tour.permission)),
-    [permissions],
+    () =>
+      Object.values(onboardingRegistry).filter(
+        (tour) =>
+          (!tour.permission || permissions.includes(tour.permission)) &&
+          inAudience(tour.audience, audiences) &&
+          visibleSteps(tour, permissions, audiences).length > 0,
+      ),
+    [audiences, permissions],
   );
 
   const statusFor = useCallback(
@@ -65,15 +84,16 @@ export function OnboardingProvider({
       const tour = onboardingRegistry[tourId];
       if (!tour) return;
       if (tour.permission && !permissions.includes(tour.permission)) return;
+      if (!inAudience(tour.audience, audiences)) return;
       setActiveTourId(tourId);
       setStepIndex(0);
       updateProgress(tourId, "in_progress", 0);
     },
-    [updateProgress, permissions],
+    [updateProgress, permissions, audiences],
   );
 
   const activeTour = activeTourId ? (onboardingRegistry[activeTourId] ?? null) : null;
-  const steps = activeTour ? visibleSteps(activeTour, permissions) : [];
+  const steps = activeTour ? visibleSteps(activeTour, permissions, audiences) : [];
   const currentStep = steps[stepIndex] ?? null;
 
   const endTour = useCallback(
@@ -112,16 +132,14 @@ export function OnboardingProvider({
 
   useEffect(() => {
     if (!loaded || activeTourId) return;
-    if (!autoStarted.current) {
-      autoStarted.current = true;
-      // A missing record means this user has never seen "getting-started" — auto-start it once
-      // progress has loaded. Once it's completed or skipped, never force it again (existing
-      // users don't get re-onboarded invasively just because a new PAMPA version shipped).
-      if (!progressByTour["getting-started"]) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        startTour("getting-started");
-        return;
-      }
+    // Welcome tours (one per role home) start once each: a missing record means this user
+    // never saw it. Once completed or skipped it is never forced again. Someone with two
+    // roles gets the next one after finishing the first.
+    const welcome = tours.find((tour) => tour.welcome && !progressByTour[tour.id]);
+    if (welcome) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      startTour(welcome.id);
+      return;
     }
     // Feature tours opt into a route: the first time a user (who never saw that tour) lands
     // on it, it starts on its own — same "never force it again once resolved" rule as above.

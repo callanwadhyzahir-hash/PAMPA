@@ -1,5 +1,5 @@
 import type { BusinessVertical } from '@/types/auth';
-import type { ApprovalStatus, LockType, RepairPriority } from '@/services/apple/apple.service';
+import type { ApprovalStatus, LockType, RepairOrder, RepairPriority } from '@/services/apple/apple.service';
 
 import { APPLE_MODELS } from '@/lib/apple';
 
@@ -202,3 +202,102 @@ export const APPROVAL_LABELS: Record<ApprovalStatus, string> = {
 
 /** Days a READY order can wait before we flag it as "sin retirar". */
 export const PICKUP_WARNING_DAYS = 30;
+
+/** Technician card opened by the QR printed on the device label. */
+export function benchUrl(orderId: string): string {
+  const origin = typeof window === 'undefined' ? 'https://pampa-erp.com' : window.location.origin;
+  return `${origin}/dashboard/repairs/${orderId}/ficha`;
+}
+
+export type BenchLevel = 'NOW' | 'SOON' | 'CAN_WAIT' | 'BLOCKED' | 'DONE';
+
+export const BENCH_LEVELS: Record<BenchLevel, { title: string; tone: string }> = {
+  NOW: { title: 'Atacar ahora', tone: 'border-destructive/40 bg-destructive-bg text-destructive' },
+  SOON: { title: 'Hacer hoy', tone: 'border-warning/40 bg-warning-bg text-warning' },
+  CAN_WAIT: { title: 'Puede esperar', tone: 'border-success/30 bg-success-bg text-success' },
+  BLOCKED: { title: 'No se puede avanzar', tone: 'border-border bg-muted text-muted-foreground' },
+  DONE: { title: 'No hay que tocarlo', tone: 'border-border bg-muted text-muted-foreground' },
+};
+
+const DAY_MS = 86_400_000;
+
+function startOfDay(date: Date): number {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+}
+
+/** Whole calendar days from `from` to `to` (negative when `to` is earlier). */
+export function daysBetween(from: string | Date, to: Date = new Date()): number {
+  return Math.round((startOfDay(to) - startOfDay(new Date(from))) / DAY_MS);
+}
+
+/**
+ * Bench triage: tells a technician picking phones off the shelf whether this
+ * one should be worked on now, with the reasons behind the call.
+ */
+export function benchVerdict(
+  order: Pick<RepairOrder, 'status' | 'priority' | 'approval_status' | 'promised_at' | 'received_at' | 'is_warranty'>,
+  now: Date = new Date(),
+): { level: BenchLevel; reasons: string[] } {
+  switch (order.status) {
+    case 'DELIVERED':
+      return { level: 'DONE', reasons: ['Ya se entregó al cliente.'] };
+    case 'CANCELLED':
+      return { level: 'DONE', reasons: ['La orden está cancelada.'] };
+    case 'READY':
+      return { level: 'DONE', reasons: ['Está terminado: va al estante de retiro.'] };
+    case 'WAITING_APPROVAL':
+      return { level: 'BLOCKED', reasons: ['El cliente todavía no aprobó el presupuesto.'] };
+    case 'WAITING_PARTS':
+      return { level: 'BLOCKED', reasons: ['Falta el repuesto.'] };
+  }
+  if (order.approval_status === 'REJECTED') {
+    return { level: 'SOON', reasons: ['El cliente rechazó el presupuesto: armalo para devolver y pasalo a listo.'] };
+  }
+
+  let score = 0;
+  const reasons: string[] = [];
+  if (order.priority === 'URGENT') {
+    score += 3;
+    reasons.push('Marcada como urgente.');
+  }
+  if (order.promised_at) {
+    const left = -daysBetween(order.promised_at, now);
+    if (left < 0) {
+      score += 3;
+      reasons.push(`Entrega vencida hace ${-left} ${-left === 1 ? 'día' : 'días'}.`);
+    } else if (left === 0) {
+      score += 3;
+      reasons.push('Se entrega hoy.');
+    } else if (left === 1) {
+      score += 2;
+      reasons.push('Se entrega mañana.');
+    } else {
+      reasons.push(`Se entrega en ${left} días.`);
+    }
+  }
+  const waited = daysBetween(order.received_at, now);
+  if (waited >= 10) {
+    score += 2;
+    reasons.push(`Lleva ${waited} días en el taller.`);
+  } else if (waited >= 5) {
+    score += 1;
+    reasons.push(`Lleva ${waited} días en el taller.`);
+  }
+  if (order.status === 'IN_REPAIR') {
+    score += 1;
+    reasons.push('Ya está empezada: conviene terminarla.');
+  } else if (order.approval_status === 'APPROVED') {
+    score += 1;
+    reasons.push('El cliente ya aprobó el presupuesto.');
+  } else if (order.status === 'RECEIVED') {
+    reasons.push('Falta diagnosticar.');
+  }
+  if (order.is_warranty) {
+    score += 1;
+    reasons.push('Es una garantía: el cliente ya pagó una vez.');
+  }
+
+  const level: BenchLevel = score >= 3 ? 'NOW' : score >= 1 ? 'SOON' : 'CAN_WAIT';
+  if (!reasons.length) reasons.push('Sin apuro: no tiene fecha ni prioridad.');
+  return { level, reasons };
+}

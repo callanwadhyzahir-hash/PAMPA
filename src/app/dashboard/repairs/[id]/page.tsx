@@ -27,6 +27,7 @@ import { Field, Kpi, Notice, PrintSheet, errorMessage, selectClass } from '@/com
 import { useWarehouses } from '@/components/apple/hooks';
 import { PageContainer } from '@/components/layout/page-container';
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
+import { QrImage } from '@/components/barcode/qr-image';
 import { PatternView } from '@/components/repairs/pattern-lock';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -49,6 +50,7 @@ import {
   CHECK_RESULT_LABELS,
   LOCK_LABELS,
   PHYSICAL_CONDITIONS,
+  benchUrl,
   deviceLabel,
   orderChecks,
   readCheck,
@@ -562,7 +564,13 @@ function RepairDetailPage() {
       <PrintSheet>
         {printMode === 'label' ? (
           <div className="w-[62mm] space-y-1 border border-black p-2 text-[11px] leading-tight">
-            <p className="text-base font-bold">{orderNumber(order.order_number)}{order.priority === 'URGENT' ? ' · URGENTE' : ''}</p>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-base font-bold">{orderNumber(order.order_number)}{order.priority === 'URGENT' ? ' · URGENTE' : ''}</p>
+                <p className="text-[9px] uppercase tracking-wide">Escaneá para ver la ficha</p>
+              </div>
+              <QrImage value={benchUrl(order.id)} label="QR de la ficha técnica" className="size-[20mm] shrink-0 [&_svg]:size-full" />
+            </div>
             <p className="font-semibold">{order.customer_name}{order.customer_phone ? ` · ${order.customer_phone}` : ''}</p>
             <p>{device}{order.device_color ? ` · ${order.device_color}` : ''}</p>
             <p className="line-clamp-2">{order.reported_issue}</p>

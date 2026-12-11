@@ -13,6 +13,12 @@ import { authService, isEmailNotVerifiedError } from "@/services/auth.service";
 
 const RESEND_COOLDOWN_SECONDS = 30;
 
+/** Where to land after login: a `?next=` dashboard path, never another site. */
+function safeNextPath(search: string): string {
+  const next = new URLSearchParams(search).get("next");
+  return next && next.startsWith("/dashboard/") && !next.startsWith("//") ? next : "/dashboard";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -43,7 +49,7 @@ export default function LoginPage() {
 
     try {
       await authService.login({ email, password });
-      router.replace("/dashboard");
+      router.replace(safeNextPath(window.location.search));
       router.refresh();
     } catch (loginError) {
       if (isEmailNotVerifiedError(loginError)) {

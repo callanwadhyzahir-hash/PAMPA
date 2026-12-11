@@ -74,7 +74,10 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
 
   useEffect(() => {
     if (!loading && !user) {
-      router.replace("/login");
+      // Keep the page the user was opening (e.g. a repair label QR) so login
+      // can send them back there.
+      const next = `${window.location.pathname}${window.location.search}`;
+      router.replace(next.startsWith("/dashboard/") ? `/login?next=${encodeURIComponent(next)}` : "/login");
     }
   }, [loading, router, user]);
 

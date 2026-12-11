@@ -71,6 +71,8 @@ export default function StockPage() {
   const [reason, setReason] = useState('');
 
   const canAdjust = user?.permissions.includes('stock.adjust') ?? false;
+  // "Ingresar mercadería": can add stock but never lower it.
+  const canReceive = canAdjust || (user?.permissions.includes('stock.receive') ?? false);
   const canTransfer = user?.permissions.includes('stock.transfer') ?? false;
   const selectedProduct = products.find((product) => product.id === productId);
 
@@ -161,16 +163,16 @@ export default function StockPage() {
           </p>
         </div>
         <div className="flex gap-2">
-          {canAdjust ? (
+          {canReceive ? (
             <Button variant="outline" onClick={() => setScanOpen(true)}>
               <ScanLine className="size-4" aria-hidden />
               Escanear producto
             </Button>
           ) : null}
-          {canAdjust ? (
+          {canReceive ? (
             <Button variant="outline" onClick={() => resetAction('adjust')}>
               <SlidersHorizontal className="size-4" aria-hidden />
-              Ajustar
+              {canAdjust ? 'Ajustar' : 'Ingresar mercadería'}
             </Button>
           ) : null}
           {canTransfer ? (
@@ -276,7 +278,7 @@ export default function StockPage() {
           <form onSubmit={submit}>
             <DialogHeader>
               <DialogTitle>
-                {action === 'adjust' ? 'Ajustar stock' : 'Transferir stock'}
+                {action === 'adjust' ? (canAdjust ? 'Ajustar stock' : 'Ingresar mercadería') : 'Transferir stock'}
               </DialogTitle>
               <DialogDescription>
                 La operación genera movimientos inmutables y auditables.
@@ -342,7 +344,7 @@ export default function StockPage() {
                     }
                   >
                     <option value="ADJUSTMENT_IN">Ingreso</option>
-                    <option value="ADJUSTMENT_OUT">Egreso</option>
+                    {canAdjust ? <option value="ADJUSTMENT_OUT">Egreso</option> : null}
                   </select>
                 </label>
               )}
@@ -387,6 +389,7 @@ export default function StockPage() {
         open={scanOpen}
         onOpenChange={setScanOpen}
         warehouses={warehouses}
+        entryOnly={!canAdjust}
         onAdjusted={load}
       />
     </main>
@@ -397,11 +400,14 @@ function QuickScanDialog({
   open,
   onOpenChange,
   warehouses,
+  entryOnly,
   onAdjusted,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   warehouses: Warehouse[];
+  /** Users with only stock.receive: entries allowed, no "Egreso". */
+  entryOnly: boolean;
   onAdjusted: () => Promise<void>;
 }) {
   const [barcode, setBarcode] = useState('');
@@ -548,7 +554,7 @@ function QuickScanDialog({
                   }
                 >
                   <option value="ADJUSTMENT_IN">Ingreso</option>
-                  <option value="ADJUSTMENT_OUT">Egreso</option>
+                  {entryOnly ? null : <option value="ADJUSTMENT_OUT">Egreso</option>}
                 </select>
               </label>
               <label className="space-y-1.5 text-sm font-medium">

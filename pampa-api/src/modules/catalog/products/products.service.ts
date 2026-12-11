@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
+import { canSeeCosts } from '../../../common/interceptors/cost-visibility.interceptor';
 import type { SecurityContext } from '../../auth/types/security-context';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
@@ -149,8 +150,11 @@ export class ProductsService {
         productType: input.productType,
         unit:
           input.unit === undefined ? undefined : this.normalizeCode(input.unit),
+        // Users who cannot see costs never overwrite them.
         cost:
-          input.cost === undefined ? undefined : new Prisma.Decimal(input.cost),
+          input.cost === undefined || !canSeeCosts(context)
+            ? undefined
+            : new Prisma.Decimal(input.cost),
         salePrice:
           input.salePrice === undefined
             ? undefined

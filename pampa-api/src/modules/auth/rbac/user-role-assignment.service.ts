@@ -37,6 +37,10 @@ export class UserRoleAssignmentService {
         throw new ForbiddenException(
           'OWNER sólo puede ser administrado por otro OWNER.',
         );
+      case 'COSTS_REQUIRES_OWNER':
+        throw new ForbiddenException(
+          'Sólo el dueño puede asignar un rol que ve costos y ganancias.',
+        );
       case 'LAST_OWNER':
         throw new ConflictException(
           'La empresa debe conservar al menos un OWNER activo.',

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Optional,
   Param,
@@ -12,12 +13,18 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 import { SecurityAuditService } from '../../auth/audit/security-audit.service';
 import { CurrentSecurityContext } from '../../auth/decorators/current-security-context.decorator';
-import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
+import {
+  RequireAnyPermission,
+  RequirePermissions,
+} from '../../auth/decorators/require-permissions.decorator';
 import type { SecurityContext } from '../../auth/types/security-context';
 import { StockAdjustmentDto } from './dto/stock-adjustment.dto';
 import { StockTransferDto } from './dto/stock-transfer.dto';
 import { STOCK_PERMISSIONS } from './stock.permissions';
 import { StockService } from './stock.service';
+
+/** Movements that only add stock: allowed with `stock.receive`. */
+const STOCK_ENTRY_TYPES = new Set(['INITIAL', 'ADJUSTMENT_IN', 'RETURN_IN']);
 
 @ApiTags('Stock')
 @ApiCookieAuth('pampa_access')
@@ -68,11 +75,20 @@ export class StockController {
   }
 
   @Post('stock/adjustments')
-  @RequirePermissions(STOCK_PERMISSIONS.adjust)
+  @RequireAnyPermission(STOCK_PERMISSIONS.adjust, STOCK_PERMISSIONS.receive)
   async adjust(
     @CurrentSecurityContext() context: SecurityContext,
     @Body() input: StockAdjustmentDto,
   ) {
+    // "Ingresar mercadería" only adds stock; lowering it needs stock.adjust.
+    if (
+      !context.permissions.includes(STOCK_PERMISSIONS.adjust) &&
+      !STOCK_ENTRY_TYPES.has(input.movementType)
+    ) {
+      throw new ForbiddenException(
+        'Sólo podés ingresar mercadería. Para bajar stock pedile a un encargado.',
+      );
+    }
     const result = await this.service.adjust(context, input);
     await this.audit?.record({
       companyId: context.companyId,

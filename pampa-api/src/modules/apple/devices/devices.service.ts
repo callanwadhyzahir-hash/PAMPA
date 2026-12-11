@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
+import { canSeeCosts } from '../../../common/interceptors/cost-visibility.interceptor';
 import type { SecurityContext } from '../../auth/types/security-context';
 import type { TransactionClient } from '../../inventory/stock/repositories/stock.repository';
 import { normalizeImei } from '../shared/imei';
@@ -266,7 +267,8 @@ export class DevicesService {
             condition: input.condition,
             grade: input.grade,
             battery_health: input.batteryHealth,
-            cost_usd: input.costUsd,
+            // Users who cannot see costs never overwrite them.
+            cost_usd: canSeeCosts(context) ? input.costUsd : undefined,
             price_usd: input.priceUsd,
             wholesale_price_usd: input.wholesalePriceUsd,
             warehouse_id: input.warehouseId,

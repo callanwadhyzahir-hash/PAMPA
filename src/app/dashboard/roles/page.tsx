@@ -37,7 +37,7 @@ import type {
   PermissionSummary,
   RoleDetail,
 } from '@/services/administration/types';
-import { roleDescription, roleLabel } from '@/lib/labels';
+import { compareRoles, roleDescription, roleLabel } from '@/lib/labels';
 
 export default function RolesPage() {
   const { user } = useAuthSession();
@@ -201,7 +201,7 @@ export default function RolesPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {roles.map((role) => (
+                {[...roles].sort(compareRoles).map((role) => (
                   <TableRow key={role.id}>
                     <TableCell>
                       <p className="font-medium">

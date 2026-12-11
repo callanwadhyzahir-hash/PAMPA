@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { canSeeCosts } from '@/lib/permissions';
 import {
   CONDITION_LABELS,
   DEVICE_STATUS_LABELS,
@@ -57,6 +58,7 @@ export default function DevicesPage() {
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const canManage = user?.permissions.includes('apple.devices.manage') ?? false;
+  const showCosts = canSeeCosts(user);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -96,7 +98,7 @@ export default function DevicesPage() {
   return (
     <PageContainer className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <SectionTitle size="page" eyebrow="Apple / Stock" title="Equipos" description="Cada unidad con su IMEI, condición, batería, costo y precio en dólares." />
+        <SectionTitle size="page" eyebrow="Apple / Stock" title="Equipos" description="Cada unidad con su IMEI, condición, batería y precio en dólares." />
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/apple/sell" />}>
             <ShoppingCart className="size-4" /> Vender
@@ -123,9 +125,9 @@ export default function DevicesPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Disponibles (filtro)" value={String(totals.count)} detail="En stock y reservados" />
-        <Kpi label="Costo del stock" value={usd(totals.cost)} detail={rate ? ars(toArs(totals.cost, rate)) : undefined} />
+        {showCosts ? <Kpi label="Costo del stock" value={usd(totals.cost)} detail={rate ? ars(toArs(totals.cost, rate)) : undefined} /> : null}
         <Kpi label="Valor de venta" value={usd(totals.value)} detail={rate ? ars(toArs(totals.value, rate)) : undefined} />
-        <Kpi label="Ganancia potencial" value={usd(totals.profit)} tone="success" detail={totals.value ? `${((totals.profit / totals.value) * 100).toFixed(1)}% de margen` : undefined} />
+        {showCosts ? <Kpi label="Ganancia potencial" value={usd(totals.profit)} tone="success" detail={totals.value ? `${((totals.profit / totals.value) * 100).toFixed(1)}% de margen` : undefined} /> : null}
       </div>
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
@@ -177,7 +179,7 @@ export default function DevicesPage() {
                 <TableHead>IMEI / Serie</TableHead>
                 <TableHead>Condición</TableHead>
                 <TableHead className="text-right">Batería</TableHead>
-                <TableHead className="text-right">Costo</TableHead>
+                {showCosts ? <TableHead className="text-right">Costo</TableHead> : null}
                 <TableHead className="text-right">Precio</TableHead>
                 <TableHead>Estado</TableHead>
                 <TableHead className="text-right">Días</TableHead>
@@ -210,12 +212,12 @@ export default function DevicesPage() {
                         <span className="inline-flex items-center gap-1"><BatteryMedium className="size-3.5" />{device.battery_health}%</span>
                       ) : '—'}
                     </TableCell>
-                    <TableCell className="text-right text-sm text-muted-foreground">{usd(device.cost_usd)}</TableCell>
+                    {showCosts ? <TableCell className="text-right text-sm text-muted-foreground">{usd(device.cost_usd)}</TableCell> : null}
                     <TableCell className="text-right">
                       <span className="font-medium">{Number(device.price_usd) ? usd(device.price_usd) : <span className="text-warning">Sin precio</span>}</span>
                       <span className="block text-xs text-muted-foreground">
                         {rate && Number(device.price_usd) ? ars(toArs(device.price_usd, rate)) : ''}
-                        {Number(device.price_usd) ? ` · +${margin.toFixed(0)}` : ''}
+                        {showCosts && Number(device.price_usd) ? ` · +${margin.toFixed(0)}` : ''}
                       </span>
                     </TableCell>
                     <TableCell><Badge variant={DEVICE_STATUS_VARIANT[device.status]}>{DEVICE_STATUS_LABELS[device.status]}</Badge></TableCell>

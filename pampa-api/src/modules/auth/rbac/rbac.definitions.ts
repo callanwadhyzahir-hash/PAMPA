@@ -7,6 +7,9 @@ export const SYSTEM_ROLE_CODES = [
   'WAREHOUSE',
   'ACCOUNTANT',
   'VIEWER',
+  'TECHNICIAN',
+  'FRONT_DESK',
+  'SUPERVISOR',
 ] as const;
 
 export type SystemRoleCode = (typeof SYSTEM_ROLE_CODES)[number];
@@ -23,6 +26,13 @@ export interface SystemRoleDefinition {
   name: string;
   description: string;
 }
+
+/**
+ * Costs, margins and profits. Only the owner has it by default; the API strips
+ * cost fields from every response for users without it (see
+ * CostVisibilityInterceptor) and only a holder can grant it to a role.
+ */
+export const COSTS_PERMISSION = 'costs.read';
 
 const permission = (
   code: string,
@@ -231,6 +241,12 @@ export const TENANT_PERMISSIONS = [
     'Consultar movimientos de stock.',
   ),
   permission(
+    'stock.receive',
+    'Ingresar mercadería',
+    'stock',
+    'Cargar entradas de mercadería (compras, reposición, devoluciones) sin poder bajar stock.',
+  ),
+  permission(
     'stock_movements.create',
     'Crear movimientos de stock',
     'stock_movements',
@@ -404,6 +420,12 @@ export const TENANT_PERMISSIONS = [
     'agents',
     'Ver las conversaciones del asistente de WhatsApp, responder a mano y pausar el bot.',
   ),
+  permission(
+    COSTS_PERMISSION,
+    'Ver costos y ganancias',
+    'finance',
+    'Ver costos de productos, repuestos y equipos, márgenes y ganancias. Sin este permiso el sistema no envía esos datos.',
+  ),
 ] as const satisfies readonly PermissionDefinition[];
 
 export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
@@ -447,15 +469,99 @@ export const SYSTEM_ROLES: readonly SystemRoleDefinition[] = [
     name: 'Consulta',
     description: 'Rol sin permisos predeterminados.',
   },
+  {
+    code: 'TECHNICIAN',
+    name: 'Técnico',
+    description:
+      'Servicio técnico: diagnostica, repara, carga repuestos y cambia estados. No vende ni ve costos.',
+  },
+  {
+    code: 'FRONT_DESK',
+    name: 'Atención al público',
+    description:
+      'Mostrador: recibe equipos, vende, cobra, atiende clientes y WhatsApp e ingresa mercadería. No ve costos.',
+  },
+  {
+    code: 'SUPERVISOR',
+    name: 'Encargado',
+    description:
+      'Atención al público y técnico juntos, más anular ventas, ajustar stock y cargar productos. No ve costos.',
+  },
 ];
 
 const allPermissionCodes = TENANT_PERMISSIONS.map(({ code }) => code);
+const allButCosts = allPermissionCodes.filter(
+  (code) => code !== COSTS_PERMISSION,
+);
+
+const TECHNICIAN_PERMISSIONS = [
+  'products.read',
+  'product_categories.read',
+  'warehouses.read',
+  'stock.read',
+  'clients.read',
+  'apple.devices.read',
+  'apple.repairs.read',
+  'apple.repairs.manage',
+  'ai.use',
+];
+
+const FRONT_DESK_PERMISSIONS = [
+  'products.read',
+  'product_categories.read',
+  'warehouses.read',
+  'stock.read',
+  'stock.receive',
+  'stock_movements.read',
+  'clients.read',
+  'clients.create',
+  'clients.update',
+  'sales.read',
+  'sales.create',
+  'sales.update',
+  'payments.read',
+  'payments.create',
+  'invoices.read',
+  'invoices.create',
+  'catalog.read',
+  'catalog_orders.read',
+  'catalog_orders.manage',
+  'apple.devices.read',
+  'apple.repairs.read',
+  'apple.repairs.manage',
+  'agents.inbox',
+  'ai.use',
+];
+
+const SUPERVISOR_PERMISSIONS = [
+  ...new Set([
+    ...FRONT_DESK_PERMISSIONS,
+    ...TECHNICIAN_PERMISSIONS,
+    'companies.read',
+    'branches.read',
+    'users.read',
+    'products.create',
+    'products.update',
+    'product_categories.create',
+    'product_categories.update',
+    'stock.adjust',
+    'stock.transfer',
+    'stock_movements.create',
+    'sales.cancel',
+    'payments.refund',
+    'catalog.manage',
+    'integrations.mercadolibre.read',
+    'apple.devices.manage',
+    'apple.exchange_rate.manage',
+    'ai.usage.read',
+  ]),
+];
 
 export const ROLE_PERMISSION_MATRIX: Readonly<
   Record<SystemRoleCode, readonly string[]>
 > = {
   OWNER: allPermissionCodes,
-  ADMINISTRATOR: allPermissionCodes,
+  ADMINISTRATOR: allButCosts,
   MANAGER: [
     'companies.read',
     'branches.read',
@@ -547,4 +653,7 @@ export const ROLE_PERMISSION_MATRIX: Readonly<
     'invoices.cancel',
   ],
   VIEWER: [],
+  TECHNICIAN: TECHNICIAN_PERMISSIONS,
+  FRONT_DESK: FRONT_DESK_PERMISSIONS,
+  SUPERVISOR: SUPERVISOR_PERMISSIONS,
 };

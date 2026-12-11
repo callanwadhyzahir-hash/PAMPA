@@ -146,7 +146,7 @@ export class RolesService {
         );
       case 'RESERVED_PERMISSION':
         throw new ForbiddenException(
-          'Sólo OWNER puede delegar permisos administrativos reservados.',
+          'Sólo el dueño puede delegar permisos reservados (administrar roles o ver costos y ganancias).',
         );
       case 'UPDATED':
         return this.findOne(context, id);

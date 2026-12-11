@@ -41,6 +41,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { canSeeCosts } from '@/lib/permissions';
 import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
 import { ApiError } from '@/services/api';
 import {
@@ -140,6 +141,7 @@ export default function ProductsPage() {
   const canCreate = user?.permissions.includes('products.create') ?? false;
   const canUpdate = user?.permissions.includes('products.update') ?? false;
   const canDelete = user?.permissions.includes('products.delete') ?? false;
+  const showCosts = canSeeCosts(user);
 
   async function load(nextPage = page) {
     setLoading(true);
@@ -194,7 +196,7 @@ export default function ProductsPage() {
       productType:
         product.product_type === 'SERVICE' ? 'SERVICE' : 'PRODUCT',
       unit: product.unit,
-      cost: product.cost,
+      cost: product.cost ?? '0',
       salePrice: product.sale_price,
       taxRate: product.tax_rate,
       tracksStock: product.tracks_stock,
@@ -244,7 +246,8 @@ export default function ProductsPage() {
       categoryId: form.categoryId || undefined,
       productType: form.productType,
       unit: form.unit,
-      cost: Number(form.cost),
+      // Without costs.read the API ignores cost on update; new products start at 0.
+      cost: showCosts ? Number(form.cost) : editing ? undefined : 0,
       salePrice: Number(form.salePrice),
       taxRate: Number(form.taxRate),
       tracksStock: form.productType === 'PRODUCT' && form.tracksStock,
@@ -529,6 +532,7 @@ export default function ProductsPage() {
       <ProductDialog
         open={open}
         editing={editing}
+        showCosts={showCosts}
         form={form}
         categories={categories}
         saving={saving}
@@ -567,7 +571,7 @@ export default function ProductsPage() {
                 />
               </div>
               <Detail label="Precio" value={money(detail, detail.sale_price)} />
-              <Detail label="Costo" value={money(detail, detail.cost)} />
+              {showCosts && detail.cost !== undefined ? <Detail label="Costo" value={money(detail, detail.cost)} /> : null}
               <Detail label="Impuesto" value={`${detail.tax_rate}%`} />
               <Detail label="Unidad" value={unitLabel(detail.unit)} />
               <Detail label="Stock total" value={detail.total_stock} />
@@ -598,6 +602,7 @@ export default function ProductsPage() {
 function ProductDialog({
   open,
   editing,
+  showCosts,
   form,
   categories,
   saving,
@@ -613,6 +618,7 @@ function ProductDialog({
 }: {
   open: boolean;
   editing: Product | null;
+  showCosts: boolean;
   form: ProductForm;
   categories: ProductCategory[];
   saving: boolean;
@@ -799,16 +805,18 @@ function ProductDialog({
                 )}
               </select>
             </Field>
-            <Field label="Costo">
-              <Input
-                required
-                type="number"
-                min="0"
-                step="0.01"
-                value={form.cost}
-                onChange={(event) => field('cost', event.target.value)}
-              />
-            </Field>
+            {showCosts ? (
+              <Field label="Costo">
+                <Input
+                  required
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={form.cost}
+                  onChange={(event) => field('cost', event.target.value)}
+                />
+              </Field>
+            ) : null}
             <Field label="Precio de venta">
               <Input
                 required

@@ -20,7 +20,7 @@ export interface Device {
   condition: DeviceCondition;
   grade: DeviceGrade | null;
   battery_health: number | null;
-  cost_usd: string;
+  cost_usd?: string;
   price_usd: string;
   wholesale_price_usd: string | null;
   status: DeviceStatus;
@@ -75,7 +75,8 @@ export interface DeviceInput {
   condition: DeviceCondition;
   grade?: DeviceGrade;
   batteryHealth?: number;
-  costUsd: number;
+  /** Omitted on update by users without costs.read (the API ignores it anyway). */
+  costUsd?: number;
   priceUsd: number;
   wholesalePriceUsd?: number;
   warehouseId?: string;
@@ -200,12 +201,12 @@ export interface RepairOrderDetail extends RepairOrder {
     product_id: string;
     product_name: string;
     quantity: string;
-    unit_cost: string;
+    unit_cost?: string;
     created_at: string;
     warehouse: { id: string; name: string };
   }>;
-  parts_cost: string;
-  profit: string | null;
+  parts_cost?: string;
+  profit?: string | null;
   balance: string | null;
 }
 
@@ -263,7 +264,7 @@ export interface AppleSummary {
     onHand: number;
     inStock: number;
     inRepair: number;
-    stockCostUsd: string;
+    stockCostUsd?: string;
     stockValueUsd: string;
     lowBattery: number;
     aged: number;
@@ -273,7 +274,7 @@ export interface AppleSummary {
   sales30d: {
     units: number;
     revenueUsd: string;
-    profitUsd: string;
+    profitUsd?: string;
     topModels: Array<{ model: string; units: number }>;
   };
   repairs: {
@@ -282,7 +283,7 @@ export interface AppleSummary {
     overdue: number;
     delivered30d: number;
     revenue30d: string;
-    profit30d: string;
+    profit30d?: string;
   };
   warranties: { active: number; expiring30d: number };
 }

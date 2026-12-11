@@ -354,8 +354,10 @@ function RepairDetailPage() {
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label={order.final_amount ? 'Importe final' : 'Presupuesto'} value={order.is_warranty && !amount ? 'Sin cargo' : ars(amount)} detail={depositActive ? `Seña ${ars(order.deposit_amount)} · saldo ${ars(owed)}` : undefined} />
-        <Kpi label="Costo de repuestos" value={ars(order.parts_cost)} />
-        <Kpi label={finalSale ? 'Ganancia' : 'Ganancia estimada'} value={order.profit !== null ? ars(order.profit) : '—'} tone={order.profit !== null && Number(order.profit) >= 0 ? 'success' : undefined} />
+        {order.parts_cost !== undefined ? <Kpi label="Costo de repuestos" value={ars(order.parts_cost)} /> : null}
+        {order.profit !== undefined ? (
+          <Kpi label={finalSale ? 'Ganancia' : 'Ganancia estimada'} value={order.profit !== null ? ars(order.profit) : '—'} tone={order.profit !== null && Number(order.profit) >= 0 ? 'success' : undefined} />
+        ) : null}
         <Kpi label="Fecha prometida" value={order.promised_at ? formatDate(order.promised_at) : '—'} detail={order.ready_at ? `Listo ${formatDate(order.ready_at)}` : undefined} />
       </div>
 
@@ -404,7 +406,7 @@ function RepairDetailPage() {
                     <li key={part.id} className="flex items-center justify-between gap-2 px-3 py-2">
                       <span className="flex items-center gap-2"><Package className="size-4 text-muted-foreground" />{part.product_name} × {Number(part.quantity)}</span>
                       <span className="flex items-center gap-2">
-                        <span className="text-muted-foreground">{ars(Number(part.unit_cost) * Number(part.quantity))}</span>
+                        {part.unit_cost !== undefined ? <span className="text-muted-foreground">{ars(Number(part.unit_cost) * Number(part.quantity))}</span> : null}
                         {canManage && !closed ? (
                           <Button variant="ghost" size="icon" aria-label="Quitar repuesto" disabled={saving} onClick={() => void run(() => repairsService.removePart(order.id, part.id), 'Repuesto devuelto al stock.')}>
                             <Trash2 className="size-4" />

@@ -1,3 +1,5 @@
+import { COSTS_PERMISSION } from '../../auth/rbac/rbac.definitions';
+
 export const ROLE_PERMISSIONS = {
   read: 'roles.read',
   create: 'roles.create',
@@ -10,4 +12,5 @@ export const ROLE_PERMISSIONS = {
 export const RESERVED_DELEGATION_PERMISSIONS = new Set([
   'users.assign_roles',
   'roles.assign_permissions',
+  COSTS_PERMISSION,
 ]);

@@ -1,4 +1,5 @@
 import {
+  COSTS_PERMISSION,
   ROLE_PERMISSION_MATRIX,
   SYSTEM_ROLE_CODES,
   SYSTEM_ROLES,
@@ -10,7 +11,7 @@ describe('RBAC definitions', () => {
 
   it('defines unique tenant permissions without platform capabilities', () => {
     expect(new Set(permissionCodes).size).toBe(permissionCodes.length);
-    expect(permissionCodes).toHaveLength(62);
+    expect(permissionCodes).toHaveLength(64);
     expect(
       permissionCodes.some((code) =>
         /^(platform|countries|currencies|company_types|tax_conditions)\./.test(
@@ -29,9 +30,25 @@ describe('RBAC definitions', () => {
     );
   });
 
-  it('assigns OWNER and ADMINISTRATOR every approved tenant permission', () => {
+  it('assigns OWNER every permission and ADMINISTRATOR all but costs', () => {
     expect(ROLE_PERMISSION_MATRIX.OWNER).toEqual(permissionCodes);
-    expect(ROLE_PERMISSION_MATRIX.ADMINISTRATOR).toEqual(permissionCodes);
+    expect(ROLE_PERMISSION_MATRIX.ADMINISTRATOR).toEqual(
+      permissionCodes.filter((code) => code !== COSTS_PERMISSION),
+    );
+  });
+
+  it('keeps costs and profits owner-only among system roles', () => {
+    for (const code of SYSTEM_ROLE_CODES) {
+      expect(ROLE_PERMISSION_MATRIX[code].includes(COSTS_PERMISSION)).toBe(
+        code === 'OWNER',
+      );
+    }
+  });
+
+  it('lets front desk receive goods but not lower stock', () => {
+    expect(ROLE_PERMISSION_MATRIX.FRONT_DESK).toContain('stock.receive');
+    expect(ROLE_PERMISSION_MATRIX.FRONT_DESK).not.toContain('stock.adjust');
+    expect(ROLE_PERMISSION_MATRIX.TECHNICIAN).not.toContain('sales.create');
   });
 
   it('keeps CASHIER without refunds and VIEWER empty', () => {

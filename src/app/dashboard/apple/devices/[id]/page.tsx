@@ -17,6 +17,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { canSeeCosts } from '@/lib/permissions';
 import {
   CONDITION_LABELS,
   DEVICE_STATUS_LABELS,
@@ -48,6 +49,7 @@ export default function DeviceDetailPage() {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const canManage = user?.permissions.includes('apple.devices.manage') ?? false;
+  const showCosts = canSeeCosts(user);
 
   const load = useCallback(async () => {
     setError(null);
@@ -142,8 +144,14 @@ export default function DeviceDetailPage() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Precio de venta" value={usd(device.price_usd)} detail={rate ? ars(toArs(device.price_usd, rate)) : 'Sin cotización cargada'} />
         <Kpi label="Mayorista" value={usd(device.wholesale_price_usd)} detail={rate && device.wholesale_price_usd ? ars(toArs(device.wholesale_price_usd, rate)) : undefined} />
-        <Kpi label="Costo" value={usd(device.cost_usd)} detail={`Origen: ${ORIGIN_LABELS[device.origin]}`} />
-        {soldProfit !== null ? (
+        {!showCosts ? (
+          <>
+            <Kpi label="Origen" value={ORIGIN_LABELS[device.origin]} />
+            {device.sold_price_usd ? <Kpi label="Vendido a" value={usd(device.sold_price_usd)} detail={`Cotización ${device.sold_rate ?? '—'}`} /> : null}
+          </>
+        ) : null}
+        {showCosts ? <Kpi label="Costo" value={usd(device.cost_usd)} detail={`Origen: ${ORIGIN_LABELS[device.origin]}`} /> : null}
+        {!showCosts ? null : soldProfit !== null ? (
           <Kpi label="Ganancia real" value={usd(soldProfit)} tone={soldProfit >= 0 ? 'success' : 'warning'} detail={`Vendido a ${usd(device.sold_price_usd)} (cotización ${device.sold_rate ?? '—'})`} />
         ) : (
           <Kpi label="Ganancia esperada" value={usd(profit)} tone="success" detail={Number(device.price_usd) ? `${((profit / Number(device.price_usd)) * 100).toFixed(1)}% de margen` : undefined} />

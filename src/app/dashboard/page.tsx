@@ -43,6 +43,9 @@ export default function DashboardPage() {
   const { user } = useAuthSession();
   const isApple = user?.company.businessVertical === "APPLE";
   const isAndroid = user?.company.businessVertical === "ANDROID";
+  // Sales metrics need sales.read; a technician only gets the workshop summary.
+  const canSeeSales = user?.permissions.includes("sales.read") ?? false;
+  const canSeeDevices = user?.permissions.includes("apple.devices.read") ?? false;
   const [range, setRange] = useState("month");
   const [branchId, setBranchId] = useState("");
   const [branches, setBranches] = useState<BranchDetail[]>([]);
@@ -51,6 +54,10 @@ export default function DashboardPage() {
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
+    if (!canSeeSales) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -66,7 +73,7 @@ export default function DashboardPage() {
     } finally {
       setLoading(false);
     }
-  }, [branchId, range]);
+  }, [branchId, canSeeSales, range]);
 
   useEffect(() => {
     branchesService
@@ -117,12 +124,12 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {isApple ? (
+      {isApple && canSeeDevices ? (
         <AppleOverview
           offersRepairs={user?.company.businessProfile?.activity === "SALES_AND_REPAIR"}
         />
       ) : null}
-      {isAndroid ? <RepairsOverview /> : null}
+      {isAndroid && canSeeDevices ? <RepairsOverview /> : null}
 
       {loading ? <LoadingState label="Actualizando indicadores" /> : null}
       {error ? (

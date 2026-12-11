@@ -8,7 +8,10 @@ import {
 import { Reflector } from '@nestjs/core';
 
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { REQUIRED_PERMISSIONS_KEY } from '../decorators/require-permissions.decorator';
+import {
+  ANY_PERMISSIONS_KEY,
+  REQUIRED_PERMISSIONS_KEY,
+} from '../decorators/require-permissions.decorator';
 import type { AuthenticatedRequest } from '../types/authenticated-request';
 
 @Injectable()
@@ -29,9 +32,14 @@ export class PermissionGuard implements CanActivate {
       targets,
     );
 
+    const anyPermissions = this.reflector.getAllAndOverride<string[]>(
+      ANY_PERMISSIONS_KEY,
+      targets,
+    );
+
     // Transitional compatibility: modules outside this sprint remain
     // authenticated by JwtAuthGuard even without permission metadata.
-    if (!requiredPermissions?.length) return true;
+    if (!requiredPermissions?.length && !anyPermissions?.length) return true;
 
     const request = context
       .switchToHttp()
@@ -43,11 +51,14 @@ export class PermissionGuard implements CanActivate {
     }
 
     const grantedPermissions = new Set(securityContext.permissions ?? []);
-    const hasAllPermissions = requiredPermissions.every((permission) =>
-      grantedPermissions.has(permission),
+    const hasAllPermissions = (requiredPermissions ?? []).every(
+      (permission) => grantedPermissions.has(permission),
     );
+    const hasAnyPermission =
+      !anyPermissions?.length ||
+      anyPermissions.some((permission) => grantedPermissions.has(permission));
 
-    if (!hasAllPermissions) {
+    if (!hasAllPermissions || !hasAnyPermission) {
       throw new ForbiddenException(
         'No tenés permisos para realizar esta operación.',
       );

@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { ResponseInterceptor } from './common/interceptors/response.interceptor';
+import { CostVisibilityInterceptor } from './common/interceptors/cost-visibility.interceptor';
 
 async function bootstrap() {
   // rawBody: the WhatsApp webhook verifies Meta's HMAC over the exact bytes.
@@ -58,7 +59,10 @@ async function bootstrap() {
       forbidNonWhitelisted: true,
     }),
   );
-  app.useGlobalInterceptors(new ResponseInterceptor());
+  app.useGlobalInterceptors(
+    new CostVisibilityInterceptor(),
+    new ResponseInterceptor(),
+  );
   app.useGlobalFilters(new HttpExceptionFilter());
 
   if (!production || process.env.ENABLE_SWAGGER === 'true') {

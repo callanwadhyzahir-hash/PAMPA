@@ -6,7 +6,10 @@ import {
 import { Reflector } from '@nestjs/core';
 
 import { IS_PUBLIC_KEY } from '../decorators/public.decorator';
-import { REQUIRED_PERMISSIONS_KEY } from '../decorators/require-permissions.decorator';
+import {
+  ANY_PERMISSIONS_KEY,
+  REQUIRED_PERMISSIONS_KEY,
+} from '../decorators/require-permissions.decorator';
 import type { SecurityContext } from '../types/security-context';
 import { PermissionGuard } from './permission.guard';
 
@@ -37,14 +40,17 @@ describe('PermissionGuard', () => {
   let guard: PermissionGuard;
   let isPublic = false;
   let requiredPermissions: string[] | undefined;
+  let anyPermissions: string[] | undefined;
 
   beforeEach(() => {
     isPublic = false;
     requiredPermissions = undefined;
+    anyPermissions = undefined;
     reflector = {
       getAllAndOverride: jest.fn((key: string) => {
         if (key === IS_PUBLIC_KEY) return isPublic;
         if (key === REQUIRED_PERMISSIONS_KEY) return requiredPermissions;
+        if (key === ANY_PERMISSIONS_KEY) return anyPermissions;
         return undefined;
       }),
     };
@@ -57,6 +63,22 @@ describe('PermissionGuard', () => {
     expect(guard.canActivate(createExecutionContext(securityContext))).toBe(
       true,
     );
+  });
+
+  it('allows a user holding one of the alternative permissions', () => {
+    anyPermissions = ['stock.adjust', 'companies.read'];
+
+    expect(guard.canActivate(createExecutionContext(securityContext))).toBe(
+      true,
+    );
+  });
+
+  it('returns 403 when the user holds none of the alternatives', () => {
+    anyPermissions = ['stock.adjust', 'stock.receive'];
+
+    expect(() =>
+      guard.canActivate(createExecutionContext(securityContext)),
+    ).toThrow(ForbiddenException);
   });
 
   it('returns 403 when one required permission is missing', () => {

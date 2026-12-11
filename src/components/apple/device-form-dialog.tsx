@@ -30,6 +30,8 @@ import {
   modelCategory,
   type AppleCategory,
 } from '@/lib/apple-catalog';
+import { useAuthSession } from '@/hooks/use-auth-session';
+import { canSeeCosts } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import {
   devicesService,
@@ -90,7 +92,7 @@ function fromDevice(device: Device & { notes?: string | null }): FormState {
     condition: device.condition,
     grade: device.grade ?? '',
     batteryHealth: device.battery_health?.toString() ?? '',
-    costUsd: Number(device.cost_usd).toString(),
+    costUsd: device.cost_usd === undefined ? '' : Number(device.cost_usd).toString(),
     priceUsd: Number(device.price_usd).toString(),
     wholesalePriceUsd: device.wholesale_price_usd ? Number(device.wholesale_price_usd).toString() : '',
     warehouseId: device.warehouse?.id ?? '',
@@ -123,6 +125,8 @@ export function DeviceFormDialog({
   const [keepOpen, setKeepOpen] = useState(false);
   const [category, setCategory] = useState<AppleCategory>('IPHONE');
   const warrantySettings = useWarrantySettings();
+  const { user } = useAuthSession();
+  const showCosts = canSeeCosts(user);
 
   useEffect(() => {
     if (!open) return;
@@ -140,7 +144,9 @@ export function DeviceFormDialog({
   const isNew = form.condition === 'NEW_SEALED' || form.condition === 'NEW_OPEN';
   const cost = Number(form.costUsd) || 0;
   const price = Number(form.priceUsd) || 0;
-  const margin = price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
+  const margin = showCosts && price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
+  // Without costs.read the cost can be entered once, when loading the device, never seen or edited.
+  const costEditable = showCosts || !device;
   const catalogModel = findAppleModel(form.model);
   const catalogColor = findAppleColor(catalogModel, form.color);
   const activeCategory = catalogModel ? modelCategory(catalogModel) : category;
@@ -188,7 +194,7 @@ export function DeviceFormDialog({
       condition: form.condition,
       grade: !isNew && form.grade ? (form.grade as DeviceGrade) : undefined,
       batteryHealth: form.batteryHealth ? Number(form.batteryHealth) : undefined,
-      costUsd: cost,
+      costUsd: costEditable ? cost : undefined,
       priceUsd: price,
       wholesalePriceUsd: form.wholesalePriceUsd ? Number(form.wholesalePriceUsd) : undefined,
       warehouseId: form.warehouseId || undefined,
@@ -351,9 +357,11 @@ export function DeviceFormDialog({
           <div className="rounded-sm border border-border p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Precios en dólares</p>
             <div className="mt-3 grid gap-4 sm:grid-cols-3">
-              <Field label="Costo USD">
-                <Input required type="number" min={0} step="0.01" value={form.costUsd} onChange={(e) => set('costUsd', e.target.value)} />
-              </Field>
+              {costEditable ? (
+                <Field label="Costo USD">
+                  <Input required type="number" min={0} step="0.01" value={form.costUsd} onChange={(e) => set('costUsd', e.target.value)} />
+                </Field>
+              ) : null}
               <Field label="Precio venta USD" hint={rate && price ? `≈ ${ars(toArs(price, rate))}` : undefined}>
                 <Input required type="number" min={0} step="0.01" value={form.priceUsd} onChange={(e) => set('priceUsd', e.target.value)} />
               </Field>

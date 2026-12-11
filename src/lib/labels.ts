@@ -19,15 +19,38 @@ export function movementTypeLabel(type: string) {
 }
 
 const SYSTEM_ROLE_LABELS: Record<string, { name: string; description: string }> = {
-  OWNER: { name: "Propietario", description: "Propietario protegido de la empresa." },
-  ADMINISTRATOR: { name: "Administrador", description: "Administración operativa de la empresa." },
-  MANAGER: { name: "Encargado", description: "Gestión general de la operación." },
+  OWNER: { name: "Dueño", description: "Acceso total, incluidos costos y ganancias." },
+  SUPERVISOR: {
+    name: "Encargado",
+    description: "Mostrador y taller juntos, más anular ventas, ajustar stock y cargar productos. No ve costos.",
+  },
+  FRONT_DESK: {
+    name: "Atención al público",
+    description: "Recibe equipos, vende, cobra, atiende clientes y WhatsApp e ingresa mercadería. No ve costos.",
+  },
+  TECHNICIAN: {
+    name: "Técnico",
+    description: "Diagnostica, repara, carga repuestos y cambia estados. No vende ni ve costos.",
+  },
+  ADMINISTRATOR: { name: "Administrador", description: "Administra todo el sistema, salvo costos y ganancias." },
+  MANAGER: { name: "Gerente", description: "Gestión general de la operación." },
   SELLER: { name: "Vendedor", description: "Gestión comercial y de ventas." },
   CASHIER: { name: "Cajero", description: "Cobros y registración de pagos." },
   WAREHOUSE: { name: "Depósito", description: "Operación de inventario y depósitos." },
   ACCOUNTANT: { name: "Contador", description: "Consulta y gestión contable." },
   VIEWER: { name: "Solo lectura", description: "Rol sin permisos predeterminados." },
 };
+
+/** Display order: the roles a shop uses day to day first, custom roles last. */
+const SYSTEM_ROLE_ORDER = Object.keys(SYSTEM_ROLE_LABELS);
+
+export function compareRoles(a: RoleLike, b: RoleLike) {
+  const rank = (role: RoleLike) => {
+    const index = role.system_code ? SYSTEM_ROLE_ORDER.indexOf(role.system_code) : -1;
+    return index === -1 ? SYSTEM_ROLE_ORDER.length : index;
+  };
+  return rank(a) - rank(b) || roleLabel(a).localeCompare(roleLabel(b), "es");
+}
 
 type RoleLike = {
   name: string;

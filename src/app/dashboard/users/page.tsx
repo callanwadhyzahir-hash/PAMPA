@@ -43,7 +43,8 @@ import {
   usersService,
   type CreateUserInput,
 } from '@/services/administration/users.service';
-import { roleLabel } from '@/lib/labels';
+import { compareRoles, roleDescription, roleLabel } from '@/lib/labels';
+import { COSTS_PERMISSION } from '@/lib/permissions';
 
 const emptyUser: CreateUserInput = {
   firstName: '',
@@ -456,23 +457,28 @@ export default function UsersPage() {
               Roles de {roleTarget?.first_name}
             </DialogTitle>
             <DialogDescription>
-              OWNER sólo puede ser administrado por otro OWNER.
+              Tildá todas las funciones que cumple: los permisos se suman. Sólo
+              el dueño puede asignar el rol Dueño o un rol que ve costos.
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-80 space-y-2 overflow-y-auto py-2">
             {roles
               .filter((role) => role.is_active)
+              .sort(compareRoles)
               .map((role) => (
                 <label
                   key={role.id}
-                  className="flex items-center justify-between rounded-lg border p-3"
+                  className="flex items-center justify-between gap-3 rounded-lg border p-3"
                 >
-                  <span>
-                    <span className="block font-medium">
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-1.5 font-medium">
                       {roleLabel(role)}
+                      {role.role_permission.some(({ permission }) => permission.code === COSTS_PERMISSION) ? (
+                        <Badge variant="warning">Ve costos y ganancias</Badge>
+                      ) : null}
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {role.is_system ? 'Rol del sistema' : 'Personalizado'}
+                    <span className="block text-xs text-muted-foreground">
+                      {roleDescription(role) ?? (role.is_system ? 'Rol del sistema' : 'Personalizado')}
                     </span>
                   </span>
                   <input

@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../database/prisma.service';
 import type { RbacBootstrapInput } from './rbac.types';
+import { COSTS_PERMISSION } from './rbac.definitions';
 
 @Injectable()
 export class RbacRepository {
@@ -227,7 +228,14 @@ export class RbacRepository {
             company_id: input.companyId,
             is_active: true,
           },
-          select: { id: true, system_code: true },
+          select: {
+            id: true,
+            system_code: true,
+            role_permission: {
+              where: { permission: { code: COSTS_PERMISSION } },
+              select: { permission_id: true },
+            },
+          },
         }),
       ]);
 
@@ -266,6 +274,20 @@ export class RbacRepository {
 
       if ((currentOwner || wantsOwner) && !actorIsOwner) {
         return { status: 'OWNER_REQUIRES_OWNER' as const };
+      }
+
+      // Costs and profits are owner-only: only an OWNER can hand out a role
+      // that sees them (roles the target already holds may be kept).
+      if (!actorIsOwner) {
+        const held = await tx.user_role.findMany({
+          where: { user_id: target.id, role: { company_id: input.companyId } },
+          select: { role_id: true },
+        });
+        const heldIds = new Set(held.map(({ role_id }) => role_id));
+        const grantsCosts = roles.some(
+          (role) => role.role_permission.length > 0 && !heldIds.has(role.id),
+        );
+        if (grantsCosts) return { status: 'COSTS_REQUIRES_OWNER' as const };
       }
 
       if (currentOwner && !wantsOwner && target.is_active) {

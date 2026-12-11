@@ -13,7 +13,8 @@ export interface Product {
   description: string | null;
   product_type: string;
   unit: string;
-  cost: string;
+  /** Absent for users without costs.read (the API strips it). */
+  cost?: string;
   sale_price: string;
   tax_rate: string;
   tracks_stock: boolean;
@@ -55,7 +56,7 @@ export interface ProductInput {
   categoryId?: string;
   productType?: 'PRODUCT' | 'SERVICE';
   unit?: string;
-  cost: number;
+  cost?: number;
   salePrice: number;
   taxRate?: number;
   tracksStock?: boolean;

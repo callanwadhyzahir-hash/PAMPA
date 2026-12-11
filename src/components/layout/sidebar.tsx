@@ -12,7 +12,8 @@ type NavigationItem = {
   label: string;
   href: string;
   icon: ComponentType<{ className?: string }>;
-  permission?: string;
+  /** Required permission; with a list, any one of them is enough. */
+  permission?: string | string[];
   section?: string;
   /** Pending-work counter shown next to the label (hidden when 0). */
   badge?: number;
@@ -31,6 +32,15 @@ type SidebarProps = {
 
 function Sidebar({ items, className, onNavigate }: SidebarProps) {
   const pathname = usePathname();
+  // Only the most specific match is active (Stock vs Stock › Ingresos).
+  const activeHref = items
+    .map((item) => item.href)
+    .filter(
+      (href) =>
+        pathname === href ||
+        (href !== "/dashboard" && pathname.startsWith(`${href}/`)),
+    )
+    .sort((a, b) => b.length - a.length)[0];
 
   return (
     <aside
@@ -52,9 +62,7 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
         data-tour="sidebar-root"
       >
         {items.map(({ label, href, icon: Icon, section, badge }, index) => {
-          const active =
-            pathname === href ||
-            (href !== "/dashboard" && pathname.startsWith(`${href}/`));
+          const active = href === activeHref;
           return (
             <div key={href}>
               {section && section !== items[index - 1]?.section ? (

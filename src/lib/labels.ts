@@ -3,6 +3,7 @@
 
 const MOVEMENT_TYPE_LABELS: Record<string, string> = {
   INITIAL: "Stock inicial",
+  PURCHASE: "Ingreso de mercadería",
   ADJUSTMENT_IN: "Ajuste (entrada)",
   ADJUSTMENT_OUT: "Ajuste (salida)",
   SALE: "Venta",

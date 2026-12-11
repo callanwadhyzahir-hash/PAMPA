@@ -16,7 +16,7 @@ const STORE_NAME = 'product-images';
 const MAX_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = new Set(['image/webp', 'image/jpeg', 'image/png']);
 const KEY_PATTERN =
-  /^(products|devices)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
+  /^(products|devices|receipts)\/[0-9a-f-]{36}\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.(webp|jpg|png)$/;
 
 function keyFrom(request: Request) {
   const path = decodeURIComponent(new URL(request.url).pathname);

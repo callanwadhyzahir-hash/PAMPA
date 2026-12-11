@@ -16,6 +16,8 @@ import { ProductsModule } from './modules/catalog/products/products.module';
 import { WarehousesModule } from './modules/inventory/warehouses/warehouses.module';
 import { StockModule } from './modules/inventory/stock/stock.module';
 import { SmartImportModule } from './modules/inventory/smart-import/smart-import.module';
+import { StockReceiptsModule } from './modules/inventory/receipts/stock-receipts.module';
+import { SuppliersModule } from './modules/inventory/suppliers/suppliers.module';
 import { ClientsModule } from './modules/commercial/clients/clients.module';
 import { SalesModule } from './modules/commercial/sales/sales.module';
 import { AppleModule } from './modules/apple/apple.module';
@@ -53,6 +55,8 @@ import { HealthController } from './health.controller';
     WarehousesModule,
     StockModule,
     SmartImportModule,
+    SuppliersModule,
+    StockReceiptsModule,
     ClientsModule,
     SalesModule,
     PaymentsModule,

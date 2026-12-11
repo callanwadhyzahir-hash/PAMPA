@@ -30,6 +30,11 @@ export const COST_FIELDS: ReadonlySet<string> = new Set([
   // Aggregated revenue (facturación) is owner-only too.
   'revenueUsd',
   'revenue30d',
+  // Merchandise intake: totals and the delivery-note photo show costs.
+  'total_cost',
+  'totalCost',
+  'attachment_url',
+  'attachmentUrl',
 ]);
 
 export function canSeeCosts(user: SecurityContext | undefined): boolean {

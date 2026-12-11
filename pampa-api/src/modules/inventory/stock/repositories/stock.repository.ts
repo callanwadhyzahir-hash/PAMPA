@@ -350,6 +350,7 @@ export class StockRepository {
       movementType: string;
       quantity: Prisma.Decimal;
       referenceCode: string;
+      referenceId?: string;
       origin: string;
       observations: string;
       actorUserId: string;
@@ -364,6 +365,7 @@ export class StockRepository {
         movement_type: data.movementType,
         quantity: data.quantity,
         reference_code: data.referenceCode,
+        reference_id: data.referenceId,
         origin: data.origin,
         observations: data.observations,
         created_by: data.actorUserId,

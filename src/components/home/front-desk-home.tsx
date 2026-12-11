@@ -86,7 +86,7 @@ export function FrontDeskHome({ user }: { user: AuthUser }) {
       : null,
     hasPermission(user, 'sales.create') ? { href: sellHref, icon: ShoppingCart, title: 'Vender', detail: 'Venta de mostrador y cobro' } : null,
     hasPermission(user, 'stock.receive') || hasPermission(user, 'stock.adjust')
-      ? { href: '/dashboard/stock', icon: PackagePlus, title: 'Ingresar mercadería', detail: 'Cargar lo que llegó del proveedor' }
+      ? { href: '/dashboard/stock/receipts/new', icon: PackagePlus, title: 'Ingresar mercadería', detail: 'Cargar lo que llegó del proveedor' }
       : null,
     hasPermission(user, 'clients.read') ? { href: '/dashboard/clients', icon: Users, title: 'Clientes', detail: 'Buscar o registrar un cliente' } : null,
   ].filter((action) => action !== null);

@@ -106,7 +106,8 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
     user.company.businessProfile?.activity === "SALES_AND_REPAIR";
   const allowedNavigation = navigation.filter(
     (item) =>
-      (!item.permission || user.permissions.includes(item.permission)) &&
+      (!item.permission ||
+        (Array.isArray(item.permission) ? item.permission : [item.permission]).some((code) => user.permissions.includes(code))) &&
       (!item.vertical ||
         ([] as string[]).concat(item.vertical).includes(user.company.businessVertical)) &&
       (!item.requiresRepairs || offersRepairs),

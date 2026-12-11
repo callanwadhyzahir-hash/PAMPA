@@ -285,6 +285,8 @@ model company {
   repair_order    repair_order[]
   device_warranty device_warranty[]
 
+  supplier supplier[]
+
   @@index([created_at], map: "idx_company_created")
 }
 
@@ -555,6 +557,7 @@ model product {
   sale_item                 sale_item[]
   stock                     stock[]
   stock_movement            stock_movement[]
+  stock_receipt_item        stock_receipt_item[]
   catalog_order_item        catalog_order_item[]
   product_variant           product_variant[]
 
@@ -612,6 +615,7 @@ model product_variant {
   product            product              @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_product_variant_product_company")
   stock              stock[]
   stock_movement     stock_movement[]
+  stock_receipt_item stock_receipt_item[]
   sale_item          sale_item[]
   catalog_order_item catalog_order_item[]
 
@@ -834,6 +838,8 @@ model user {
   sale                     sale[]
   payment                  payment[]
   stock_movement           stock_movement[]
+  stock_receipt_created    stock_receipt[]            @relation("stock_receipt_created_by")
+  stock_receipt_voided     stock_receipt[]            @relation("stock_receipt_voided_by")
   branch                   branch?                    @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_user_branch_company")
   company                  company                    @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_user_company")
   user_role                user_role[]
@@ -968,6 +974,7 @@ model warehouse {
   updated_at     DateTime         @default(now()) @db.Timestamptz(6)
   stock          stock[]
   stock_movement stock_movement[]
+  stock_receipt  stock_receipt[]
   sale           sale[]
   catalog        catalog[]
   branch         branch           @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_warehouse_branch_company")
@@ -1368,4 +1375,67 @@ model agent_lead {
 
   @@unique([conversation_id], map: "uq_agent_lead_conversation")
   @@index([agent_id, status, created_at], map: "idx_agent_lead_agent_status")
+}
+
+/// Supplier (proveedor) a shop buys merchandise from.
+model supplier {
+  id            String          @id(map: "pk_supplier") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id    String          @db.Uuid
+  name          String          @db.VarChar(150)
+  phone         String?         @db.VarChar(40)
+  notes         String?
+  is_active     Boolean         @default(true)
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  updated_at    DateTime        @default(now()) @db.Timestamptz(6)
+  company       company         @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_supplier_company")
+  stock_receipt stock_receipt[]
+
+  @@unique([id, company_id], map: "uq_supplier_id_company")
+  @@index([company_id, name], map: "idx_supplier_company_name")
+}
+
+/// Merchandise intake (ingreso de mercadería): one supplier delivery received into a warehouse.
+model stock_receipt {
+  id                  String               @id(map: "pk_stock_receipt") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id          String               @db.Uuid
+  code                String               @db.VarChar(20)
+  warehouse_id        String               @db.Uuid
+  supplier_id         String?              @db.Uuid
+  document_number     String?              @db.VarChar(60)
+  notes               String?
+  status              String               @default("ACTIVE") @db.VarChar(10)
+  total_cost          Decimal              @default(0) @db.Decimal(15, 2)
+  attachment_url      String?              @db.VarChar(500)
+  attachment_pathname String?              @db.VarChar(500)
+  created_by          String?              @db.Uuid
+  created_at          DateTime             @default(now()) @db.Timestamptz(6)
+  voided_at           DateTime?            @db.Timestamptz(6)
+  voided_by           String?              @db.Uuid
+  void_reason         String?
+  warehouse           warehouse            @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_warehouse_company")
+  supplier            supplier?            @relation(fields: [supplier_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_supplier_company")
+  creator             user?                @relation("stock_receipt_created_by", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_created_by")
+  voider              user?                @relation("stock_receipt_voided_by", fields: [voided_by], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_voided_by")
+  stock_receipt_item  stock_receipt_item[]
+
+  @@unique([company_id, code], map: "uq_stock_receipt_company_code")
+  @@unique([id, company_id], map: "uq_stock_receipt_id_company")
+  @@index([company_id, created_at], map: "idx_stock_receipt_company_created")
+}
+
+/// One product line of a merchandise intake.
+model stock_receipt_item {
+  id               String           @id(map: "pk_stock_receipt_item") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id       String           @db.Uuid
+  stock_receipt_id String           @db.Uuid
+  product_id       String           @db.Uuid
+  variant_id       String?          @db.Uuid
+  product_name     String           @db.VarChar(200)
+  quantity         Decimal          @db.Decimal(15, 3)
+  unit_cost        Decimal?         @db.Decimal(15, 2)
+  stock_receipt    stock_receipt    @relation(fields: [stock_receipt_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_stock_receipt_item_receipt_company")
+  product          product          @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_item_product_company")
+  product_variant  product_variant? @relation(fields: [variant_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_stock_receipt_item_variant_company")
+
+  @@index([stock_receipt_id], map: "idx_stock_receipt_item_receipt")
 }

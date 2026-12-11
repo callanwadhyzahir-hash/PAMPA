@@ -136,6 +136,10 @@ export type RepairStatus =
   | 'DELIVERED'
   | 'CANCELLED';
 
+export type LockType = 'NONE' | 'PIN' | 'PASSWORD' | 'PATTERN';
+export type RepairPriority = 'NORMAL' | 'URGENT';
+export type ApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
 export interface RepairOrder {
   id: string;
   order_number: string;
@@ -143,9 +147,13 @@ export interface RepairOrder {
   customer_name: string;
   customer_phone: string | null;
   device_model: string;
+  device_brand: string | null;
   imei: string | null;
   reported_issue: string;
   technician_name: string | null;
+  priority: RepairPriority;
+  approval_status: ApprovalStatus | null;
+  deposit_amount: string | null;
   estimate_amount: string | null;
   final_amount: string | null;
   is_warranty: boolean;
@@ -164,6 +172,9 @@ export interface RepairOrderDetail extends RepairOrder {
   diagnosis: string | null;
   intake_checklist: Record<string, boolean | string> | null;
   warranty_days: number;
+  lock_type: LockType;
+  lock_code: string | null;
+  approval_decided_at: string | null;
   created_at: string;
   branch: { id: string; name: string } | null;
   warehouse: { id: string; name: string } | null;
@@ -176,6 +187,7 @@ export interface RepairOrderDetail extends RepairOrder {
   } | null;
   device: { id: string; model: string; imei: string | null; status: DeviceStatus } | null;
   sale: { id: string; sale_number: string; status: string; total: string } | null;
+  deposit_sale: { id: string; sale_number: string; status: string; total: string } | null;
   repair_order_event: Array<{
     id: string;
     status: RepairStatus | null;
@@ -194,6 +206,7 @@ export interface RepairOrderDetail extends RepairOrder {
   }>;
   parts_cost: string;
   profit: string | null;
+  balance: string | null;
 }
 
 export interface RepairInput {
@@ -203,6 +216,10 @@ export interface RepairInput {
   customerEmail?: string;
   deviceId?: string;
   deviceModel?: string;
+  deviceBrand?: string;
+  lockType?: LockType;
+  lockCode?: string;
+  priority?: RepairPriority;
   imei?: string;
   deviceColor?: string;
   accessories?: string;
@@ -227,6 +244,10 @@ export interface PublicRepair {
   deviceModel: string;
   reportedIssue: string;
   amount: string | null;
+  depositAmount: string | null;
+  approvalStatus: ApprovalStatus | null;
+  canDecide: boolean;
+  diagnosis: string | null;
   isWarranty: boolean;
   promisedAt: string | null;
   receivedAt: string;
@@ -447,6 +468,16 @@ export const repairsService = {
   async charge(id: string, branchId: string, warehouseId: string) {
     return (
       await apiFetch<ApiEnvelope<{ id: string }>>(`/apple/repairs/${id}/charge`, json('POST', { branchId, warehouseId }))
+    ).data;
+  },
+  async chargeDeposit(id: string, amount: number, branchId: string, warehouseId: string) {
+    return (
+      await apiFetch<ApiEnvelope<{ id: string }>>(`/apple/repairs/${id}/deposit`, json('POST', { amount, branchId, warehouseId }))
+    ).data;
+  },
+  async decide(token: string, decision: 'APPROVED' | 'REJECTED') {
+    return (
+      await apiFetch<ApiEnvelope<PublicRepair>>(`/public/repairs/${encodeURIComponent(token)}/approval`, json('POST', { decision }))
     ).data;
   },
   async track(token: string) {

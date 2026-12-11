@@ -131,7 +131,7 @@ export default function DeviceDetailPage() {
               <Pencil className="size-4" /> Editar
             </Button>
           ) : null}
-          <Button variant="outline" nativeButton={false} render={<Link href={`/dashboard/apple/repairs/new?device=${device.id}`} />}>
+          <Button variant="outline" nativeButton={false} render={<Link href={`/dashboard/repairs/new?device=${device.id}`} />}>
             <Wrench className="size-4" /> Servicio técnico
           </Button>
         </div>
@@ -238,7 +238,7 @@ export default function DeviceDetailPage() {
               <CardHeader><CardTitle>Reparaciones</CardTitle></CardHeader>
               <CardContent className="space-y-2">
                 {device.repair_order.map((order) => (
-                  <Link key={order.id} href={`/dashboard/apple/repairs/${order.id}`} className="flex justify-between rounded-sm border border-border p-3 text-sm hover:bg-secondary/40">
+                  <Link key={order.id} href={`/dashboard/repairs/${order.id}`} className="flex justify-between rounded-sm border border-border p-3 text-sm hover:bg-secondary/40">
                     <span>{orderNumber(order.order_number)} · {order.reported_issue}</span>
                     <span className="text-muted-foreground">{REPAIR_STATUS_LABELS[order.status]}</span>
                   </Link>

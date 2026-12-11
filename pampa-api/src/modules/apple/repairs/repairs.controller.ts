@@ -20,8 +20,10 @@ import {
   AddRepairNoteDto,
   AddRepairPartDto,
   ChangeRepairStatusDto,
+  ChargeRepairDepositDto,
   ChargeRepairDto,
   CreateRepairDto,
+  RepairApprovalDto,
   UpdateRepairDto,
 } from './dto/repair.dto';
 import { RepairsService } from './repairs.service';
@@ -119,6 +121,16 @@ export class RepairsController {
   ) {
     return this.service.charge(context, id, input);
   }
+
+  @Post(':id/deposit')
+  @RequirePermissions(APPLE_PERMISSIONS.repairsManage, 'sales.create')
+  chargeDeposit(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: ChargeRepairDepositDto,
+  ) {
+    return this.service.chargeDeposit(context, id, input);
+  }
 }
 
 @ApiTags('Apple')
@@ -130,5 +142,11 @@ export class PublicRepairsController {
   @Get(':token')
   track(@Param('token') token: string) {
     return this.service.track(token.slice(0, 64));
+  }
+
+  /** The customer answers the quote; the unguessable token is the credential. */
+  @Post(':token/approval')
+  decide(@Param('token') token: string, @Body() input: RepairApprovalDto) {
+    return this.service.decideApproval(token.slice(0, 64), input);
   }
 }

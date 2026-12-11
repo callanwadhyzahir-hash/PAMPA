@@ -689,7 +689,8 @@ model sale {
   catalog_order       catalog_order?
 
   device          device[]
-  repair_order    repair_order[]
+  repair_order    repair_order[]    @relation("repair_order_sale")
+  repair_deposit  repair_order[]    @relation("repair_order_deposit_sale")
   device_warranty device_warranty[]
 
   @@unique([id, company_id], map: "uq_sale_id_company")
@@ -1135,46 +1136,61 @@ model device_event {
 }
 
 model repair_order {
-  id                 String               @id(map: "pk_repair_order") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  company_id         String               @db.Uuid
-  order_number       BigInt               @default(autoincrement())
-  branch_id          String?              @db.Uuid
-  warehouse_id       String?              @db.Uuid
-  client_id          String?              @db.Uuid
-  customer_name      String               @db.VarChar(150)
-  customer_phone     String?              @db.VarChar(50)
-  customer_email     String?              @db.VarChar(255)
-  device_id          String?              @db.Uuid
-  device_model       String               @db.VarChar(100)
-  imei               String?              @db.VarChar(20)
-  device_color       String?              @db.VarChar(40)
-  accessories        String?              @db.VarChar(255)
-  reported_issue     String
-  diagnosis          String?
-  intake_checklist   Json?
-  status             String               @default("RECEIVED") @db.VarChar(25)
-  technician_name    String?              @db.VarChar(100)
-  estimate_amount    Decimal?             @db.Decimal(15, 2)
-  final_amount       Decimal?             @db.Decimal(15, 2)
-  is_warranty        Boolean              @default(false)
-  warranty_days      Int                  @default(90)
-  promised_at        DateTime?            @db.Timestamptz(6)
-  tracking_token     String               @unique(map: "uq_repair_order_tracking_token") @db.VarChar(64)
-  sale_id            String?              @db.Uuid
-  received_at        DateTime             @default(now()) @db.Timestamptz(6)
-  ready_at           DateTime?            @db.Timestamptz(6)
-  delivered_at       DateTime?            @db.Timestamptz(6)
-  created_by         String?              @db.Uuid
-  created_at         DateTime             @default(now()) @db.Timestamptz(6)
-  updated_at         DateTime             @default(now()) @db.Timestamptz(6)
-  company            company              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_company")
-  branch             branch?              @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_branch_company")
-  warehouse          warehouse?           @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_warehouse_company")
-  client             client?              @relation(fields: [client_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_client_company")
-  device             device?              @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_device_company")
-  sale               sale?                @relation(fields: [sale_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_sale_company")
-  repair_order_event repair_order_event[]
-  repair_order_part  repair_order_part[]
+  id                  String               @id(map: "pk_repair_order") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id          String               @db.Uuid
+  order_number        BigInt               @default(autoincrement())
+  branch_id           String?              @db.Uuid
+  warehouse_id        String?              @db.Uuid
+  client_id           String?              @db.Uuid
+  customer_name       String               @db.VarChar(150)
+  customer_phone      String?              @db.VarChar(50)
+  customer_email      String?              @db.VarChar(255)
+  device_id           String?              @db.Uuid
+  device_model        String               @db.VarChar(100)
+  imei                String?              @db.VarChar(20)
+  device_color        String?              @db.VarChar(40)
+  accessories         String?              @db.VarChar(255)
+  reported_issue      String
+  diagnosis           String?
+  intake_checklist    Json?
+  status              String               @default("RECEIVED") @db.VarChar(25)
+  technician_name     String?              @db.VarChar(100)
+  estimate_amount     Decimal?             @db.Decimal(15, 2)
+  final_amount        Decimal?             @db.Decimal(15, 2)
+  is_warranty         Boolean              @default(false)
+  warranty_days       Int                  @default(90)
+  promised_at         DateTime?            @db.Timestamptz(6)
+  tracking_token      String               @unique(map: "uq_repair_order_tracking_token") @db.VarChar(64)
+  sale_id             String?              @db.Uuid
+  /// Phone brand (Samsung, Motorola, Xiaomi...). Apple orders leave it empty.
+  device_brand        String?              @db.VarChar(40)
+  /// NONE | PIN | PASSWORD | PATTERN. Internal only: never shown on the public tracking page.
+  lock_type           String               @default("NONE") @db.VarChar(10)
+  /// PIN/password, or the pattern as the 3x3 dot sequence ("1-5-9-6").
+  lock_code           String?              @db.VarChar(60)
+  /// NORMAL | URGENT
+  priority            String               @default("NORMAL") @db.VarChar(10)
+  /// Deposit (seña) charged at intake through its own sale; the final charge deducts it.
+  deposit_amount      Decimal?             @db.Decimal(15, 2)
+  deposit_sale_id     String?              @db.Uuid
+  /// PENDING while the customer has a quote to answer, then APPROVED | REJECTED.
+  approval_status     String?              @db.VarChar(10)
+  approval_decided_at DateTime?            @db.Timestamptz(6)
+  received_at         DateTime             @default(now()) @db.Timestamptz(6)
+  ready_at            DateTime?            @db.Timestamptz(6)
+  delivered_at        DateTime?            @db.Timestamptz(6)
+  created_by          String?              @db.Uuid
+  created_at          DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at          DateTime             @default(now()) @db.Timestamptz(6)
+  company             company              @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_company")
+  branch              branch?              @relation(fields: [branch_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_branch_company")
+  warehouse           warehouse?           @relation(fields: [warehouse_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_warehouse_company")
+  client              client?              @relation(fields: [client_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_client_company")
+  device              device?              @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_device_company")
+  sale                sale?                @relation("repair_order_sale", fields: [sale_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_sale_company")
+  deposit_sale        sale?                @relation("repair_order_deposit_sale", fields: [deposit_sale_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_repair_order_deposit_sale_company")
+  repair_order_event  repair_order_event[]
+  repair_order_part   repair_order_part[]
 
   @@unique([id, company_id], map: "uq_repair_order_id_company")
   @@index([company_id, status], map: "idx_repair_order_company_status")

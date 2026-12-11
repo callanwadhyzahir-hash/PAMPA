@@ -28,7 +28,7 @@ export function AppleOverview({ offersRepairs }: { offersRepairs: boolean }) {
     summary.warranties?.expiring30d
       ? { text: `${summary.warranties.expiring30d === 1 ? '1 garantía vence' : `${summary.warranties.expiring30d} garantías vencen`} en los próximos 30 días: buen momento para ofrecer un cambio de equipo.`, href: '/dashboard/apple/warranties?status=EXPIRING' }
       : null,
-    offersRepairs && repairs.overdue ? { text: `${repairs.overdue} reparaciones atrasadas respecto de la fecha prometida.`, href: '/dashboard/apple/repairs' } : null,
+    offersRepairs && repairs.overdue ? { text: `${repairs.overdue} reparaciones atrasadas respecto de la fecha prometida.`, href: '/dashboard/repairs' } : null,
   ].filter((alert): alert is { text: string; href: string } => alert !== null);
 
   return (
@@ -42,7 +42,7 @@ export function AppleOverview({ offersRepairs }: { offersRepairs: boolean }) {
         <div className="flex flex-wrap gap-2">
           <Button variant="lime" nativeButton={false} render={<Link href="/dashboard/apple/sell" />}><ShoppingCart className="size-4" /> Vender equipo</Button>
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/apple/devices" />}><Plus className="size-4" /> Cargar equipo</Button>
-          {offersRepairs ? <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/apple/repairs/new" />}><Wrench className="size-4" /> Nueva orden</Button> : null}
+          {offersRepairs ? <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/repairs/new" />}><Wrench className="size-4" /> Nueva orden</Button> : null}
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/apple/lookup" />}><ScanSearch className="size-4" /> IMEI</Button>
           <Button variant="ghost" nativeButton={false} render={<Link href="/dashboard/apple/exchange-rate" />}><DollarSign className="size-4" /> Dólar</Button>
         </div>

@@ -1,7 +1,11 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 
-import type { BusinessProfile } from '../core/companies/business-profile';
+import {
+  BUSINESS_VERTICALS,
+  type BusinessProfile,
+  type BusinessVertical,
+} from '../core/companies/business-profile';
 import { LoginDto } from './dto/login.dto';
 import { AuthRepository } from './repositories/auth.repository';
 import { AuthenticatedUser } from './auth.types';
@@ -107,8 +111,11 @@ export class AuthService {
       company: {
         id: user.company.id,
         name: user.company.name,
-        businessVertical:
-          user.company.business_vertical === 'APPLE' ? 'APPLE' : 'GENERAL',
+        businessVertical: (BUSINESS_VERTICALS as readonly string[]).includes(
+          user.company.business_vertical,
+        )
+          ? (user.company.business_vertical as BusinessVertical)
+          : 'GENERAL',
         businessProfile: user.company
           .business_profile as unknown as BusinessProfile,
       },

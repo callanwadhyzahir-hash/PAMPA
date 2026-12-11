@@ -60,6 +60,22 @@ describe('RegisterDto business profile', () => {
     ).toContain('businessProfile');
   });
 
+  it('accepts an ANDROID profile without activity or sales channel', async () => {
+    expect(
+      await errorsOf({
+        ...base,
+        businessVertical: 'ANDROID',
+        businessProfile: { acceptsTradeIns: true, priceCurrency: 'ARS' },
+      }),
+    ).toEqual([]);
+  });
+
+  it('requires the profile for the ANDROID vertical', async () => {
+    expect(await errorsOf({ ...base, businessVertical: 'ANDROID' })).toContain(
+      'businessProfile',
+    );
+  });
+
   it('rejects unknown verticals', async () => {
     expect(await errorsOf({ ...base, businessVertical: 'FOOD' })).toContain(
       'businessVertical',

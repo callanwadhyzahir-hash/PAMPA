@@ -18,6 +18,7 @@ import {
   BUSINESS_VERTICALS,
   PRICE_CURRENCIES,
   SALES_CHANNELS,
+  isPhoneVertical,
   type AppleBusinessProfile,
   type BusinessVertical,
 } from '../../core/companies/business-profile';
@@ -26,12 +27,19 @@ import { ACCEPTED_TERMS_VERSIONS } from '../legal/terms-version';
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
 
-export class AppleBusinessProfileDto implements AppleBusinessProfile {
+/**
+ * Onboarding answers. Android shops are not asked about activity or sales
+ * channel (they always repair and sell retail), so both are optional and
+ * completed server side by normalizeBusinessProfile().
+ */
+export class AppleBusinessProfileDto implements Partial<AppleBusinessProfile> {
+  @IsOptional()
   @IsIn(APPLE_ACTIVITIES, { message: 'Indicá a qué se dedica tu negocio.' })
-  activity!: AppleBusinessProfile['activity'];
+  activity?: AppleBusinessProfile['activity'];
 
+  @IsOptional()
   @IsIn(SALES_CHANNELS, { message: 'Indicá si vendés mayorista o minorista.' })
-  salesChannel!: AppleBusinessProfile['salesChannel'];
+  salesChannel?: AppleBusinessProfile['salesChannel'];
 
   @IsBoolean()
   acceptsTradeIns!: boolean;
@@ -95,8 +103,8 @@ export class RegisterDto {
   @IsIn(BUSINESS_VERTICALS, { message: 'Elegí el rubro de tu negocio.' })
   businessVertical?: BusinessVertical;
 
-  /** Required for the APPLE vertical, ignored otherwise. */
-  @ValidateIf((dto: RegisterDto) => dto.businessVertical === 'APPLE')
+  /** Required for the APPLE and ANDROID verticals, ignored otherwise. */
+  @ValidateIf((dto: RegisterDto) => isPhoneVertical(dto.businessVertical))
   @IsDefined({ message: 'Completá las preguntas sobre tu negocio.' })
   @ValidateNested()
   @Type(() => AppleBusinessProfileDto)

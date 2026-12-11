@@ -33,6 +33,11 @@ export const REPAIR_STATUSES = [
 ] as const;
 export type RepairStatus = (typeof REPAIR_STATUSES)[number];
 
+export const LOCK_TYPES = ['NONE', 'PIN', 'PASSWORD', 'PATTERN'] as const;
+export type LockType = (typeof LOCK_TYPES)[number];
+export const REPAIR_PRIORITIES = ['NORMAL', 'URGENT'] as const;
+export const APPROVAL_DECISIONS = ['APPROVED', 'REJECTED'] as const;
+
 class RepairEditableFields {
   @IsOptional()
   @IsUUID()
@@ -59,6 +64,27 @@ class RepairEditableFields {
   @IsString()
   @MaxLength(40)
   deviceColor?: string;
+
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(40)
+  deviceBrand?: string;
+
+  @IsOptional()
+  @IsIn(LOCK_TYPES, { message: 'Tipo de bloqueo inválido.' })
+  lockType?: LockType;
+
+  /** PIN/password, or the pattern as dot sequence 1-9 ("1-5-9-6"). */
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(60)
+  lockCode?: string;
+
+  @IsOptional()
+  @IsIn(REPAIR_PRIORITIES)
+  priority?: (typeof REPAIR_PRIORITIES)[number];
 
   @IsOptional()
   @Transform(trim)
@@ -217,4 +243,16 @@ export class ChargeRepairDto {
 
   @IsUUID()
   warehouseId!: string;
+}
+
+export class ChargeRepairDepositDto extends ChargeRepairDto {
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(1, { message: 'Ingresá el importe de la seña.' })
+  amount!: number;
+}
+
+export class RepairApprovalDto {
+  @IsIn(APPROVAL_DECISIONS)
+  decision!: (typeof APPROVAL_DECISIONS)[number];
 }

@@ -8,6 +8,13 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "www.pampa-erp.com", pathname: "/media/**" },
     ],
   },
+  // Repairs moved out of the Apple section: it now serves Apple and Android shops.
+  async redirects() {
+    return [
+      { source: "/dashboard/apple/repairs", destination: "/dashboard/repairs", permanent: true },
+      { source: "/dashboard/apple/repairs/:path*", destination: "/dashboard/repairs/:path*", permanent: true },
+    ];
+  },
 };
 
 export default nextConfig;

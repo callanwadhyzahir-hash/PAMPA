@@ -41,6 +41,15 @@ const navigation: NavigationItem[] = [
     section: "General",
   },
   {
+    label: "Órdenes de servicio",
+    href: "/dashboard/repairs",
+    icon: Wrench,
+    permission: "apple.repairs.read",
+    section: "Servicio técnico",
+    vertical: ["APPLE", "ANDROID"],
+    requiresRepairs: true,
+  },
+  {
     label: "Vender equipo",
     href: "/dashboard/apple/sell",
     icon: ShoppingCart,
@@ -63,15 +72,6 @@ const navigation: NavigationItem[] = [
     permission: "products.create",
     section: "Apple",
     vertical: "APPLE",
-  },
-  {
-    label: "Servicio técnico",
-    href: "/dashboard/apple/repairs",
-    icon: Wrench,
-    permission: "apple.repairs.read",
-    section: "Apple",
-    vertical: "APPLE",
-    requiresRepairs: true,
   },
   {
     label: "Garantías",

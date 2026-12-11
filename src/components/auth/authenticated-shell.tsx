@@ -103,7 +103,8 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
   const allowedNavigation = navigation.filter(
     (item) =>
       (!item.permission || user.permissions.includes(item.permission)) &&
-      (!item.vertical || user.company.businessVertical === item.vertical) &&
+      (!item.vertical ||
+        ([] as string[]).concat(item.vertical).includes(user.company.businessVertical)) &&
       (!item.requiresRepairs || offersRepairs),
   );
 

@@ -121,4 +121,44 @@ describe('RegistrationService', () => {
       expect.objectContaining({ businessVertical: 'APPLE', businessProfile }),
     );
   });
+
+  it('completes the Android profile: always repairs and sells retail', async () => {
+    repository.create.mockResolvedValue(createdTenant);
+    const service = new RegistrationService(
+      repository as unknown as RegistrationRepository,
+      { sendVerification: jest.fn() } as unknown as EmailVerificationService,
+    );
+
+    await service.register({
+      ...dto,
+      businessVertical: 'ANDROID',
+      businessProfile: { acceptsTradeIns: false, priceCurrency: 'ARS' },
+    });
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        businessVertical: 'ANDROID',
+        businessProfile: {
+          activity: 'SALES_AND_REPAIR',
+          salesChannel: 'RETAIL',
+          acceptsTradeIns: false,
+          priceCurrency: 'ARS',
+        },
+      }),
+    );
+  });
+
+  it('rejects an incomplete Apple profile', async () => {
+    const service = new RegistrationService(
+      repository as unknown as RegistrationRepository,
+      { sendVerification: jest.fn() } as unknown as EmailVerificationService,
+    );
+    await expect(
+      service.register({
+        ...dto,
+        businessVertical: 'APPLE',
+        businessProfile: { acceptsTradeIns: false, priceCurrency: 'ARS' },
+      }),
+    ).rejects.toThrow('Completá las preguntas');
+  });
 });

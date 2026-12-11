@@ -77,7 +77,7 @@ export default function RegisterPage() {
               <div className="mt-3 rounded-lg border border-success/20 bg-success-bg px-4 py-3 text-body-sm text-success">Sin datos de demostración · un administrador habilita tu cuenta antes de usarla</div>
               <form onSubmit={submit} className="mt-6 space-y-4">
                 <div className="grid grid-cols-2 gap-3"><Field name="firstName" label="Nombre" placeholder="Juan" /><Field name="lastName" label="Apellido" placeholder="Pérez" /></div>
-                <Field name="companyName" label="Nombre de tu negocio" placeholder={business.vertical === "APPLE" ? "Ej. iStore Centro" : "Ej. Distribuidora Norte"} />
+                <Field name="companyName" label="Nombre de tu negocio" placeholder={business.vertical === "APPLE" ? "Ej. iStore Centro" : business.vertical === "ANDROID" ? "Ej. CeluFix Centro" : "Ej. Distribuidora Norte"} />
                 <Field name="taxId" label="CUIT" placeholder="30712345678" inputMode="numeric" />
                 <Field name="email" label="Email" placeholder="nombre@empresa.com" type="email" />
                 <div>

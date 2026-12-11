@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, Circle, LoaderCircle, MessageCircle, ShieldCheck, Wrench } from 'lucide-react';
+import { CheckCircle2, Circle, LoaderCircle, MessageCircle, ShieldCheck, ThumbsDown, ThumbsUp, Wrench } from 'lucide-react';
 
 import { REPAIR_STATUS_FLOW, ars, formatDate, orderNumber, whatsappLink } from '@/lib/apple';
 import { repairsService, type PublicRepair } from '@/services/apple/apple.service';
@@ -25,6 +25,21 @@ export default function PublicRepairTrackingPage() {
   const params = useParams<{ token: string }>();
   const [repair, setRepair] = useState<PublicRepair | null>(null);
   const [error, setError] = useState(false);
+  const [deciding, setDeciding] = useState<'APPROVED' | 'REJECTED' | null>(null);
+  const [decideError, setDecideError] = useState<string | null>(null);
+
+  async function decide(decision: 'APPROVED' | 'REJECTED') {
+    if (decision === 'REJECTED' && !window.confirm('¿Rechazar el presupuesto? Vas a poder retirar tu equipo sin reparar.')) return;
+    setDeciding(decision);
+    setDecideError(null);
+    try {
+      setRepair(await repairsService.decide(params.token, decision));
+    } catch (reason) {
+      setDecideError(reason instanceof Error ? reason.message : 'No pudimos registrar tu respuesta. Probá de nuevo.');
+    } finally {
+      setDeciding(null);
+    }
+  }
 
   useEffect(() => {
     repairsService.track(params.token).then(setRepair).catch(() => setError(true));
@@ -69,7 +84,26 @@ export default function PublicRepairTrackingPage() {
           </div>
           <p className={`mt-2 text-xl font-semibold ${cancelled ? 'text-red-600' : repair.status === 'READY' ? 'text-emerald-600' : ''}`}>{repair.statusLabel}</p>
           {repair.status === 'READY' ? <p className="text-sm text-neutral-600">¡Ya podés pasar a retirarlo!</p> : null}
-          {repair.status === 'WAITING_APPROVAL' && repair.amount ? <p className="text-sm text-neutral-600">Presupuesto: <strong>{ars(repair.amount)}</strong>. Respondenos para avanzar.</p> : null}
+          {repair.canDecide ? (
+            <div className="mt-4 space-y-3 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
+              {repair.diagnosis ? <p className="text-sm"><span className="text-neutral-500">Diagnóstico: </span>{repair.diagnosis}</p> : null}
+              {repair.amount ? <p className="text-lg">Presupuesto: <strong>{ars(repair.amount)}</strong></p> : null}
+              {repair.depositAmount ? <p className="text-sm text-neutral-600">Ya abonaste una seña de {ars(repair.depositAmount)}.</p> : null}
+              <div className="grid grid-cols-2 gap-2">
+                <button type="button" disabled={!!deciding} onClick={() => void decide('APPROVED')} className="flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-3 py-3 font-medium text-white hover:bg-emerald-700 disabled:opacity-60">
+                  {deciding === 'APPROVED' ? <LoaderCircle className="size-4 animate-spin" /> : <ThumbsUp className="size-4" />} Aprobar
+                </button>
+                <button type="button" disabled={!!deciding} onClick={() => void decide('REJECTED')} className="flex items-center justify-center gap-2 rounded-xl bg-white px-3 py-3 font-medium text-neutral-700 ring-1 ring-neutral-300 hover:bg-neutral-100 disabled:opacity-60">
+                  {deciding === 'REJECTED' ? <LoaderCircle className="size-4 animate-spin" /> : <ThumbsDown className="size-4" />} Rechazar
+                </button>
+              </div>
+              {decideError ? <p className="text-sm text-red-600">{decideError}</p> : null}
+            </div>
+          ) : repair.approvalStatus === 'APPROVED' && repair.status !== 'DELIVERED' ? (
+            <p className="text-sm text-emerald-700">Aprobaste el presupuesto. ¡Gracias!</p>
+          ) : repair.approvalStatus === 'REJECTED' && repair.status === 'WAITING_APPROVAL' ? (
+            <p className="text-sm text-neutral-600">Rechazaste el presupuesto. Te avisamos cuando puedas retirar tu equipo.</p>
+          ) : null}
 
           {!cancelled ? (
             <ol className="mt-6 space-y-4">
@@ -90,6 +124,7 @@ export default function PublicRepairTrackingPage() {
             <div><dt className="text-neutral-500">Ingresó</dt><dd>{formatDate(repair.receivedAt)}</dd></div>
             {repair.promisedAt ? <div><dt className="text-neutral-500">Fecha estimada</dt><dd>{formatDate(repair.promisedAt)}</dd></div> : null}
             {repair.amount && !repair.isWarranty ? <div><dt className="text-neutral-500">Importe</dt><dd>{ars(repair.amount)}</dd></div> : null}
+            {repair.depositAmount ? <div><dt className="text-neutral-500">Seña abonada</dt><dd>{ars(repair.depositAmount)}</dd></div> : null}
             <div className="col-span-2"><dt className="text-neutral-500">Motivo</dt><dd>{repair.reportedIssue}</dd></div>
           </dl>
         </section>

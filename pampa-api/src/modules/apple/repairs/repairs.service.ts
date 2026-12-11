@@ -15,12 +15,15 @@ import {
   type TransactionClient,
 } from '../../inventory/stock/repositories/stock.repository';
 import { ensureInternalProduct } from '../shared/internal-products';
+import { normalizeLock } from '../shared/repair-lock';
 import {
   AddRepairNoteDto,
   AddRepairPartDto,
   ChangeRepairStatusDto,
+  ChargeRepairDepositDto,
   ChargeRepairDto,
   CreateRepairDto,
+  RepairApprovalDto,
   type RepairStatus,
   UpdateRepairDto,
 } from './dto/repair.dto';
@@ -37,6 +40,19 @@ export const REPAIR_STATUS_LABELS: Record<RepairStatus, string> = {
 };
 
 const CLOSED: RepairStatus[] = ['DELIVERED', 'CANCELLED'];
+/** Moving here while a quote is pending means the customer approved it by other means. */
+const APPROVED_BY_PROGRESS: RepairStatus[] = ['WAITING_PARTS', 'IN_REPAIR'];
+
+/** "Samsung" + "Galaxy A54" → "Samsung Galaxy A54" (no duplicated brand). */
+export function deviceLabel(brand: string | null, model: string): string {
+  if (!brand || model.toLowerCase().startsWith(brand.toLowerCase())) {
+    return model;
+  }
+  return `${brand} ${model}`;
+}
+
+const money = (value: Prisma.Decimal) =>
+  `$${Number(value).toLocaleString('es-AR', { maximumFractionDigits: 2 })}`;
 
 const repairListSelect = {
   id: true,
@@ -45,9 +61,13 @@ const repairListSelect = {
   customer_name: true,
   customer_phone: true,
   device_model: true,
+  device_brand: true,
   imei: true,
   reported_issue: true,
   technician_name: true,
+  priority: true,
+  approval_status: true,
+  deposit_amount: true,
   estimate_amount: true,
   final_amount: true,
   is_warranty: true,
@@ -95,6 +115,12 @@ export class RepairsService {
                   mode: 'insensitive' as const,
                 },
               },
+              {
+                device_brand: {
+                  contains: search,
+                  mode: 'insensitive' as const,
+                },
+              },
               { customer_phone: { contains: search } },
               { imei: { contains: search.replace(/\D/g, '') || search } },
               ...(number !== undefined ? [{ order_number: number }] : []),
@@ -134,6 +160,9 @@ export class RepairsService {
         diagnosis: true,
         intake_checklist: true,
         warranty_days: true,
+        lock_type: true,
+        lock_code: true,
+        approval_decided_at: true,
         created_at: true,
         updated_at: true,
         branch: { select: { id: true, name: true } },
@@ -149,6 +178,9 @@ export class RepairsService {
         },
         device: { select: { id: true, model: true, imei: true, status: true } },
         sale: {
+          select: { id: true, sale_number: true, status: true, total: true },
+        },
+        deposit_sale: {
           select: { id: true, sale_number: true, status: true, total: true },
         },
         repair_order_event: {
@@ -181,10 +213,13 @@ export class RepairsService {
       new Prisma.Decimal(0),
     );
     const charged = order.final_amount ?? order.estimate_amount;
+    const deposit = this.activeDeposit(order);
     return {
       ...order,
       parts_cost: partsCost.toDecimalPlaces(2),
       profit: charged ? charged.minus(partsCost).toDecimalPlaces(2) : null,
+      /** What is still owed after the deposit (null without a price). */
+      balance: charged ? charged.minus(deposit).toDecimalPlaces(2) : null,
     };
   }
 
@@ -216,6 +251,7 @@ export class RepairsService {
         throw new BadRequestException('Indicá el nombre del cliente.');
       }
       await this.assertLocation(tx, context, input.branchId, input.warehouseId);
+      const lock = normalizeLock(input.lockType, input.lockCode);
       if (input.deviceId) {
         const device = await tx.device.findFirst({
           where: { id: input.deviceId, company_id: context.companyId },
@@ -238,12 +274,15 @@ export class RepairsService {
           customer_email: input.customerEmail ?? client?.email ?? undefined,
           device_id: input.deviceId,
           device_model: input.deviceModel,
+          device_brand: input.deviceBrand,
           imei: input.imei,
           device_color: input.deviceColor,
           accessories: input.accessories,
           reported_issue: input.reportedIssue,
           diagnosis: input.diagnosis,
           intake_checklist: input.intakeChecklist,
+          ...lock,
+          priority: input.priority,
           technician_name: input.technicianName,
           estimate_amount: input.estimateAmount,
           final_amount: input.finalAmount,
@@ -289,6 +328,7 @@ export class RepairsService {
       input.branchId,
       input.warehouseId,
     );
+    const lock = normalizeLock(input.lockType, input.lockCode);
     await this.prisma.repair_order.update({
       where: { id },
       data: {
@@ -298,6 +338,9 @@ export class RepairsService {
         customer_phone: input.customerPhone,
         customer_email: input.customerEmail,
         device_model: input.deviceModel,
+        device_brand: input.deviceBrand,
+        ...lock,
+        priority: input.priority,
         imei: input.imei,
         device_color: input.deviceColor,
         accessories: input.accessories,
@@ -330,10 +373,18 @@ export class RepairsService {
       }
       if (order.status === input.status) return;
       const now = new Date();
+      const approval =
+        input.status === 'WAITING_APPROVAL'
+          ? { approval_status: 'PENDING', approval_decided_at: null }
+          : order.approval_status === 'PENDING' &&
+              APPROVED_BY_PROGRESS.includes(input.status)
+            ? { approval_status: 'APPROVED', approval_decided_at: now }
+            : {};
       await tx.repair_order.update({
         where: { id },
         data: {
           status: input.status,
+          ...approval,
           ...(input.status === 'READY' ? { ready_at: now } : {}),
           ...(input.status === 'DELIVERED' ? { delivered_at: now } : {}),
           updated_at: now,
@@ -521,10 +572,17 @@ export class RepairsService {
           );
         }
       }
-      const amount = order.final_amount ?? order.estimate_amount;
-      if (!amount || amount.lessThanOrEqualTo(0)) {
+      const total = order.final_amount ?? order.estimate_amount;
+      if (!total || total.lessThanOrEqualTo(0)) {
         throw new ConflictException(
           'Cargá el precio final de la reparación antes de cobrarla.',
+        );
+      }
+      const deposit = this.activeDeposit(order);
+      const amount = total.minus(deposit);
+      if (amount.lessThanOrEqualTo(0)) {
+        throw new ConflictException(
+          'La seña ya cubre el total de la reparación: no queda saldo por cobrar.',
         );
       }
       const productId = await ensureInternalProduct(
@@ -537,14 +595,18 @@ export class RepairsService {
         branchId: input.branchId,
         warehouseId: input.warehouseId,
         clientId: order.client_id ?? undefined,
-        notes: `Servicio técnico OS-${number} · ${order.customer_name}`,
+        notes: `Servicio técnico OS-${number} · ${order.customer_name}${
+          deposit.greaterThan(0)
+            ? ` · Total ${money(total)}, seña ${money(deposit)} ya cobrada`
+            : ''
+        }`,
         items: [
           {
             productId,
             quantity: 1,
             unitPriceOverride: amount,
             nameOverride:
-              `Reparación OS-${number} · ${order.device_model} · ${order.reported_issue}`.slice(
+              `${deposit.greaterThan(0) ? 'Saldo r' : 'R'}eparación OS-${number} · ${deviceLabel(order.device_brand, order.device_model)} · ${order.reported_issue}`.slice(
                 0,
                 200,
               ),
@@ -560,6 +622,132 @@ export class RepairsService {
     });
   }
 
+  /** Charges a deposit (seña) through its own sale; the final charge deducts it. */
+  async chargeDeposit(
+    context: SecurityContext,
+    id: string,
+    input: ChargeRepairDepositDto,
+  ) {
+    return this.stock.transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "repair_order" WHERE id = ${id}::uuid FOR UPDATE`;
+      const order = await this.load(tx, context, id);
+      if (CLOSED.includes(order.status as RepairStatus)) {
+        throw new ConflictException('La orden ya está cerrada.');
+      }
+      if (order.sale_id && order.sale?.status !== 'CANCELLED') {
+        throw new ConflictException(
+          'La reparación ya se cobró: no se puede sumar una seña.',
+        );
+      }
+      if (this.activeDeposit(order).greaterThan(0)) {
+        throw new ConflictException('Esta orden ya tiene una seña cobrada.');
+      }
+      const amount = new Prisma.Decimal(input.amount);
+      const total = order.final_amount ?? order.estimate_amount;
+      if (total && amount.greaterThan(total)) {
+        throw new BadRequestException(
+          'La seña no puede superar el presupuesto.',
+        );
+      }
+      const productId = await ensureInternalProduct(
+        tx,
+        context.companyId,
+        'REPAIR',
+      );
+      const number = this.number(order.order_number);
+      const sale = await this.sales.createTx(tx, context, {
+        branchId: input.branchId,
+        warehouseId: input.warehouseId,
+        clientId: order.client_id ?? undefined,
+        notes: `Seña servicio técnico OS-${number} · ${order.customer_name}`,
+        items: [
+          {
+            productId,
+            quantity: 1,
+            unitPriceOverride: amount,
+            nameOverride:
+              `Seña reparación OS-${number} · ${deviceLabel(order.device_brand, order.device_model)}`.slice(
+                0,
+                200,
+              ),
+            codeOverride: `OS-${number}-S`,
+          },
+        ],
+      });
+      await tx.repair_order.update({
+        where: { id },
+        data: {
+          deposit_amount: amount,
+          deposit_sale_id: sale.id,
+          updated_at: new Date(),
+        },
+      });
+      await tx.repair_order_event.create({
+        data: {
+          company_id: context.companyId,
+          repair_order_id: id,
+          note: `Registramos tu seña de ${money(amount)}.`,
+          visible_to_customer: true,
+          created_by: context.userId,
+        },
+      });
+      return sale;
+    });
+  }
+
+  /** The customer approves or rejects the quote from the tracking link. */
+  async decideApproval(token: string, input: RepairApprovalDto) {
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.repair_order.findUnique({
+        where: { tracking_token: token },
+        select: {
+          id: true,
+          company_id: true,
+          status: true,
+          approval_status: true,
+          estimate_amount: true,
+          final_amount: true,
+        },
+      });
+      if (!order) throw new NotFoundException('Orden no encontrada.');
+      if (
+        order.status !== 'WAITING_APPROVAL' ||
+        order.approval_status !== 'PENDING'
+      ) {
+        throw new ConflictException(
+          'Este presupuesto ya fue respondido. Consultá con el local.',
+        );
+      }
+      const now = new Date();
+      const approved = input.decision === 'APPROVED';
+      const amount = order.final_amount ?? order.estimate_amount;
+      const updated = await tx.repair_order.updateMany({
+        where: { id: order.id, approval_status: 'PENDING' },
+        data: {
+          approval_status: input.decision,
+          approval_decided_at: now,
+          ...(approved ? { status: 'IN_REPAIR' } : {}),
+          updated_at: now,
+        },
+      });
+      if (!updated.count) {
+        throw new ConflictException('Este presupuesto ya fue respondido.');
+      }
+      await tx.repair_order_event.create({
+        data: {
+          company_id: order.company_id,
+          repair_order_id: order.id,
+          status: approved ? 'IN_REPAIR' : null,
+          note: approved
+            ? `Aprobaste el presupuesto${amount ? ` de ${money(amount)}` : ''} desde el link de seguimiento. ¡Manos a la obra!`
+            : 'Rechazaste el presupuesto desde el link de seguimiento. Te avisamos cuando puedas retirar el equipo.',
+          visible_to_customer: true,
+        },
+      });
+    });
+    return this.track(token);
+  }
+
   /** Public status page for the customer (link shared by WhatsApp). */
   async track(token: string) {
     const order = await this.prisma.repair_order.findUnique({
@@ -569,9 +757,13 @@ export class RepairsService {
         status: true,
         customer_name: true,
         device_model: true,
+        device_brand: true,
         reported_issue: true,
+        diagnosis: true,
         estimate_amount: true,
         final_amount: true,
+        deposit_amount: true,
+        approval_status: true,
         is_warranty: true,
         promised_at: true,
         received_at: true,
@@ -592,9 +784,17 @@ export class RepairsService {
       status: order.status,
       statusLabel: REPAIR_STATUS_LABELS[order.status as RepairStatus],
       customerFirstName: order.customer_name.split(' ')[0],
-      deviceModel: order.device_model,
+      deviceModel: deviceLabel(order.device_brand, order.device_model),
       reportedIssue: order.reported_issue,
       amount: order.final_amount ?? order.estimate_amount,
+      depositAmount: order.deposit_amount,
+      approvalStatus: order.approval_status,
+      /** The quote can be answered from the link right now. */
+      canDecide:
+        order.status === 'WAITING_APPROVAL' &&
+        order.approval_status === 'PENDING',
+      /** Shown only while the customer has to decide on the quote. */
+      diagnosis: order.status === 'WAITING_APPROVAL' ? order.diagnosis : null,
       isWarranty: order.is_warranty,
       promisedAt: order.promised_at,
       receivedAt: order.received_at,
@@ -632,14 +832,31 @@ export class RepairsService {
         client_id: true,
         customer_name: true,
         device_model: true,
+        device_brand: true,
         reported_issue: true,
         estimate_amount: true,
         final_amount: true,
+        approval_status: true,
         sale_id: true,
+        sale: { select: { status: true } },
+        deposit_amount: true,
+        deposit_sale: { select: { status: true } },
       },
     });
     if (!order) throw new NotFoundException('Orden de servicio no encontrada.');
     return order;
+  }
+
+  /** The deposit counts only while its sale is not cancelled. */
+  private activeDeposit(order: {
+    deposit_amount: Prisma.Decimal | null;
+    deposit_sale: { status: string } | null;
+  }): Prisma.Decimal {
+    return order.deposit_amount &&
+      order.deposit_sale &&
+      order.deposit_sale.status !== 'CANCELLED'
+      ? order.deposit_amount
+      : new Prisma.Decimal(0);
   }
 
   private async assertLocation(

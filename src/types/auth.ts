@@ -1,4 +1,9 @@
-export type BusinessVertical = "GENERAL" | "APPLE";
+export type BusinessVertical = "GENERAL" | "APPLE" | "ANDROID";
+
+/** Phone shops (Apple or Android) share devices, repairs and trade-ins. */
+export function isPhoneVertical(vertical: BusinessVertical | undefined | null): boolean {
+  return vertical === "APPLE" || vertical === "ANDROID";
+}
 
 export interface AppleBusinessProfile {
   activity: "SALES" | "SALES_AND_REPAIR";

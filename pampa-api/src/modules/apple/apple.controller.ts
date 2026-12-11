@@ -12,6 +12,8 @@ import { AppleBusinessProfileDto } from '../auth/dto/register.dto';
 import type { SecurityContext } from '../auth/types/security-context';
 import {
   BUSINESS_VERTICALS,
+  isPhoneVertical,
+  normalizeBusinessProfile,
   type BusinessVertical,
 } from '../core/companies/business-profile';
 import { AppleSummaryService } from './apple-summary.service';
@@ -20,8 +22,8 @@ export class UpdateBusinessProfileDto {
   @IsIn(BUSINESS_VERTICALS, { message: 'Elegí el rubro de tu negocio.' })
   businessVertical!: BusinessVertical;
 
-  @ValidateIf(
-    (dto: UpdateBusinessProfileDto) => dto.businessVertical === 'APPLE',
+  @ValidateIf((dto: UpdateBusinessProfileDto) =>
+    isPhoneVertical(dto.businessVertical),
   )
   @IsDefined({ message: 'Completá las preguntas sobre tu negocio.' })
   @ValidateNested()
@@ -51,20 +53,15 @@ export class AppleController {
     @CurrentSecurityContext() context: SecurityContext,
     @Body() input: UpdateBusinessProfileDto,
   ) {
-    const profile =
-      input.businessVertical === 'APPLE' && input.businessProfile
-        ? {
-            activity: input.businessProfile.activity,
-            salesChannel: input.businessProfile.salesChannel,
-            acceptsTradeIns: input.businessProfile.acceptsTradeIns,
-            priceCurrency: input.businessProfile.priceCurrency,
-          }
-        : null;
+    const profile = normalizeBusinessProfile(
+      input.businessVertical,
+      input.businessProfile,
+    );
     const company = await this.prisma.company.update({
       where: { id: context.companyId },
       data: {
         business_vertical: input.businessVertical,
-        business_profile: profile ?? Prisma.DbNull,
+        business_profile: profile ? { ...profile } : Prisma.DbNull,
         updated_at: new Date(),
       },
       select: { business_vertical: true, business_profile: true },

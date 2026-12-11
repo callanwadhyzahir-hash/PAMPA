@@ -100,7 +100,7 @@ export default function DeviceLookupPage() {
               ) : null}
             </dl>
             {warranty?.variant === 'success' ? (
-              <Button className="mt-4" variant="lime" size="sm" nativeButton={false} render={<Link href={`/dashboard/apple/repairs/new?device=${device.id}&warranty=1`} />}>
+              <Button className="mt-4" variant="lime" size="sm" nativeButton={false} render={<Link href={`/dashboard/repairs/new?device=${device.id}&warranty=1`} />}>
                 <Wrench className="size-4" /> Abrir orden por garantía
               </Button>
             ) : null}
@@ -114,7 +114,7 @@ export default function DeviceLookupPage() {
           <ul className="mt-3 divide-y divide-border">
             {result.repairs.map((repair) => (
               <li key={repair.id}>
-                <Link href={`/dashboard/apple/repairs/${repair.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-primary">
+                <Link href={`/dashboard/repairs/${repair.id}`} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm hover:text-primary">
                   <span>
                     <strong>{orderNumber(repair.order_number)}</strong> · {repair.device_model} · {repair.reported_issue}
                     <span className="block text-xs text-muted-foreground">{repair.customer_name} · ingresó {formatDate(repair.received_at)}{repair.delivered_at ? ` · entregado ${formatDate(repair.delivered_at)}` : ''}</span>

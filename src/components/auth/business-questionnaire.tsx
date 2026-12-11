@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Ban,
+  Bot,
   Boxes,
   DollarSign,
   Coins,
@@ -48,6 +49,7 @@ const STEPS: Record<StepKey, Step> = {
     helper: "Así preparamos PAMPA para tu forma de trabajar.",
     options: [
       { value: "APPLE", label: "iPhone y productos Apple", description: "Venta de equipos, accesorios y/o servicio técnico.", icon: Smartphone },
+      { value: "ANDROID", label: "Celulares Android", description: "Servicio técnico, venta de equipos y accesorios Samsung, Motorola, Xiaomi y más.", icon: Bot },
       { value: "GENERAL", label: "Otro rubro", description: "Comercio, distribuidora, almacén, indumentaria y más.", icon: Store },
     ],
   },
@@ -92,29 +94,38 @@ const STEPS: Record<StepKey, Step> = {
 };
 
 const APPLE_FLOW: StepKey[] = ["vertical", "activity", "salesChannel", "acceptsTradeIns", "priceCurrency"];
+/** Android shops always repair and sell to the public: no activity or channel questions. */
+const ANDROID_FLOW: StepKey[] = ["vertical", "acceptsTradeIns", "priceCurrency"];
+
+function flowFor(vertical: BusinessVertical | undefined): StepKey[] {
+  if (vertical === "APPLE") return APPLE_FLOW;
+  if (vertical === "ANDROID") return ANDROID_FLOW;
+  return ["vertical"];
+}
 
 export function BusinessQuestionnaire({ initial, onComplete }: { initial?: BusinessSetup | null; onComplete: (setup: BusinessSetup) => void }) {
   const [answers, setAnswers] = useState<Answers>(() => (initial ? { vertical: initial.vertical, ...initial.profile } : {}));
   const [index, setIndex] = useState(0);
 
-  const flow: StepKey[] = answers.vertical === "APPLE" ? APPLE_FLOW : ["vertical"];
+  const flow = flowFor(answers.vertical);
   const step = STEPS[flow[index]];
   const selected = answers[step.key];
 
   function choose(value: string | boolean) {
     const next = { ...answers, [step.key]: value } as Answers;
     setAnswers(next);
-    const nextFlow: StepKey[] = next.vertical === "APPLE" ? APPLE_FLOW : ["vertical"];
+    const nextFlow = flowFor(next.vertical);
     if (index + 1 < nextFlow.length) {
       setIndex(index + 1);
       return;
     }
-    if (next.vertical === "APPLE") {
+    if (next.vertical === "APPLE" || next.vertical === "ANDROID") {
+      const android = next.vertical === "ANDROID";
       onComplete({
-        vertical: "APPLE",
+        vertical: next.vertical,
         profile: {
-          activity: next.activity!,
-          salesChannel: next.salesChannel!,
+          activity: android ? "SALES_AND_REPAIR" : next.activity!,
+          salesChannel: android ? "RETAIL" : next.salesChannel!,
           acceptsTradeIns: next.acceptsTradeIns!,
           priceCurrency: next.priceCurrency!,
         },
@@ -185,6 +196,16 @@ const LABELS = {
 
 /** Short human summary of the answers, e.g. "iPhone · Ventas y servicio técnico · Minorista". */
 export function describeBusinessSetup(setup: BusinessSetup): string {
+  if (setup.vertical === "ANDROID" && setup.profile) {
+    return [
+      "Celulares Android",
+      "Servicio técnico, equipos y accesorios",
+      setup.profile.acceptsTradeIns ? "Plan canje" : null,
+      LABELS.priceCurrency[setup.profile.priceCurrency],
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
   if (setup.vertical !== "APPLE" || !setup.profile) return "Otro rubro";
   const { activity, salesChannel, acceptsTradeIns, priceCurrency } = setup.profile;
   return [

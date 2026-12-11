@@ -158,7 +158,7 @@ export function WarrantyPanel({
                     <ExternalLink className="size-4" />
                   </Button>
                   {warranty.state === 'ACTIVE' ? (
-                    <Button size="sm" variant="ghost" nativeButton={false} render={<Link href={`/dashboard/apple/repairs/new?device=${warranty.device_id}&warranty=1`} />}>
+                    <Button size="sm" variant="ghost" nativeButton={false} render={<Link href={`/dashboard/repairs/new?device=${warranty.device_id}&warranty=1`} />}>
                       <Wrench className="size-4" /> Reclamo
                     </Button>
                   ) : null}

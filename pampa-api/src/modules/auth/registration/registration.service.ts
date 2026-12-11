@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
 
+import { normalizeBusinessProfile } from '../../core/companies/business-profile';
 import { EmailVerificationService } from '../email-verification/email-verification.service';
 import { RegisterDto } from '../dto/register.dto';
 import { RegistrationRepository } from './registration.repository';
@@ -23,15 +24,10 @@ export class RegistrationService {
       passwordHash,
       termsVersion: dto.acceptedTermsVersion,
       businessVertical: dto.businessVertical ?? 'GENERAL',
-      businessProfile:
-        dto.businessVertical === 'APPLE' && dto.businessProfile
-          ? {
-              activity: dto.businessProfile.activity,
-              salesChannel: dto.businessProfile.salesChannel,
-              acceptsTradeIns: dto.businessProfile.acceptsTradeIns,
-              priceCurrency: dto.businessProfile.priceCurrency,
-            }
-          : null,
+      businessProfile: normalizeBusinessProfile(
+        dto.businessVertical,
+        dto.businessProfile,
+      ),
     });
 
     // Runs after the tenant/OWNER transaction has committed: a transient

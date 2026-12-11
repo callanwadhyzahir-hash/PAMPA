@@ -37,7 +37,9 @@ export function BusinessProfileCard({ user, canUpdate }: { user: AuthUser; canUp
     setSaving(true);
     setError(null);
     try {
-      await appleService.updateBusinessProfile(vertical === 'APPLE' ? { businessVertical: vertical, businessProfile: profile } : { businessVertical: vertical });
+      await appleService.updateBusinessProfile(
+        vertical === 'APPLE' || vertical === 'ANDROID' ? { businessVertical: vertical, businessProfile: profile } : { businessVertical: vertical },
+      );
       // The menu and dashboard depend on the profile: reload the session.
       window.location.reload();
     } catch (reason) {
@@ -57,11 +59,14 @@ export function BusinessProfileCard({ user, canUpdate }: { user: AuthUser; canUp
           <Field label="Rubro">
             <select className={selectClass} disabled={!canUpdate} value={vertical} onChange={(e) => setVertical(e.target.value as BusinessVertical)}>
               <option value="APPLE">iPhone / Apple (venta y servicio técnico)</option>
+              <option value="ANDROID">Celulares Android (servicio técnico, equipos y accesorios)</option>
               <option value="GENERAL">Otro rubro</option>
             </select>
           </Field>
-          {vertical === 'APPLE' ? (
+          {vertical === 'APPLE' || vertical === 'ANDROID' ? (
             <>
+              {vertical === 'APPLE' ? (
+              <>
               <Field label="Actividad">
                 <select className={selectClass} disabled={!canUpdate} value={profile.activity} onChange={(e) => set('activity', e.target.value as AppleBusinessProfile['activity'])}>
                   <option value="SALES_AND_REPAIR">Venta y servicio técnico</option>
@@ -75,6 +80,8 @@ export function BusinessProfileCard({ user, canUpdate }: { user: AuthUser; canUp
                   <option value="WHOLESALE">Solo mayorista</option>
                 </select>
               </Field>
+              </>
+              ) : null}
               <Field label="Plan canje">
                 <select className={selectClass} disabled={!canUpdate} value={profile.acceptsTradeIns ? 'yes' : 'no'} onChange={(e) => set('acceptsTradeIns', e.target.value === 'yes')}>
                   <option value="yes">Tomo usados en parte de pago</option>

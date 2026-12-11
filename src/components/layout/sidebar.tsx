@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
+import type { BusinessVertical } from "@/types/auth";
 
 type NavigationItem = {
   label: string;
@@ -15,9 +16,9 @@ type NavigationItem = {
   section?: string;
   /** Pending-work counter shown next to the label (hidden when 0). */
   badge?: number;
-  /** Only shown to companies of this business vertical. */
-  vertical?: "APPLE";
-  /** Only shown when the Apple shop also does repairs. */
+  /** Only shown to companies of these business verticals. */
+  vertical?: BusinessVertical | BusinessVertical[];
+  /** Only shown when the phone shop also does repairs (Android shops always do). */
   requiresRepairs?: boolean;
 };
 

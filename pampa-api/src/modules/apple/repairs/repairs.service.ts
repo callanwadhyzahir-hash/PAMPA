@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
+
+import { partRequestSelect } from '../../inventory/purchase-orders/purchase-orders.service';
 import { randomBytes } from 'node:crypto';
 
 import { PrismaService } from '../../../database/prisma.service';
@@ -77,6 +79,11 @@ const repairListSelect = {
   delivered_at: true,
   tracking_token: true,
   sale_id: true,
+  // Lets the bench and front desk tell when every missing part arrived.
+  repair_part_request: {
+    where: { status: { in: ['PENDING', 'ORDERED', 'ARRIVED'] } },
+    select: { status: true },
+  },
 } satisfies Prisma.repair_orderSelect;
 
 @Injectable()
@@ -192,6 +199,11 @@ export class RepairsService {
             visible_to_customer: true,
             created_at: true,
           },
+        },
+        repair_part_request: {
+          where: { status: { not: 'CANCELLED' } },
+          orderBy: { created_at: 'asc' },
+          select: partRequestSelect,
         },
         repair_order_part: {
           orderBy: { created_at: 'asc' },

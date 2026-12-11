@@ -15,5 +15,6 @@ import { StockReceiptsService } from './stock-receipts.service';
     ProductImageStorageService,
     ProductImageProcessorService,
   ],
+  exports: [StockReceiptsService],
 })
 export class StockReceiptsModule {}

@@ -164,9 +164,27 @@ export interface RepairOrder {
   delivered_at: string | null;
   tracking_token: string;
   sale_id: string | null;
+  /** Open part requests (status only in lists). */
+  repair_part_request?: Array<{ status: PartRequestStatus }>;
+}
+
+export type PartRequestStatus = 'PENDING' | 'ORDERED' | 'ARRIVED' | 'CANCELLED';
+
+export interface RepairPartRequest {
+  id: string;
+  description: string;
+  quantity: string;
+  status: PartRequestStatus;
+  created_at: string;
+  arrived_at: string | null;
+  product: { id: string; code: string; name: string } | null;
+  purchase_order_item: {
+    purchase_order: { id: string; code: string; supplier: { name: string } };
+  } | null;
 }
 
 export interface RepairOrderDetail extends RepairOrder {
+  repair_part_request: RepairPartRequest[];
   customer_email: string | null;
   device_color: string | null;
   accessories: string | null;

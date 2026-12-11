@@ -1,5 +1,6 @@
 'use client';
 
+import { PartRequestsCard } from '@/components/repairs/part-requests-card';
 import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
@@ -435,6 +436,20 @@ function RepairDetailPage() {
                   ) : null}
                 </div>
               ) : null}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader><CardTitle>Repuestos que faltan</CardTitle></CardHeader>
+            <CardContent>
+              <PartRequestsCard
+                key={order.repair_part_request.map((request) => `${request.id}:${request.status}`).join(',')}
+                repairId={order.id}
+                requests={order.repair_part_request}
+                canManage={canManage}
+                closed={closed}
+                onChange={(requests) => setOrder((current) => (current ? { ...current, repair_part_request: requests } : current))}
+              />
             </CardContent>
           </Card>
 

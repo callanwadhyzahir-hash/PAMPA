@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useState, type ComponentType } from 'react';
 import Link from 'next/link';
-import { MessageCircle, PackagePlus, ShoppingCart, Smartphone, Store, Users } from 'lucide-react';
+import { MessageCircle, PackagePlus, ShoppingBasket, ShoppingCart, Smartphone, Store, Users } from 'lucide-react';
 
 import { formatDate, orderNumber, trackingUrl, whatsappLink } from '@/lib/apple';
 import { hasPermission, offersRepairs } from '@/lib/permissions';
 import { daysBetween, deviceLabel } from '@/lib/repairs';
 import { repairsService, type RepairOrder } from '@/services/apple/apple.service';
+import { purchaseOrdersService } from '@/services/inventory/purchase-orders.service';
 import type { AuthUser } from '@/types/auth';
 
 const REFRESH_MS = 60_000;
@@ -52,8 +53,16 @@ export function FrontDeskHome({ user }: { user: AuthUser }) {
   const withRepairs = offersRepairs(user) && hasPermission(user, 'apple.repairs.read');
   const [ready, setReady] = useState<RepairOrder[] | null>(null);
   const [waiting, setWaiting] = useState<RepairOrder[] | null>(null);
+  const canOrder = hasPermission(user, 'stock.receive') || hasPermission(user, 'stock.adjust');
+  const [toOrder, setToOrder] = useState<{ parts: number; products: number } | null>(null);
 
   const load = useCallback(async () => {
+    if (canOrder) {
+      purchaseOrdersService
+        .suggestions()
+        .then((result) => setToOrder({ parts: result.part_requests.length, products: result.low_stock.length }))
+        .catch(() => setToOrder(null));
+    }
     if (!withRepairs) return;
     try {
       const [readyResult, waitingResult] = await Promise.all([
@@ -66,7 +75,7 @@ export function FrontDeskHome({ user }: { user: AuthUser }) {
       setReady([]);
       setWaiting([]);
     }
-  }, [withRepairs]);
+  }, [withRepairs, canOrder]);
 
   useEffect(() => {
     const first = window.setTimeout(() => void load(), 0);
@@ -101,6 +110,25 @@ export function FrontDeskHome({ user }: { user: AuthUser }) {
       <div data-tour="frontdesk-actions" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {actions.map((action) => <ActionTile key={action.href} {...action} />)}
       </div>
+
+      {toOrder && toOrder.parts + toOrder.products > 0 ? (
+        <Link
+          href="/dashboard/stock/reorder"
+          className="flex items-center gap-3 rounded-sm border border-warning/40 bg-warning-bg px-4 py-3 text-sm text-warning hover:border-warning"
+        >
+          <ShoppingBasket className="size-5 shrink-0" />
+          <span className="flex-1">
+            Para pedir:{' '}
+            {[
+              toOrder.parts ? `${toOrder.parts} ${toOrder.parts === 1 ? 'repuesto de reparaciones' : 'repuestos de reparaciones'}` : null,
+              toOrder.products ? `${toOrder.products} ${toOrder.products === 1 ? 'producto con stock bajo' : 'productos con stock bajo'}` : null,
+            ]
+              .filter(Boolean)
+              .join(' y ')}
+          </span>
+          <span className="font-medium">Armar pedido →</span>
+        </Link>
+      ) : null}
 
       {withRepairs ? (
         <div className="grid gap-4 lg:grid-cols-2">

@@ -234,8 +234,21 @@ export function daysBetween(from: string | Date, to: Date = new Date()): number 
  * Bench triage: tells a technician picking phones off the shelf whether this
  * one should be worked on now, with the reasons behind the call.
  */
+/** Every part the repair was waiting for has arrived. */
+export function partsArrived(order: Pick<RepairOrder, 'status' | 'repair_part_request'>): boolean {
+  const requests = (order.repair_part_request ?? []).filter((request) => request.status !== 'CANCELLED');
+  return (
+    order.status === 'WAITING_PARTS' &&
+    requests.length > 0 &&
+    requests.every((request) => request.status === 'ARRIVED')
+  );
+}
+
 export function benchVerdict(
-  order: Pick<RepairOrder, 'status' | 'priority' | 'approval_status' | 'promised_at' | 'received_at' | 'is_warranty'>,
+  order: Pick<
+    RepairOrder,
+    'status' | 'priority' | 'approval_status' | 'promised_at' | 'received_at' | 'is_warranty' | 'repair_part_request'
+  >,
   now: Date = new Date(),
 ): { level: BenchLevel; reasons: string[] } {
   switch (order.status) {
@@ -248,7 +261,17 @@ export function benchVerdict(
     case 'WAITING_APPROVAL':
       return { level: 'BLOCKED', reasons: ['El cliente todavía no aprobó el presupuesto.'] };
     case 'WAITING_PARTS':
-      return { level: 'BLOCKED', reasons: ['Falta el repuesto.'] };
+      if (partsArrived(order)) {
+        return { level: 'NOW', reasons: ['Llegó el repuesto: ya se puede reparar.'] };
+      }
+      return {
+        level: 'BLOCKED',
+        reasons: [
+          (order.repair_part_request ?? []).some((request) => request.status === 'ORDERED')
+            ? 'Falta el repuesto: ya está pedido al proveedor.'
+            : 'Falta el repuesto.',
+        ],
+      };
   }
   if (order.approval_status === 'REJECTED') {
     return { level: 'SOON', reasons: ['El cliente rechazó el presupuesto: armalo para devolver y pasalo a listo.'] };

@@ -147,137 +147,145 @@ export class StockReceiptsService {
   }
 
   async create(context: SecurityContext, input: CreateStockReceiptDto) {
+    const receipt = await this.stock.transaction((tx) =>
+      this.createInTransaction(tx, context, input),
+    );
+    return this.findOne(context, receipt.id);
+  }
+
+  /** Used by supplier orders too, so receiving an order is one transaction. */
+  async createInTransaction(
+    tx: TransactionClient,
+    context: SecurityContext,
+    input: CreateStockReceiptDto & { purchaseOrderId?: string },
+  ): Promise<{ id: string; code: string }> {
     const lines = this.mergeLines(input.items);
     const companyId = context.companyId;
+    const warehouse = await this.stock.findActiveWarehouse(
+      tx,
+      companyId,
+      input.warehouseId,
+    );
+    if (!warehouse) throw new NotFoundException('Depósito no encontrado.');
 
-    const receiptId = await this.stock.transaction(async (tx) => {
-      const warehouse = await this.stock.findActiveWarehouse(
-        tx,
-        companyId,
-        input.warehouseId,
-      );
-      if (!warehouse) throw new NotFoundException('Depósito no encontrado.');
+    const supplier = input.supplierId
+      ? await tx.supplier.findFirst({
+          where: {
+            id: input.supplierId,
+            company_id: companyId,
+            is_active: true,
+          },
+          select: { id: true, name: true },
+        })
+      : null;
+    if (input.supplierId && !supplier) {
+      throw new NotFoundException('Proveedor no encontrado.');
+    }
 
-      const supplier = input.supplierId
-        ? await tx.supplier.findFirst({
-            where: {
-              id: input.supplierId,
-              company_id: companyId,
-              is_active: true,
-            },
-            select: { id: true, name: true },
-          })
-        : null;
-      if (input.supplierId && !supplier) {
-        throw new NotFoundException('Proveedor no encontrado.');
+    const products = await tx.product.findMany({
+      where: {
+        company_id: companyId,
+        id: { in: [...new Set(lines.map((line) => line.productId))] },
+      },
+      select: { id: true, name: true, is_active: true, tracks_stock: true },
+    });
+    const productById = new Map(
+      products.map((product) => [product.id, product]),
+    );
+    for (const line of lines) {
+      const product = productById.get(line.productId);
+      if (!product || !product.is_active) {
+        throw new NotFoundException(
+          'Uno de los productos ya no existe o está inactivo.',
+        );
       }
-
-      const products = await tx.product.findMany({
-        where: {
-          company_id: companyId,
-          id: { in: [...new Set(lines.map((line) => line.productId))] },
-        },
-        select: { id: true, name: true, is_active: true, tracks_stock: true },
-      });
-      const productById = new Map(
-        products.map((product) => [product.id, product]),
-      );
-      for (const line of lines) {
-        const product = productById.get(line.productId);
-        if (!product || !product.is_active) {
-          throw new NotFoundException(
-            'Uno de los productos ya no existe o está inactivo.',
-          );
-        }
-        if (!product.tracks_stock) {
-          throw new BadRequestException(
-            `"${product.name}" no lleva control de stock, no se puede ingresar.`,
-          );
-        }
-        if (line.variantId) {
-          const variant = await this.stock.findActiveVariant(
-            tx,
-            companyId,
-            line.productId,
-            line.variantId,
-          );
-          if (!variant) throw new NotFoundException('Variante no encontrada.');
-        }
+      if (!product.tracks_stock) {
+        throw new BadRequestException(
+          `"${product.name}" no lleva control de stock, no se puede ingresar.`,
+        );
       }
-
-      const code = await this.nextCode(tx, companyId);
-      const observations = [
-        `Ingreso ${code}`,
-        supplier ? `Proveedor: ${supplier.name}` : null,
-        input.documentNumber ? `Remito: ${input.documentNumber}` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ');
-
-      const receipt = await tx.stock_receipt.create({
-        data: {
-          company_id: companyId,
-          code,
-          warehouse_id: input.warehouseId,
-          supplier_id: supplier?.id ?? null,
-          document_number: input.documentNumber ?? null,
-          notes: input.notes ?? null,
-          total_cost: lines
-            .reduce(
-              (total, line) =>
-                line.unitCost
-                  ? total.plus(line.unitCost.times(line.quantity))
-                  : total,
-              new Prisma.Decimal(0),
-            )
-            .toDecimalPlaces(2),
-          created_by: context.userId,
-        },
-        select: { id: true },
-      });
-
-      // Lock positions in a fixed order so concurrent intakes never deadlock.
-      const ordered = [...lines].sort((a, b) =>
-        `${a.productId}:${a.variantId ?? ''}`.localeCompare(
-          `${b.productId}:${b.variantId ?? ''}`,
-        ),
-      );
-      for (const line of ordered) {
-        await this.moveStock(tx, context, {
-          warehouseId: input.warehouseId,
-          productId: line.productId,
-          variantId: line.variantId,
-          delta: line.quantity,
-          movementType: 'PURCHASE',
-          origin: 'STOCK_RECEIPT',
-          referenceId: receipt.id,
-          referenceCode: code,
-          observations,
-        });
-        // "Último costo": the product's cost follows the latest delivery note.
-        if (line.unitCost && line.unitCost.greaterThan(0)) {
-          await tx.product.update({
-            where: { id: line.productId },
-            data: { cost: line.unitCost, updated_at: new Date() },
-          });
-        }
+      if (line.variantId) {
+        const variant = await this.stock.findActiveVariant(
+          tx,
+          companyId,
+          line.productId,
+          line.variantId,
+        );
+        if (!variant) throw new NotFoundException('Variante no encontrada.');
       }
+    }
 
-      await tx.stock_receipt_item.createMany({
-        data: lines.map((line) => ({
-          company_id: companyId,
-          stock_receipt_id: receipt.id,
-          product_id: line.productId,
-          variant_id: line.variantId ?? null,
-          product_name: productById.get(line.productId)!.name.slice(0, 200),
-          quantity: line.quantity,
-          unit_cost: line.unitCost,
-        })),
-      });
-      return receipt.id;
+    const code = await this.nextCode(tx, companyId);
+    const observations = [
+      `Ingreso ${code}`,
+      supplier ? `Proveedor: ${supplier.name}` : null,
+      input.documentNumber ? `Remito: ${input.documentNumber}` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+
+    const receipt = await tx.stock_receipt.create({
+      data: {
+        company_id: companyId,
+        code,
+        warehouse_id: input.warehouseId,
+        supplier_id: supplier?.id ?? null,
+        document_number: input.documentNumber ?? null,
+        notes: input.notes ?? null,
+        total_cost: lines
+          .reduce(
+            (total, line) =>
+              line.unitCost
+                ? total.plus(line.unitCost.times(line.quantity))
+                : total,
+            new Prisma.Decimal(0),
+          )
+          .toDecimalPlaces(2),
+        created_by: context.userId,
+        purchase_order_id: input.purchaseOrderId ?? null,
+      },
+      select: { id: true },
     });
 
-    return this.findOne(context, receiptId);
+    // Lock positions in a fixed order so concurrent intakes never deadlock.
+    const ordered = [...lines].sort((a, b) =>
+      `${a.productId}:${a.variantId ?? ''}`.localeCompare(
+        `${b.productId}:${b.variantId ?? ''}`,
+      ),
+    );
+    for (const line of ordered) {
+      await this.moveStock(tx, context, {
+        warehouseId: input.warehouseId,
+        productId: line.productId,
+        variantId: line.variantId,
+        delta: line.quantity,
+        movementType: 'PURCHASE',
+        origin: 'STOCK_RECEIPT',
+        referenceId: receipt.id,
+        referenceCode: code,
+        observations,
+      });
+      // "Último costo": the product's cost follows the latest delivery note.
+      if (line.unitCost && line.unitCost.greaterThan(0)) {
+        await tx.product.update({
+          where: { id: line.productId },
+          data: { cost: line.unitCost, updated_at: new Date() },
+        });
+      }
+    }
+
+    await tx.stock_receipt_item.createMany({
+      data: lines.map((line) => ({
+        company_id: companyId,
+        stock_receipt_id: receipt.id,
+        product_id: line.productId,
+        variant_id: line.variantId ?? null,
+        product_name: productById.get(line.productId)!.name.slice(0, 200),
+        quantity: line.quantity,
+        unit_cost: line.unitCost,
+      })),
+    });
+    return { id: receipt.id, code };
   }
 
   async void(context: SecurityContext, id: string, reason: string) {

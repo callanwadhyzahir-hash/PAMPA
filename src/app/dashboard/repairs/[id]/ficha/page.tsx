@@ -1,5 +1,6 @@
 'use client';
 
+import { PartRequestsCard } from '@/components/repairs/part-requests-card';
 import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -281,6 +282,17 @@ export default function RepairBenchPage() {
           </ul>
         </Section>
       ) : null}
+
+      <Section title="Repuestos que faltan">
+        <PartRequestsCard
+          key={order.repair_part_request.map((request) => `${request.id}:${request.status}`).join(',')}
+          repairId={order.id}
+          requests={order.repair_part_request}
+          canManage={canManage}
+          closed={order.status === 'DELIVERED' || order.status === 'CANCELLED'}
+          onChange={(requests) => setOrder((current) => (current ? { ...current, repair_part_request: requests } : current))}
+        />
+      </Section>
 
       <Section title="Notas">
         {notes.length ? (

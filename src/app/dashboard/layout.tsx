@@ -26,6 +26,8 @@ import {
   Tags,
   Users,
   PackagePlus,
+  ShoppingBasket,
+  ClipboardList,
   Truck,
   Warehouse,
 } from "lucide-react";
@@ -167,6 +169,20 @@ const navigation: NavigationItem[] = [
     href: "/dashboard/stock/receipts",
     icon: PackagePlus,
     permission: ["stock.receive", "stock.adjust", "stock_movements.read"],
+    section: "Inventario",
+  },
+  {
+    label: "Para pedir",
+    href: "/dashboard/stock/reorder",
+    icon: ShoppingBasket,
+    permission: ["stock.receive", "stock.adjust"],
+    section: "Inventario",
+  },
+  {
+    label: "Pedidos",
+    href: "/dashboard/stock/orders",
+    icon: ClipboardList,
+    permission: ["stock.receive", "stock.adjust"],
     section: "Inventario",
   },
   {

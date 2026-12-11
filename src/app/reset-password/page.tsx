@@ -70,7 +70,7 @@ function ResetPasswordForm() {
               onChange={(event) => setConfirmed(event.target.value)}
             />
             {error && <p role="alert" className="text-body-sm text-destructive">{error}</p>}
-            <Button className="w-full" disabled={submitting}>
+            <Button type="submit" className="w-full" disabled={submitting}>
               {submitting ? "Actualizando…" : "Actualizar contraseña"}
             </Button>
           </form>

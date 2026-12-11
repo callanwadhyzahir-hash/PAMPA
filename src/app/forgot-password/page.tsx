@@ -56,7 +56,7 @@ export default function ForgotPasswordPage() {
           />
           {message && <p className="text-body-sm text-success">{message}</p>}
           {error && <p role="alert" className="text-body-sm text-destructive">{error}</p>}
-          <Button className="w-full" disabled={submitting}>
+          <Button type="submit" className="w-full" disabled={submitting}>
             {submitting ? "Procesando…" : "Enviar instrucciones"}
           </Button>
         </form>

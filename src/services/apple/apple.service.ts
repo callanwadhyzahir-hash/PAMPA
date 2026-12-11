@@ -273,7 +273,7 @@ export interface AppleSummary {
   };
   sales30d: {
     units: number;
-    revenueUsd: string;
+    revenueUsd?: string;
     profitUsd?: string;
     topModels: Array<{ model: string; units: number }>;
   };
@@ -282,7 +282,7 @@ export interface AppleSummary {
     byStatus: Record<string, number>;
     overdue: number;
     delivered30d: number;
-    revenue30d: string;
+    revenue30d?: string;
     profit30d?: string;
   };
   warranties: { active: number; expiring30d: number };

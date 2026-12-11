@@ -213,7 +213,7 @@ const navigation: NavigationItem[] = [
     label: "Reportes",
     href: "/dashboard/reports",
     icon: ChartNoAxesCombined,
-    permission: "sales.read",
+    permission: "costs.read",
     section: "Análisis",
   },
   {

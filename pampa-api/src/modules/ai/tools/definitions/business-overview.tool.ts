@@ -1,5 +1,5 @@
 import type { AnalyticsRepository } from '../../../analytics/analytics.repository';
-import { SALE_PERMISSIONS } from '../../../commercial/sales/sale.permissions';
+import { COSTS_PERMISSION } from '../../../auth/rbac/rbac.definitions';
 import type { AiTool } from '../ai-tool';
 
 /** Wraps AnalyticsRepository.dashboard() — the exact same aggregate PAMPA's own dashboard page renders, scoped to "this month" like the dashboard's default range. */
@@ -11,7 +11,8 @@ export function createBusinessOverviewTool(
     description:
       'Panorama general del negocio este mes: ventas de hoy y del mes, cobrado, pendiente de cobro, clientes y sucursales activas, y stock bajo/agotado.',
     inputSchema: { type: 'object', properties: {} },
-    permission: SALE_PERMISSIONS.read,
+    // Business revenue is owner-only, like costs and profits.
+    permission: COSTS_PERMISSION,
     readOnly: true,
     handler: async (_args, context) => {
       const now = new Date();

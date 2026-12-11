@@ -422,9 +422,9 @@ export const TENANT_PERMISSIONS = [
   ),
   permission(
     COSTS_PERMISSION,
-    'Ver costos y ganancias',
+    'Ver costos, ganancias y facturación',
     'finance',
-    'Ver costos de productos, repuestos y equipos, márgenes y ganancias. Sin este permiso el sistema no envía esos datos.',
+    'Ver costos de productos, repuestos y equipos, márgenes, ganancias, facturación total y reportes. Sin este permiso el sistema no envía esos datos.',
   ),
 ] as const satisfies readonly PermissionDefinition[];
 
@@ -495,6 +495,8 @@ const allButCosts = allPermissionCodes.filter(
 );
 
 const TECHNICIAN_PERMISSIONS = [
+  // Shop name, CUIT and phone printed on receipts and labels.
+  'companies.read',
   'products.read',
   'product_categories.read',
   'warehouses.read',
@@ -507,6 +509,8 @@ const TECHNICIAN_PERMISSIONS = [
 ];
 
 const FRONT_DESK_PERMISSIONS = [
+  // Shop name, CUIT and phone printed on receipts and labels.
+  'companies.read',
   'products.read',
   'product_categories.read',
   'warehouses.read',

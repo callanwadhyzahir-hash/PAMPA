@@ -36,7 +36,7 @@ export function RepairsOverview() {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Equipos en el taller" value={String(repairs.open)} detail={repairs.byStatus.READY ? `${repairs.byStatus.READY} listos para retirar` : undefined} />
         <Kpi label="Atrasados" value={String(repairs.overdue)} tone={repairs.overdue ? 'warning' : undefined} detail="Pasaron la fecha prometida" />
-        <Kpi label="Entregados (30 días)" value={String(repairs.delivered30d)} detail={`Cobrado ${ars(repairs.revenue30d)}`} />
+        <Kpi label="Entregados (30 días)" value={String(repairs.delivered30d)} detail={repairs.revenue30d !== undefined ? `Cobrado ${ars(repairs.revenue30d)}` : undefined} />
         {repairs.profit30d !== undefined ? <Kpi label="Ganancia servicio (30 días)" value={ars(repairs.profit30d)} tone="success" detail="Descontando repuestos" /> : null}
       </div>
 

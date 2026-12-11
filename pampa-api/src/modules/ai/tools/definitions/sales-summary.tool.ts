@@ -1,4 +1,4 @@
-import { SALE_PERMISSIONS } from '../../../commercial/sales/sale.permissions';
+import { COSTS_PERMISSION } from '../../../auth/rbac/rbac.definitions';
 import type { AiTool } from '../ai-tool';
 import type { AiToolsRepository } from '../ai-tools.repository';
 import {
@@ -35,7 +35,8 @@ export function createSalesSummaryTool(repository: AiToolsRepository): AiTool {
       },
       required: ['period'],
     },
-    permission: SALE_PERMISSIONS.read,
+    // Business revenue is owner-only, like costs and profits.
+    permission: COSTS_PERMISSION,
     readOnly: true,
     handler: async (args, context) => {
       const period = asEnum(args, 'period', SALES_PERIODS, 'today');

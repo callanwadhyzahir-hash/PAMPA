@@ -11,7 +11,7 @@ import { COSTS_PERMISSION } from '../../modules/auth/rbac/rbac.definitions';
 import type { SecurityContext } from '../../modules/auth/types/security-context';
 
 /**
- * Response keys that reveal what the business pays or earns. Stripped from
+ * Response keys that reveal what the business pays, earns or bills in total. Stripped from
  * every response for callers without `costs.read`, so new endpoints are
  * covered without each service remembering to hide them.
  */
@@ -27,6 +27,9 @@ export const COST_FIELDS: ReadonlySet<string> = new Set([
   'profitUsd',
   'profit30d',
   'stockCostUsd',
+  // Aggregated revenue (facturación) is owner-only too.
+  'revenueUsd',
+  'revenue30d',
 ]);
 
 export function canSeeCosts(user: SecurityContext | undefined): boolean {

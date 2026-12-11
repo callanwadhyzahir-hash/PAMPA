@@ -55,9 +55,9 @@ describe('createSalesSummaryTool', () => {
     expect(salesSummary).not.toHaveBeenCalled();
   });
 
-  it('declares readOnly and the sales.read permission', () => {
+  it('declares readOnly and the owner-only costs.read permission', () => {
     const tool = createSalesSummaryTool({} as AiToolsRepository);
     expect(tool.readOnly).toBe(true);
-    expect(tool.permission).toBe('sales.read');
+    expect(tool.permission).toBe('costs.read');
   });
 });

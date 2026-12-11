@@ -51,13 +51,13 @@ export function AppleOverview({ offersRepairs }: { offersRepairs: boolean }) {
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Kpi label="Equipos en stock" value={String(devices.inStock)} detail={`${devices.onHand} en el local · ${devices.inRepair} en servicio`} />
         <Kpi label="Valor del stock" value={usd(devices.stockValueUsd)} detail={[devices.stockCostUsd !== undefined ? `Costo ${usd(devices.stockCostUsd)}` : null, rate ? ars(toArs(devices.stockValueUsd, rate)) : null].filter(Boolean).join(' · ') || undefined} />
-        <Kpi label="Vendidos (30 días)" value={String(sales30d.units)} detail={`Facturado ${usd(sales30d.revenueUsd)}`} />
+        <Kpi label="Vendidos (30 días)" value={String(sales30d.units)} detail={sales30d.revenueUsd !== undefined ? `Facturado ${usd(sales30d.revenueUsd)}` : undefined} />
         {sales30d.profitUsd !== undefined ? <Kpi label="Ganancia equipos (30 días)" value={usd(sales30d.profitUsd)} tone="success" detail={rate ? ars(toArs(sales30d.profitUsd, rate)) : undefined} /> : null}
         {offersRepairs ? (
           <>
             <Kpi label="Reparaciones abiertas" value={String(repairs.open)} detail={repairs.byStatus.READY ? `${repairs.byStatus.READY} listas para retirar` : undefined} />
             <Kpi label="Atrasadas" value={String(repairs.overdue)} tone={repairs.overdue ? 'warning' : undefined} />
-            <Kpi label="Entregadas (30 días)" value={String(repairs.delivered30d)} detail={`Cobrado ${ars(repairs.revenue30d)}`} />
+            <Kpi label="Entregadas (30 días)" value={String(repairs.delivered30d)} detail={repairs.revenue30d !== undefined ? `Cobrado ${ars(repairs.revenue30d)}` : undefined} />
             {repairs.profit30d !== undefined ? <Kpi label="Ganancia servicio (30 días)" value={ars(repairs.profit30d)} tone="success" detail="Descontando repuestos" /> : null}
           </>
         ) : null}

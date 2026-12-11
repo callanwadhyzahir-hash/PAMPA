@@ -18,6 +18,8 @@ import { ErrorState, LoadingState, ProductImage } from "@/components/pampa-ui";
 import { SetupChecklist } from "@/components/onboarding/setup-checklist";
 import { AppleOverview } from "@/components/apple/apple-overview";
 import { RepairsOverview } from "@/components/repairs/repairs-overview";
+import { StaffHome } from "@/components/home/staff-home";
+import { canSeeCosts } from "@/lib/permissions";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -43,8 +45,8 @@ export default function DashboardPage() {
   const { user } = useAuthSession();
   const isApple = user?.company.businessVertical === "APPLE";
   const isAndroid = user?.company.businessVertical === "ANDROID";
-  // Sales metrics need sales.read; a technician only gets the workshop summary.
-  const canSeeSales = user?.permissions.includes("sales.read") ?? false;
+  // Business-wide metrics are owner-only (costs.read); staff get their role home.
+  const canSeeSales = canSeeCosts(user);
   const canSeeDevices = user?.permissions.includes("apple.devices.read") ?? false;
   const [range, setRange] = useState("month");
   const [branchId, setBranchId] = useState("");
@@ -87,6 +89,9 @@ export default function DashboardPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
   }, [load]);
+
+  if (!user) return <LoadingState label="Cargando" />;
+  if (!canSeeSales) return <StaffHome user={user} />;
 
   return (
     <PageContainer className="space-y-7">

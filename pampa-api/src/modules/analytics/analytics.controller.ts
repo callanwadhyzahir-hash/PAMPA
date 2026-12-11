@@ -3,6 +3,7 @@ import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
 import { CurrentSecurityContext } from '../auth/decorators/current-security-context.decorator';
 import { RequirePermissions } from '../auth/decorators/require-permissions.decorator';
+import { COSTS_PERMISSION } from '../auth/rbac/rbac.definitions';
 import type { SecurityContext } from '../auth/types/security-context';
 import { AnalyticsRepository } from './analytics.repository';
 
@@ -12,8 +13,9 @@ import { AnalyticsRepository } from './analytics.repository';
 export class AnalyticsController {
   constructor(private readonly repository: AnalyticsRepository) {}
 
+  // Business-wide revenue figures are owner-only (costs.read), not sales.read.
   @Get('dashboard/metrics')
-  @RequirePermissions('sales.read')
+  @RequirePermissions(COSTS_PERMISSION)
   dashboard(
     @CurrentSecurityContext() context: SecurityContext,
     @Query('range') range = 'month',
@@ -30,7 +32,7 @@ export class AnalyticsController {
   }
 
   @Get('reports')
-  @RequirePermissions('sales.read')
+  @RequirePermissions(COSTS_PERMISSION)
   reports(
     @CurrentSecurityContext() context: SecurityContext,
     @Query('from') fromValue?: string,

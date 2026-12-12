@@ -12,7 +12,7 @@ function Topbar({ left, right, className }: TopbarProps) {
   return (
     <header
       className={cn(
-        "flex h-16 items-center justify-between gap-3 border-b border-phosphor-blue-black bg-background px-4 sm:px-6",
+        "sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-border/80 bg-background/75 px-4 backdrop-blur-md sm:px-6",
         className,
       )}
     >

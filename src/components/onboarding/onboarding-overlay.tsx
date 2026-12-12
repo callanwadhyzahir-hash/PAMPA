@@ -16,7 +16,7 @@ export function OnboardingOverlay({ targetRect, onDismiss }: OnboardingOverlayPr
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        className="fixed inset-0 z-[100] bg-void-black/60"
+        className="fixed inset-0 z-[100] bg-[#171923]/45"
         onClick={onDismiss}
         aria-hidden
       />

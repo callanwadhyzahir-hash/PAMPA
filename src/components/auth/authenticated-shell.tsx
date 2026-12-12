@@ -116,7 +116,7 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
   return (
     <OnboardingProvider userId={user.id} permissions={user.permissions} audiences={audiencesFor(user)}>
       <MobileNavBridge setMobileNavOpen={setMobileNavOpen} />
-      <div className="flex min-h-screen bg-background">
+      <div className="app-canvas flex min-h-screen bg-background">
       <Sidebar items={allowedNavigation} className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar

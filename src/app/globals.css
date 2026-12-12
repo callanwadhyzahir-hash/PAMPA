@@ -6,10 +6,11 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
-  /* Fonts: Inter (body/UI) + Inter Tight (headings/display) via next/font in layout.tsx */
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --font-display: var(--font-inter-tight), var(--font-sans);
-  --font-mono: ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+  /* Fonts: Manrope (body, UI and headings) + JetBrains Mono (figures, codes,
+     eyebrows) via next/font in layout.tsx */
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: var(--font-manrope), var(--font-sans);
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, "SFMono-Regular", Consolas, monospace;
 
   /* Type scale — PAMPA Design System v1 */
   --text-caption: 12px;
@@ -93,23 +94,25 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-border: var(--border);
-  --color-input: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-border: var(--sidebar-border);
 
-  /* Radii — normalized to 3 real values (8 / 12 / full). 2xl/3xl collapsed to
-     12px so a stray `rounded-2xl` left in a page can't reintroduce Tailwind's
-     untamed 1rem default before Fase 4+ normalizes which class each
-     component should use. */
-  --radius-sm: 8px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --radius-xl: 12px;
-  --radius-2xl: 12px;
-  --radius-3xl: 12px;
+  /* Radii — soft and generous: controls 10–12px, panels 20–24px, actions pill. */
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 14px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --radius-3xl: 24px;
+
+  /* Elevation: panels float on the warm background instead of using borders. */
+  --shadow-card: 0 1px 2px 0 rgb(50 64 107 / 5%), 0 10px 28px 0 rgb(50 64 107 / 6%);
+  --shadow-pop: 0 2px 6px 0 rgb(23 25 35 / 6%), 0 18px 40px -12px rgb(23 25 35 / 18%);
+  --shadow-cta: 0 8px 18px -10px rgb(23 25 35 / 55%);
 
   /* UI motion: color-related transitions default to 300ms ease-out system-wide */
   --default-transition-duration: 300ms;
@@ -149,35 +152,37 @@
      DESIGN SYSTEM v1: max one dominant Lime Pulse element per view. Same hue
      in light/dark; only the alpha-blended -bg tint is theme-sensitive by
      construction (it blends against whatever surface sits behind it). */
-  --success: #30a46c;
-  --success-bg: rgb(48 164 108 / 14%);
-  --warning: #f5a623;
-  --warning-bg: rgb(245 166 35 / 14%);
-  --destructive: #e5484d;
-  --destructive-bg: rgb(229 72 77 / 12%);
+  --success: #237a55;
+  --success-bg: rgb(35 122 85 / 10%);
+  --warning: #b45309;
+  --warning-bg: rgb(217 119 6 / 12%);
+  --destructive: #dc2626;
+  --destructive-bg: rgb(220 38 38 / 9%);
   --destructive-foreground: #ffffff;
-  --information: #5b9df0;
-  --information-bg: rgb(91 157 240 / 12%);
+  --information: #2448b7;
+  --information-bg: #e9efff;
 
-  /* shadcn semantic bindings — LIGHT theme (default markup, no .dark class) */
-  --background: #f1f5ef;
-  --foreground: #16211a;
+  /* shadcn semantic bindings — LIGHT theme (default): warm off-white canvas,
+     white floating panels, near-black ink, cool slate greys, blue accent. */
+  --background: #fbfaf8;
+  --foreground: #171923;
   --surface: #ffffff;
-  --surface-elevated: #fbfdfa;
-  --primary: var(--lime-pulse);
-  --primary-foreground: var(--void-black);
-  --secondary: #e8ede6;
-  --secondary-foreground: #16211a;
-  --muted: #eef2ec;
-  --muted-foreground: #5b6b57;
-  --accent: #e5f2e2;
-  --accent-foreground: #16211a;
-  --border: #d7ded3;
-  --ring: var(--lime-pulse);
-  --sidebar: #ffffff;
-  --sidebar-foreground: #16211a;
-  --sidebar-accent: #eef2ec;
-  --sidebar-border: #d7ded3;
+  --surface-elevated: #ffffff;
+  --primary: #171923;
+  --primary-foreground: #ffffff;
+  --secondary: #f2f3f6;
+  --secondary-foreground: #171923;
+  --muted: #f4f5f8;
+  --muted-foreground: #6b7184;
+  --accent: #eef0f4;
+  --accent-foreground: #171923;
+  --border: #e6e3dd;
+  --input: #e2e5ea;
+  --ring: #315efb;
+  --sidebar: #fbfaf8;
+  --sidebar-foreground: #171923;
+  --sidebar-accent: #eef0f4;
+  --sidebar-border: #e8e5df;
 }
 
 .dark {
@@ -186,25 +191,33 @@
   --destructive-bg: rgb(229 72 77 / 16%);
   --information-bg: rgb(91 157 240 / 16%);
 
-  /* shadcn semantic bindings — DARK theme, the "phosphor terminal" identity */
-  --background: var(--void-black);
-  --foreground: var(--phosphor-white);
-  --surface: var(--ground-iron);
-  --surface-elevated: var(--carbon-veil);
-  --primary: var(--lime-pulse);
-  --primary-foreground: var(--void-black);
-  --secondary: var(--carbon-veil);
-  --secondary-foreground: var(--phosphor-white);
-  --muted: var(--carbon-veil);
-  --muted-foreground: var(--sage-60);
-  --accent: var(--phosphor-blue-black);
-  --accent-foreground: var(--phosphor-white);
-  --border: var(--circuit-border);
-  --ring: var(--lime-pulse);
-  --sidebar: var(--ground-iron);
-  --sidebar-foreground: var(--phosphor-white);
-  --sidebar-accent: var(--carbon-veil);
-  --sidebar-border: var(--phosphor-blue-black);
+  --success: #5fd39a;
+  --warning: #f5b453;
+  --destructive: #f87171;
+  --information: #8aa6ff;
+  --information-bg: rgb(99 132 255 / 16%);
+
+  /* shadcn semantic bindings — DARK theme: neutral slate, same layout
+     language as light (no green phosphor). */
+  --background: #0f1117;
+  --foreground: #eceef3;
+  --surface: #171a22;
+  --surface-elevated: #1d212b;
+  --primary: #f4f5f8;
+  --primary-foreground: #171923;
+  --secondary: #232733;
+  --secondary-foreground: #eceef3;
+  --muted: #1d212b;
+  --muted-foreground: #9aa1b2;
+  --accent: #232733;
+  --accent-foreground: #eceef3;
+  --border: #2a2f3b;
+  --input: #2f3542;
+  --ring: #6b8cff;
+  --sidebar: #0f1117;
+  --sidebar-foreground: #eceef3;
+  --sidebar-accent: #232733;
+  --sidebar-border: #232733;
 }
 
 /* Public storefront (/c/[slug]) — a shopper-facing retail look, independent
@@ -296,10 +309,52 @@
   * { @apply border-border; }
   html { @apply font-sans; color-scheme: light; }
   html.dark { color-scheme: dark; }
-  body { @apply bg-background text-foreground; font-feature-settings: "cv11"; }
-  h1, h2, h3, h4 { font-family: var(--font-display); font-feature-settings: "ss01"; }
+  body { @apply bg-background text-foreground; }
+  h1, h2, h3, h4 { font-family: var(--font-display); letter-spacing: -0.02em; }
   button, input, textarea, select { font: inherit; }
-  ::selection { background: var(--color-lime-pulse); color: var(--color-void-black); }
+  ::selection { background: #d6e0ff; color: #171923; }
+}
+
+/* ERP canvas: a faint warm glow on the off-white background (light only). */
+html:not(.dark) .app-canvas {
+  background:
+    radial-gradient(60rem 30rem at -10% -10%, rgb(255 214 196 / 35%), transparent 60%),
+    radial-gradient(50rem 28rem at 110% 0%, rgb(214 224 255 / 40%), transparent 60%),
+    var(--background);
+  background-attachment: fixed;
+}
+
+/* Headings read bold and tight even where pages ask for font-medium. Unlayered
+   on purpose so it outranks the utility class. */
+h1.font-medium, h2.font-medium, h3.font-medium,
+h1.font-semibold, h2.font-semibold, h3.font-semibold,
+[data-slot="card-title"] {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Hand-built panels across the ERP (the "rounded border bg-card" pattern) get
+   the same floating-card look as <Card>: no hairline, soft shadow, 20px. */
+:where(
+  .rounded-sm.border.border-border.bg-card,
+  .rounded-lg.border.border-border.bg-card,
+  .rounded-xl.border.border-border.bg-card,
+  .rounded-2xl.border.border-border.bg-card,
+  .rounded-xl.border.bg-card,
+  .rounded-sm.border.bg-card:not(.border-input)
+):not(input, select, textarea, button, label, a) {
+  border-radius: 20px;
+  border-color: transparent;
+  box-shadow: var(--shadow-card);
+}
+.dark :where(
+  .rounded-sm.border.border-border.bg-card,
+  .rounded-lg.border.border-border.bg-card,
+  .rounded-xl.border.border-border.bg-card,
+  .rounded-2xl.border.border-border.bg-card
+):not(input, select, textarea, button, label, a) {
+  border-color: var(--border);
+  box-shadow: none;
 }
 
 /* Scoped print target for barcode label sheets (see BarcodeLabelPrintSheet):

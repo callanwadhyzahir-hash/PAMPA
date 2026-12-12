@@ -16,11 +16,11 @@ function SectionTitle({ eyebrow, title, description, action, size = "section" }:
     <div className="flex items-start justify-between gap-4">
       <div>
         {eyebrow ? (
-          <p className="text-caption uppercase tracking-[0.14em] text-deep-fern">{eyebrow}</p>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.12em] text-information">{eyebrow}</p>
         ) : null}
         <h2
           className={cn(
-            "mt-1 font-display font-medium text-foreground first:mt-0",
+            "mt-1 font-display font-bold tracking-[-0.03em] text-foreground first:mt-0",
             size === "page" ? "text-heading" : "text-heading-sm",
           )}
         >

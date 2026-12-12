@@ -1,20 +1,18 @@
 import type { Metadata } from "next";
-import { Inter, Inter_Tight } from "next/font/google";
+import { JetBrains_Mono, Manrope } from "next/font/google";
 
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 
-const inter = Inter({
+const manrope = Manrope({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-inter",
+  variable: "--font-manrope",
   display: "swap",
 });
 
-const interTight = Inter_Tight({
+const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  weight: ["400", "500"],
-  variable: "--font-inter-tight",
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -58,7 +56,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="es"
-      className={`h-full antialiased ${inter.variable} ${interTight.variable}`}
+      className={`h-full antialiased ${manrope.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <body className="min-h-full">

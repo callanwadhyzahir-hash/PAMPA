@@ -38,18 +38,20 @@ function AdminSidebar({ className, onNavigate }: { className?: string; onNavigat
   return (
     <aside
       className={cn(
-        "flex h-full w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 text-sidebar-foreground",
+        "flex h-full w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar/60 px-3 py-5 text-sidebar-foreground backdrop-blur-sm",
         className,
       )}
     >
       <Link href="/admin" className="flex flex-col px-3 leading-none">
         <span className="flex items-center gap-2">
-          <span className="size-1.5 rounded-full bg-primary" aria-hidden />
-          <span className="font-display text-sm font-medium tracking-[0.08em] text-sidebar-foreground">
+          <span className="grid size-8 place-items-center rounded-xl bg-primary font-display text-[13px] font-extrabold text-primary-foreground shadow-cta" aria-hidden>
+            P
+          </span>
+          <span className="font-display text-lg font-bold tracking-[-0.02em] text-sidebar-foreground">
             PAMPA
           </span>
         </span>
-        <span className="mt-1 pl-3.5 text-[10px] font-medium uppercase tracking-[0.2em] text-primary">
+        <span className="mt-1.5 pl-10 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-information">
           Platform
         </span>
       </Link>
@@ -63,21 +65,18 @@ function AdminSidebar({ className, onNavigate }: { className?: string; onNavigat
               href={href}
               onClick={onNavigate}
               className={cn(
-                "relative flex h-9 items-center gap-3 rounded-sm px-3 text-sm font-medium transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                "relative flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                 active
-                  ? "text-sidebar-foreground"
-                  : "text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
+                  ? "font-semibold text-primary-foreground"
+                  : "font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
               )}
             >
               {active && (
                 <motion.span
                   layoutId="admin-sidebar-active"
-                  className="absolute inset-0 -z-10 rounded-sm bg-sidebar-accent"
+                  className="absolute inset-0 -z-10 rounded-full bg-primary shadow-cta"
                   transition={{ duration: 0.2 }}
                 />
-              )}
-              {active && (
-                <span className="absolute inset-y-1.5 left-0 w-0.5 rounded-full bg-primary" aria-hidden />
               )}
               <Icon className="relative size-4" />
               <span className="relative">{label}</span>
@@ -158,7 +157,7 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="flex min-h-screen bg-background">
+    <div className="app-canvas flex min-h-screen bg-background">
       <AdminSidebar className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar

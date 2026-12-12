@@ -3,14 +3,13 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  Banknote,
   Boxes,
-  CircleDollarSign,
   ShoppingCart,
   Users,
   ArrowRight,
 } from "lucide-react";
 
+import { HeroMetrics, SalesHero } from "@/components/dashboard/sales-hero";
 import { SectionTitle } from "@/components/dashboard/section-title";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { PageContainer } from "@/components/layout/page-container";
@@ -21,6 +20,7 @@ import { RepairsOverview } from "@/components/repairs/repairs-overview";
 import { StaffHome } from "@/components/home/staff-home";
 import { canSeeCosts } from "@/lib/permissions";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useUsdRate } from "@/hooks/use-usd-rate";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -54,6 +54,8 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const usd = useUsdRate(canSeeSales && canSeeDevices);
+  const monthName = new Intl.DateTimeFormat("es-AR", { month: "long" }).format(new Date());
 
   const load = useCallback(async () => {
     if (!canSeeSales) {
@@ -98,13 +100,13 @@ export default function DashboardPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <SectionTitle
           size="page"
-          eyebrow="PAMPA / Operación"
-          title="Centro de comando"
-          description="Resumen operativo de ventas, cobros, clientes y stock."
+          eyebrow={user.company.name}
+          title="Dashboard"
+          description={`Cómo viene ${monthName}`}
         />
         <div className="flex flex-wrap gap-2">
           <select
-            className="h-10 rounded-sm border border-border bg-card px-3 text-sm text-foreground"
+            className="h-10 rounded-full border border-black/10 bg-card px-4 text-[13px] font-semibold text-foreground shadow-[0_1px_2px_rgb(23_25_35/5%)] dark:border-border"
             value={range}
             onChange={(event) => setRange(event.target.value)}
             aria-label="Período"
@@ -114,7 +116,7 @@ export default function DashboardPage() {
             <option value="month">Este mes</option>
           </select>
           <select
-            className="h-10 rounded-sm border border-border bg-card px-3 text-sm text-foreground"
+            className="h-10 rounded-full border border-black/10 bg-card px-4 text-[13px] font-semibold text-foreground shadow-[0_1px_2px_rgb(23_25_35/5%)] dark:border-border"
             value={branchId}
             onChange={(event) => setBranchId(event.target.value)}
             aria-label="Sucursal"
@@ -128,6 +130,34 @@ export default function DashboardPage() {
           </select>
         </div>
       </div>
+
+      {metrics && !loading ? (
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <SalesHero
+            salesMonth={Number(metrics.salesMonth)}
+            collected={Number(metrics.collected)}
+            salesCount={metrics.salesCount}
+            usd={usd}
+          />
+          <HeroMetrics
+            rows={[
+              {
+                label: "Ventas del período",
+                hint: `${metrics.salesCount} ${metrics.salesCount === 1 ? "venta" : "ventas"} · hoy ${currency(metrics.salesToday)}`,
+                value: currency(metrics.salesPeriod),
+                tone: "info",
+              },
+              { label: "Cobrado", hint: "Pagos registrados en el período", value: currency(metrics.collected), tone: "success" },
+              {
+                label: "Pendiente de cobro",
+                hint: "Saldo de ventas confirmadas",
+                value: currency(metrics.pending),
+                tone: Number(metrics.pending) > 0 ? "warning" : "default",
+              },
+            ]}
+          />
+        </div>
+      ) : null}
 
       {isApple && canSeeDevices ? (
         <AppleOverview
@@ -178,45 +208,35 @@ export default function DashboardPage() {
 
           <section className="space-y-4" data-tour="dashboard-summary">
             <SectionTitle eyebrow="Indicadores" title="Estado operativo del período" />
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rise-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <StatCard
                 label="Ventas de hoy"
                 value={currency(metrics.salesToday)}
-                detail={`${metrics.salesTodayCount} ${metrics.salesTodayCount === 1 ? 'venta' : 'ventas'} hoy · ${metrics.salesCount} en el período`}
-                icon={<ShoppingCart className="size-5" />}
-              />
-              <StatCard
-                label="Ventas del mes"
-                value={currency(metrics.salesMonth)}
-                detail={`Período: ${currency(metrics.salesPeriod)}`}
-                icon={<CircleDollarSign className="size-5" />}
-              />
-              <StatCard
-                label="Cobrado"
-                value={currency(metrics.collected)}
-                detail={`Pendiente: ${currency(metrics.pending)}`}
-                icon={<Banknote className="size-5" />}
+                detail={`${metrics.salesTodayCount} ${metrics.salesTodayCount === 1 ? 'venta' : 'ventas'} hoy`}
+                icon={<ShoppingCart />}
+                accent="blue"
               />
               <StatCard
                 label="Clientes activos"
                 value={metrics.activeClients.toString()}
                 detail={`${metrics.activeBranches} sucursales activas`}
-                icon={<Users className="size-5" />}
+                icon={<Users />}
+                accent="violet"
               />
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2">
               <StatCard
                 label="Stock bajo"
                 value={metrics.lowStock.toString()}
-                detail="Productos en mínimo o por debajo"
-                icon={<Boxes className="size-5" />}
+                detail="En mínimo o por debajo"
+                icon={<Boxes />}
+                accent="teal"
                 tone={metrics.lowStock > 0 ? "warning" : "neutral"}
               />
               <StatCard
                 label="Sin stock"
                 value={metrics.outOfStock.toString()}
                 detail="Productos activos sin existencias"
-                icon={<Boxes className="size-5" />}
+                icon={<Boxes />}
+                accent="green"
                 tone={metrics.outOfStock > 0 ? "destructive" : "neutral"}
               />
             </div>

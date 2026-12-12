@@ -41,9 +41,16 @@ export function Notice({ tone = 'error', children }: { tone?: 'error' | 'success
 
 export function Kpi({ label, value, detail, tone }: { label: string; value: string; detail?: ReactNode; tone?: 'warning' | 'success' }) {
   return (
-    <div className="rounded-sm border border-border bg-card p-4">
-      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className={cn('mt-1.5 text-xl font-semibold tracking-tight', tone === 'warning' && 'text-warning', tone === 'success' && 'text-success')}>{value}</p>
+    <div className="relative overflow-hidden rounded-sm border border-border bg-card p-4">
+      <span
+        className={cn(
+          'absolute inset-x-0 top-0 h-1',
+          tone === 'warning' ? 'bg-gradient-to-r from-[#f97316] to-[#fbbf24]' : tone === 'success' ? 'bg-gradient-to-r from-[#16a34a] to-[#34d399]' : 'bg-gradient-to-r from-[#315efb] to-[#a855f7]',
+        )}
+        aria-hidden
+      />
+      <p className="text-[10.5px] font-semibold uppercase tracking-[0.1em] text-muted-foreground">{label}</p>
+      <p className={cn('mt-1.5 font-mono text-xl font-bold tracking-tight tabular-nums', tone === 'warning' && 'text-warning', tone === 'success' && 'text-success')}>{value}</p>
       {detail ? <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p> : null}
     </div>
   );

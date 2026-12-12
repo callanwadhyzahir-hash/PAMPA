@@ -25,13 +25,36 @@ type NavigationItem = {
 
 type SidebarProps = {
   items: NavigationItem[];
+  /** Shown in the top-left block instead of the PAMPA wordmark. */
+  companyName?: string;
   className?: string;
   /** Called after a nav Link is activated — used to close the mobile Sheet. */
   onNavigate?: () => void;
 };
 
-function Sidebar({ items, className, onNavigate }: SidebarProps) {
+/** One hue per navigation section (in order), used for the item icons. */
+const SECTION_ICON_COLORS = [
+  "text-[#315efb]",
+  "text-[#f97316]",
+  "text-[#7c3aed]",
+  "text-[#e11d48]",
+  "text-[#0f8f86]",
+  "text-[#16a34a]",
+  "text-[#d97706]",
+  "text-[#0284c7]",
+];
+
+/** Initials for the company monogram: first letters of the first two words. */
+function initials(name: string) {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return (words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "P").slice(0, 2)).toUpperCase();
+}
+
+function Sidebar({ items, className, onNavigate, companyName }: SidebarProps) {
   const pathname = usePathname();
+  const sections = Array.from(new Set(items.map((item) => item.section ?? "")));
+  const iconColor = (section?: string) =>
+    SECTION_ICON_COLORS[Math.max(0, sections.indexOf(section ?? "")) % SECTION_ICON_COLORS.length];
   // Only the most specific match is active (Stock vs Stock › Ingresos).
   const activeHref = items
     .map((item) => item.href)
@@ -49,12 +72,20 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
         className,
       )}
     >
-      <div className="flex items-center gap-2 px-3">
-        <span className="grid size-8 place-items-center rounded-xl bg-primary font-display text-[13px] font-extrabold text-primary-foreground shadow-cta" aria-hidden>
-          P
+      <div className="flex items-center gap-3 rounded-2xl px-2 py-1.5">
+        <span
+          className="grid size-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-[#315efb] via-[#7c3aed] to-[#f97316] font-display text-sm font-extrabold text-white shadow-[0_8px_18px_-8px_rgb(49_94_251/70%)]"
+          aria-hidden
+        >
+          {initials(companyName || "PAMPA")}
         </span>
-        <span className="font-display text-lg font-bold tracking-[-0.02em] text-sidebar-foreground">
-          PAMPA
+        <span className="min-w-0 leading-tight">
+          <span className="block truncate font-display text-[15px] font-bold tracking-[-0.02em] text-sidebar-foreground">
+            {companyName || "PAMPA"}
+          </span>
+          <span className="block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+            PAMPA
+          </span>
         </span>
       </div>
 
@@ -76,7 +107,7 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
                 href={href}
                 onClick={onNavigate}
                 className={cn(
-                  "relative flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
+                  "group relative flex h-10 items-center gap-3 rounded-full px-3.5 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar",
                   active
                     ? "font-semibold text-primary-foreground"
                     : "font-medium text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground",
@@ -90,7 +121,7 @@ function Sidebar({ items, className, onNavigate }: SidebarProps) {
                   />
                 )}
 
-                <Icon className="relative size-4" />
+                <Icon className={cn("relative size-4 transition-transform group-hover:scale-110", active ? "text-primary-foreground" : iconColor(section))} />
 
                 <span className="relative">{label}</span>
                 {badge ? (

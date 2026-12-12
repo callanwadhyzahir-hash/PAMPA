@@ -18,6 +18,7 @@ import { ThemeToggle } from "@/components/theme/theme-toggle";
 import { PampaAiPanel } from "@/components/pampa-ui";
 import { useDocumentTitle } from "@/hooks/use-document-title";
 import { useAuthSession } from "@/hooks/use-auth-session";
+import { useUsdRate } from "@/hooks/use-usd-rate";
 import { authService } from "@/services/auth.service";
 import type { AuthUser } from "@/types/auth";
 import type { NavigationItem } from "@/components/layout/sidebar";
@@ -51,6 +52,35 @@ function CompanyBranchContext({ user }: { user: AuthUser }) {
         </p>
       </div>
     </div>
+  );
+}
+
+/** Blue-dollar chip with a gradient ring, for shops that price in USD. */
+function UsdChip({ user }: { user: AuthUser }) {
+  const usd = useUsdRate(user.permissions.includes("apple.devices.read"));
+  if (!usd?.blue) return null;
+  const className =
+    "ring-gradient flex items-center gap-2 rounded-full px-3 py-1 transition hover:scale-[1.03]";
+  const content = (
+    <>
+      <span className="size-1.5 animate-pulse rounded-full bg-[#16a34a]" aria-hidden />
+      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+        Blue
+      </span>
+      <span className="font-mono text-[13px] font-bold tabular-nums text-foreground">
+        {new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(usd.blue)}
+      </span>
+    </>
+  );
+  // The rate settings page is only in the Apple menu for now.
+  return user.company.businessVertical === "APPLE" ? (
+    <Link href="/dashboard/apple/exchange-rate" className={className} title="Cotización del dólar blue (venta)">
+      {content}
+    </Link>
+  ) : (
+    <span className={className} title="Cotización del dólar blue (venta)">
+      {content}
+    </span>
   );
 }
 
@@ -117,19 +147,22 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
     <OnboardingProvider userId={user.id} permissions={user.permissions} audiences={audiencesFor(user)}>
       <MobileNavBridge setMobileNavOpen={setMobileNavOpen} />
       <div className="app-canvas flex min-h-screen bg-background">
-      <Sidebar items={allowedNavigation} className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
+      <Sidebar companyName={user.company.name} items={allowedNavigation} className="hidden lg:sticky lg:top-0 lg:flex lg:h-screen" />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar
           left={
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              onClick={() => setMobileNavOpen(true)}
-              aria-label="Abrir navegación"
-            >
-              <Menu className="size-5" aria-hidden />
-            </Button>
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="lg:hidden"
+                onClick={() => setMobileNavOpen(true)}
+                aria-label="Abrir navegación"
+              >
+                <Menu className="size-5" aria-hidden />
+              </Button>
+              <UsdChip user={user} />
+            </>
           }
           right={
             <>
@@ -186,7 +219,7 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
           <SheetHeader className="sr-only">
             <SheetTitle>Navegación</SheetTitle>
           </SheetHeader>
-          <Sidebar
+          <Sidebar companyName={user.company.name}
             items={allowedNavigation}
             className="h-full w-full border-r-0"
             onNavigate={() => setMobileNavOpen(false)}

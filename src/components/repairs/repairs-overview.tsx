@@ -12,6 +12,16 @@ import { appleService, type AppleSummary, type RepairStatus } from '@/services/a
 
 const BOARD: RepairStatus[] = ['RECEIVED', 'DIAGNOSING', 'WAITING_APPROVAL', 'WAITING_PARTS', 'IN_REPAIR', 'READY'];
 
+/** Workflow colors: a tinted tile and a dot per repair stage. */
+const BOARD_COLOR: Record<string, { tile: string; dot: string }> = {
+  RECEIVED: { tile: 'bg-[#eef2ff] dark:bg-[#315efb]/15', dot: 'bg-[#315efb]' },
+  DIAGNOSING: { tile: 'bg-[#f3ecff] dark:bg-[#7c3aed]/15', dot: 'bg-[#7c3aed]' },
+  WAITING_APPROVAL: { tile: 'bg-[#fff4e2] dark:bg-[#d97706]/15', dot: 'bg-[#d97706]' },
+  WAITING_PARTS: { tile: 'bg-[#ffebee] dark:bg-[#e11d48]/15', dot: 'bg-[#e11d48]' },
+  IN_REPAIR: { tile: 'bg-[#e1f6f4] dark:bg-[#0f8f86]/15', dot: 'bg-[#0f8f86]' },
+  READY: { tile: 'bg-[#e4f6ea] dark:bg-[#16a34a]/15', dot: 'bg-[#16a34a]' },
+};
+
 /** Home summary for repair shops (Android vertical): the workbench at a glance. */
 export function RepairsOverview() {
   const [summary, setSummary] = useState<AppleSummary | null>(null);
@@ -40,11 +50,11 @@ export function RepairsOverview() {
         {repairs.profit30d !== undefined ? <Kpi label="Ganancia servicio (30 días)" value={ars(repairs.profit30d)} tone="success" detail="Descontando repuestos" /> : null}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="rise-stagger grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
         {BOARD.map((status) => (
-          <Link key={status} href="/dashboard/repairs" className="rounded-sm border border-border p-3 hover:border-primary">
-            <p className="text-xs text-muted-foreground">{REPAIR_STATUS_LABELS[status]}</p>
-            <p className="mt-1 text-xl font-semibold">{repairs.byStatus[status] ?? 0}</p>
+          <Link key={status} href="/dashboard/repairs" className={`rounded-2xl p-3 transition hover:-translate-y-0.5 hover:shadow-card ${BOARD_COLOR[status].tile}`}>
+            <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground"><span className={`size-1.5 rounded-full ${BOARD_COLOR[status].dot}`} aria-hidden />{REPAIR_STATUS_LABELS[status]}</p>
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums">{repairs.byStatus[status] ?? 0}</p>
           </Link>
         ))}
       </div>

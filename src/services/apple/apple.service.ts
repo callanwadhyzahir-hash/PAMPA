@@ -85,6 +85,40 @@ export interface DeviceInput {
   warrantyDays?: number | null;
   notes?: string;
   hiddenFromStore?: boolean;
+  /** Theft check done at intake (create only). */
+  imeiCheck?: ImeiCheckInput;
+}
+
+export type EnacomResult = 'CLEAN' | 'BLOCKED' | 'NOT_CHECKED';
+
+export interface ImeiCheckInput {
+  enacom: EnacomResult;
+  /** true = Buscar mi iPhone / Google account removed, false = still linked. */
+  accountLockOff?: boolean;
+  sellerName?: string;
+  sellerDocument?: string;
+}
+
+export interface TacHint {
+  tac: string;
+  model: string | null;
+  matches: number;
+}
+
+export interface IntakeRegisterRow {
+  id: string;
+  created_at: string;
+  imei: string | null;
+  serial_number: string | null;
+  model: string;
+  capacity: string | null;
+  color: string | null;
+  condition: DeviceCondition;
+  origin: string;
+  supplier: string | null;
+  status: DeviceStatus;
+  sold_at: string | null;
+  imei_check: string | null;
 }
 
 export interface DeviceLookup {
@@ -403,6 +437,16 @@ export const devicesService = {
   },
   async create(input: DeviceInput) {
     return (await apiFetch<ApiEnvelope<Device>>('/apple/devices', json('POST', input))).data;
+  },
+  async tacHint(imei: string) {
+    return (await apiFetch<ApiEnvelope<TacHint>>(`/apple/devices/tac/${encodeURIComponent(imei)}`)).data;
+  },
+  async intakeRegister(range: { from?: string; to?: string }) {
+    const query = new URLSearchParams();
+    if (range.from) query.set('from', range.from);
+    if (range.to) query.set('to', range.to);
+    const suffix = query.toString() ? `?${query.toString()}` : '';
+    return (await apiFetch<ApiEnvelope<IntakeRegisterRow[]>>(`/apple/devices/register${suffix}`)).data;
   },
   async bulkCreate(devices: DeviceInput[]) {
     return (await apiFetch<ApiEnvelope<{ created: number }>>('/apple/devices/bulk', json('POST', { devices }))).data;

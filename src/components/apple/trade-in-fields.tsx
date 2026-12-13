@@ -1,6 +1,7 @@
 'use client';
 
 import { Field, selectClass } from '@/components/apple/fields';
+import { EMPTY_IMEI_CHECK, ImeiCheckPanel, imeiCheckError, toImeiCheckInput, type ImeiCheckState } from '@/components/apple/imei-check-panel';
 import { Input } from '@/components/ui/input';
 import { APPLE_CAPACITIES, APPLE_MODELS, isValidImei } from '@/lib/apple';
 import type { TradeInDeviceInput } from '@/services/commercial/sales.service';
@@ -16,6 +17,7 @@ export interface TradeInState {
   priceUsd: string;
   needsRepair: boolean;
   notes: string;
+  check: ImeiCheckState;
 }
 
 export const EMPTY_TRADE_IN: TradeInState = {
@@ -29,6 +31,7 @@ export const EMPTY_TRADE_IN: TradeInState = {
   priceUsd: '',
   needsRepair: false,
   notes: '',
+  check: EMPTY_IMEI_CHECK,
 };
 
 export function tradeInError(state: TradeInState): string | null {
@@ -37,7 +40,7 @@ export function tradeInError(state: TradeInState): string | null {
   if (!isValidImei(digits)) return 'El IMEI del equipo en canje no es válido.';
   if (state.model.trim().length < 2) return 'Indicá el modelo del equipo en canje.';
   if (!(Number(state.amount) > 0)) return 'Indicá cuánto le tomás el equipo.';
-  return null;
+  return imeiCheckError(state.check, true);
 }
 
 export function toTradeInInput(state: TradeInState): TradeInDeviceInput {
@@ -52,6 +55,7 @@ export function toTradeInInput(state: TradeInState): TradeInDeviceInput {
     priceUsd: state.priceUsd ? Number(state.priceUsd) : undefined,
     needsRepair: state.needsRepair,
     notes: state.notes.trim() || undefined,
+    imeiCheck: toImeiCheckInput(state.check),
   };
 }
 
@@ -108,6 +112,9 @@ export function TradeInFields({
       <Field label="Observaciones" className="sm:col-span-2">
         <Input value={value.notes} onChange={(e) => set('notes', e.target.value)} placeholder="Marcas, faltantes, caja…" />
       </Field>
+      <div className="sm:col-span-2">
+        <ImeiCheckPanel imei={digits} model={value.model} value={value.check} onChange={(check) => set('check', check)} required />
+      </div>
     </div>
   );
 }

@@ -1,3 +1,5 @@
+import type { ImeiCheckInput } from '@/services/apple/apple.service';
+
 import { apiFetch } from '@/services/api';
 
 export interface TradeInDeviceInput {
@@ -12,6 +14,7 @@ export interface TradeInDeviceInput {
   priceUsd?: number;
   needsRepair?: boolean;
   notes?: string;
+  imeiCheck?: ImeiCheckInput;
 }
 
 interface ApiEnvelope<T> {

@@ -18,6 +18,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+import { ImeiCheckDto } from '../../../apple/shared/imei-check';
 import { IsImei } from '../../../apple/shared/is-imei.validator';
 import {
   DEVICE_CONDITIONS,
@@ -80,6 +81,12 @@ export class TradeInDeviceDto {
   @IsString()
   @MaxLength(1000)
   notes?: string;
+
+  /** Theft check (ENACOM + owner account) done before accepting the unit. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ImeiCheckDto)
+  imeiCheck?: ImeiCheckDto;
 }
 
 export class PaymentItemDto {

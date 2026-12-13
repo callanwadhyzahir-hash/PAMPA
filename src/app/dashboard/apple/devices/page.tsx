@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { BatteryMedium, FileSpreadsheet, Plus, Search, ShoppingCart, Smartphone } from 'lucide-react';
+import { BatteryMedium, BookText, FileSpreadsheet, Plus, Search, ShoppingCart, Smartphone } from 'lucide-react';
 
 import { DeviceFormDialog } from '@/components/apple/device-form-dialog';
 import { DeviceImage } from '@/components/apple/device-image';
 import { DeviceImportDialog } from '@/components/apple/device-import-dialog';
+import { IntakeRegisterDialog } from '@/components/apple/intake-register-dialog';
 import { Kpi, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useUsdRate, useWarehouses } from '@/components/apple/hooks';
 import { PageContainer } from '@/components/layout/page-container';
@@ -57,6 +58,7 @@ export default function DevicesPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
+  const [registerOpen, setRegisterOpen] = useState(false);
   const canManage = user?.permissions.includes('apple.devices.manage') ?? false;
   const showCosts = canSeeCosts(user);
 
@@ -102,6 +104,9 @@ export default function DevicesPage() {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/apple/sell" />}>
             <ShoppingCart className="size-4" /> Vender
+          </Button>
+          <Button variant="outline" onClick={() => setRegisterOpen(true)}>
+            <BookText className="size-4" /> Libro de registro
           </Button>
           {canManage ? (
             <>
@@ -251,6 +256,7 @@ export default function DevicesPage() {
           void load();
         }}
       />
+      <IntakeRegisterDialog open={registerOpen} onOpenChange={setRegisterOpen} />
     </PageContainer>
   );
 }

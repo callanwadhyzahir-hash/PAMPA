@@ -6,6 +6,7 @@ import { LoaderCircle } from 'lucide-react';
 import { DeviceImage } from '@/components/apple/device-image';
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { useWarrantySettings } from '@/components/apple/hooks';
+import { EMPTY_IMEI_CHECK, ImeiCheckPanel, imeiCheckError, toImeiCheckInput, type ImeiCheckState } from '@/components/apple/imei-check-panel';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -124,6 +125,7 @@ export function DeviceFormDialog({
   const [error, setError] = useState<string | null>(null);
   const [keepOpen, setKeepOpen] = useState(false);
   const [category, setCategory] = useState<AppleCategory>('IPHONE');
+  const [imeiCheck, setImeiCheck] = useState<ImeiCheckState>(EMPTY_IMEI_CHECK);
   const warrantySettings = useWarrantySettings();
   const { user } = useAuthSession();
   const showCosts = canSeeCosts(user);
@@ -132,6 +134,7 @@ export function DeviceFormDialog({
     if (!open) return;
     const timer = window.setTimeout(() => {
       setError(null);
+      setImeiCheck(EMPTY_IMEI_CHECK);
       setForm(device ? fromDevice(device) : { ...EMPTY, warehouseId: warehouses.find((w) => w.is_main)?.id ?? warehouses[0]?.id ?? '' });
       if (device) setCategory(guessCategory(device.model));
     }, 0);
@@ -142,6 +145,8 @@ export function DeviceFormDialog({
   const imeiDigits = form.imei.replace(/\D/g, '');
   const imeiError = imeiDigits && !isValidImei(imeiDigits) ? (imeiDigits.length === 15 ? 'El dígito verificador no coincide: revisá el IMEI.' : `Tiene ${imeiDigits.length} dígitos, deben ser 15.`) : null;
   const isNew = form.condition === 'NEW_SEALED' || form.condition === 'NEW_OPEN';
+  // Used units are where stolen phones show up: the theft check is mandatory for them.
+  const checkRequired = !device && !isNew && Boolean(imeiDigits);
   const cost = Number(form.costUsd) || 0;
   const price = Number(form.priceUsd) || 0;
   const margin = showCosts && price > 0 && cost > 0 ? ((price - cost) / price) * 100 : null;
@@ -183,6 +188,8 @@ export function DeviceFormDialog({
     event.preventDefault();
     if (imeiError) return setError(imeiError);
     if (!imeiDigits && !form.serialNumber.trim()) return setError('Indicá el IMEI o el número de serie.');
+    const checkProblem = !device && imeiDigits ? imeiCheckError(imeiCheck, checkRequired) : null;
+    if (checkProblem) return setError(checkProblem);
     setSaving(true);
     setError(null);
     const input: DeviceInput = {
@@ -203,6 +210,7 @@ export function DeviceFormDialog({
       warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : device ? null : undefined,
       notes: form.notes.trim() || undefined,
       hiddenFromStore: form.hiddenFromStore,
+      imeiCheck: !device && imeiDigits ? toImeiCheckInput(imeiCheck) : undefined,
     };
     try {
       const saved = device ? await devicesService.update(device.id, input) : await devicesService.create(input);
@@ -210,6 +218,7 @@ export function DeviceFormDialog({
       if (!device && keepOpen) {
         // Same batch: keep model, prices and supplier; clear identity fields.
         setForm((current) => ({ ...current, imei: '', serialNumber: '', batteryHealth: '', notes: '' }));
+        setImeiCheck((current) => ({ ...EMPTY_IMEI_CHECK, sellerName: current.sellerName, sellerDocument: current.sellerDocument }));
         window.setTimeout(() => document.getElementById('device-imei')?.focus(), 0);
       } else {
         onOpenChange(false);
@@ -353,6 +362,10 @@ export function DeviceFormDialog({
               </Field>
             </div>
           </div>
+
+          {!device && imeiDigits ? (
+            <ImeiCheckPanel imei={imeiDigits} model={form.model} value={imeiCheck} onChange={setImeiCheck} required={checkRequired} />
+          ) : null}
 
           <div className="rounded-sm border border-border p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Precios en dólares</p>

@@ -289,6 +289,10 @@ model company {
 
   purchase_order purchase_order[]
 
+  imei_check imei_check[]
+  imei_quota company_imei_quota?
+  imei_pack  imei_pack[]
+
   @@index([created_at], map: "idx_company_created")
 }
 
@@ -1522,4 +1526,52 @@ model repair_part_request {
 
   @@index([company_id, status], map: "idx_repair_part_request_company_status")
   @@index([repair_order_id], map: "idx_repair_part_request_order")
+}
+
+/// A paid stolen/blacklist IMEI check against an external provider (imeicheck.net). Kept as history and as a 24 h cache so the same IMEI is not paid twice.
+model imei_check {
+  id           String   @id(map: "pk_imei_check") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id   String   @db.Uuid
+  imei         String   @db.VarChar(15)
+  provider     String   @db.VarChar(20)
+  service_id   Int
+  /// CLEAN | BLACKLISTED | UNKNOWN | FAILED
+  status       String   @db.VarChar(12)
+  /// Find My / iCloud activation lock, when the provider reports it.
+  icloud_lock  Boolean?
+  model_name   String?  @db.VarChar(150)
+  /// Where the check was paid from: MONTHLY (plan allowance) or EXTRA (bought packs). Null for cached/free results.
+  charged_from String?  @db.VarChar(10)
+  raw          Json?
+  created_by   String?  @db.Uuid
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  company      company  @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_imei_check_company")
+
+  @@index([company_id, imei, created_at], map: "idx_imei_check_company_imei")
+  @@index([company_id, created_at], map: "idx_imei_check_company_created")
+}
+
+/// Stolen-IMEI verifications per company: a monthly allowance from the plan plus prepaid packs that never expire. The period rolls over lazily on the next check (same pattern as company_ai_subscription).
+model company_imei_quota {
+  company_id       String   @id(map: "pk_company_imei_quota") @db.Uuid
+  monthly_included Int      @default(0)
+  used_period      Int      @default(0)
+  extra_balance    Int      @default(0)
+  period_start     DateTime @db.Timestamptz(6)
+  period_end       DateTime @db.Timestamptz(6)
+  updated_at       DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  company          company  @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_company_imei_quota_company")
+}
+
+/// A prepaid pack of IMEI verifications added by Platform Admin after the business paid for it. Audit trail for extra_balance.
+model imei_pack {
+  id         String   @id(map: "pk_imei_pack") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id String   @db.Uuid
+  quantity   Int
+  note       String?  @db.VarChar(200)
+  created_by String?  @db.Uuid
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  company    company  @relation(fields: [company_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_imei_pack_company")
+
+  @@index([company_id, created_at], map: "idx_imei_pack_company_created")
 }

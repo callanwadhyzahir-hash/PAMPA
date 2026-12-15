@@ -16,6 +16,7 @@ import {
   Plug,
   DollarSign,
   ScanSearch,
+  ShieldAlert,
   ShieldCheck,
   ShoppingCart,
   Smartphone,
@@ -92,6 +93,14 @@ const navigation: NavigationItem[] = [
     permission: "apple.devices.read",
     section: "Apple",
     vertical: "APPLE",
+  },
+  {
+    label: "Verificar IMEI robado",
+    href: "/dashboard/apple/imei-check",
+    icon: ShieldAlert,
+    permission: "apple.devices.read",
+    section: "Apple",
+    vertical: ["APPLE", "ANDROID"],
   },
   {
     label: "Cotización dólar",

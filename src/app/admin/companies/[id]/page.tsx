@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { ImeiQuotaCard } from "@/components/admin/imei-quota-card";
 import { useAuthSession } from "@/hooks/use-auth-session";
 import { describeBusinessSetup } from "@/components/auth/business-questionnaire";
 import { ApiError } from "@/services/api";
@@ -173,6 +174,8 @@ export default function AdminCompanyDetailPage() {
           )}
         </CardContent>
       </Card>
+
+      <ImeiQuotaCard companyId={company.id} />
 
       <SuspendDialog
         open={dialogOpen === "suspend"}

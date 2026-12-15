@@ -523,6 +523,9 @@ export class PlatformAdminRepository {
       await tx.product.deleteMany({ where: scope });
       await tx.product_category.deleteMany({ where: scope });
       await tx.exchange_rate.deleteMany({ where: scope });
+      await tx.imei_check.deleteMany({ where: scope });
+      await tx.imei_pack.deleteMany({ where: scope });
+      await tx.company_imei_quota.deleteMany({ where: scope });
       await tx.role.deleteMany({ where: scope });
       await tx.user.deleteMany({ where: scope });
       await tx.client.deleteMany({ where: scope });

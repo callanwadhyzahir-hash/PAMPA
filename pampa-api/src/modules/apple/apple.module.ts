@@ -12,6 +12,12 @@ import { DevicesController } from './devices/devices.controller';
 import { DevicesService } from './devices/devices.service';
 import { ExchangeRateController } from './exchange-rate/exchange-rate.controller';
 import { ExchangeRateService } from './exchange-rate/exchange-rate.service';
+import { ImeiAdminController } from './imei-checks/imei-admin.controller';
+import { ImeiAdminService } from './imei-checks/imei-admin.service';
+import { ImeiCheckConfigService } from './imei-checks/imei-check.config';
+import { ImeiChecksController } from './imei-checks/imei-checks.controller';
+import { ImeiChecksService } from './imei-checks/imei-checks.service';
+import { ImeiQuotaService } from './imei-checks/imei-quota.service';
 import {
   PublicRepairsController,
   RepairsController,
@@ -30,6 +36,8 @@ import { WarrantiesService } from './warranties/warranties.service';
     AppleController,
     DevicesController,
     ExchangeRateController,
+    ImeiChecksController,
+    ImeiAdminController,
     RepairsController,
     PublicRepairsController,
     WarrantiesController,
@@ -42,6 +50,10 @@ import { WarrantiesService } from './warranties/warranties.service';
     ProductImageProcessorService,
     ProductImageStorageService,
     ExchangeRateService,
+    ImeiCheckConfigService,
+    ImeiChecksService,
+    ImeiQuotaService,
+    ImeiAdminService,
     RepairsService,
     WarrantiesService,
   ],

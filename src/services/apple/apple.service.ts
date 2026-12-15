@@ -537,3 +537,41 @@ export const warrantiesService = {
     return (await apiFetch<ApiEnvelope<PublicWarranty>>(`/public/warranties/${encodeURIComponent(token)}`)).data;
   },
 };
+
+export type ImeiCheckStatus = 'CLEAN' | 'BLACKLISTED' | 'UNKNOWN' | 'FAILED';
+
+export interface ImeiCheck {
+  id: string;
+  imei: string;
+  status: ImeiCheckStatus;
+  icloud_lock: boolean | null;
+  model_name: string | null;
+  raw: unknown;
+  created_at: string;
+  cached?: boolean;
+}
+
+export interface ImeiQuota {
+  monthlyIncluded: number;
+  usedPeriod: number;
+  monthlyRemaining: number;
+  extraBalance: number;
+  available: number;
+  periodEnd: string;
+}
+
+export const imeiChecksService = {
+  async settings() {
+    return (
+      await apiFetch<ApiEnvelope<{ configured: boolean; findMy: boolean; dailyLimit: number; quota: ImeiQuota }>>(
+        '/apple/imei-checks/settings',
+      )
+    ).data;
+  },
+  async history() {
+    return (await apiFetch<ApiEnvelope<ImeiCheck[]>>('/apple/imei-checks')).data;
+  },
+  async check(imei: string, apple = false) {
+    return (await apiFetch<ApiEnvelope<ImeiCheck>>('/apple/imei-checks', json('POST', { imei, apple }))).data;
+  },
+};

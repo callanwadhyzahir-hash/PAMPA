@@ -1,4 +1,15 @@
-import { Body, Controller, Get, Patch } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Patch,
+  Post,
+  UploadedFile,
+  UseFilters,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiCookieAuth,
   ApiConflictResponse,
@@ -13,7 +24,9 @@ import {
 import { CurrentSecurityContext } from '../../auth/decorators/current-security-context.decorator';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
 import type { SecurityContext } from '../../auth/types/security-context';
+import { ProductImageUploadExceptionFilter } from '../../catalog/products/images/product-image-upload.filter';
 import { CompaniesService } from './companies.service';
+import { CompanyLogoService } from './company-logo.service';
 import { COMPANY_PERMISSIONS } from './company.permissions';
 import { UpdateCompanyDto } from './dto/update-company.dto';
 
@@ -21,7 +34,29 @@ import { UpdateCompanyDto } from './dto/update-company.dto';
 @ApiCookieAuth('pampa_access')
 @Controller('companies')
 export class CompaniesController {
-  constructor(private readonly companiesService: CompaniesService) {}
+  constructor(
+    private readonly companiesService: CompaniesService,
+    private readonly logos: CompanyLogoService,
+  ) {}
+
+  @Post('current/logo')
+  @RequirePermissions(COMPANY_PERMISSIONS.update)
+  @UseFilters(ProductImageUploadExceptionFilter)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }),
+  )
+  uploadLogo(
+    @CurrentSecurityContext() securityContext: SecurityContext,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    return this.logos.upload(securityContext, file);
+  }
+
+  @Delete('current/logo')
+  @RequirePermissions(COMPANY_PERMISSIONS.update)
+  removeLogo(@CurrentSecurityContext() securityContext: SecurityContext) {
+    return this.logos.remove(securityContext);
+  }
 
   @Get('current')
   @RequirePermissions(COMPANY_PERMISSIONS.read)

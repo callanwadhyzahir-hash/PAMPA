@@ -9,6 +9,7 @@ export interface RepairShop {
   name: string;
   phone: string | null;
   tax_id: string;
+  logo_url: string | null;
 }
 
 /**
@@ -58,9 +59,80 @@ export function RepairLabel({ order }: { order: RepairOrderDetail }) {
   );
 }
 
-const RESULT_MARK = { OK: '✔', FAIL: '✘', NA: '—' } as const;
+type CheckItem = ReturnType<typeof orderChecks>[number];
 
-/** One A4: receipt to sign plus the device label in the bottom-left corner. */
+/** Condition at intake in a few lines: the same text goes on both copies. */
+function IntakeCondition({ order, vertical }: { order: RepairOrderDetail; vertical: BusinessVertical | undefined }) {
+  const checklist = order.intake_checklist ?? {};
+  // Whether it turns on is said first, apart from the functional test.
+  const checks = orderChecks(vertical, checklist).filter((item) => item.key !== 'enciende');
+  const powersOn = readCheck(checklist.enciende);
+  const labels = (result: CheckItem['result']) => checks.filter((item) => item.result === result).map((item) => item.label).join(', ');
+  const failing = labels('FAIL');
+  const working = labels('OK');
+  const untested = labels('NA');
+  const physical = PHYSICAL_CONDITIONS.filter((item) => checklist[`fis_${item.key}`] === true).map((item) => item.label);
+  const observations = typeof checklist.observaciones === 'string' ? checklist.observaciones : null;
+  return (
+    <div className="text-[10px] leading-[1.3]">
+      <p className="font-semibold">
+        Estado al ingresar{powersOn ? `: ${powersOn === 'OK' ? 'enciende' : 'NO enciende'}` : ''}
+        {checklist.cuentaVinculada === true ? ` · ${vertical === 'APPLE' ? 'iCloud activo' : 'cuenta Google activa'}` : ''}
+      </p>
+      {failing || working ? (
+        <p className="line-clamp-3">
+          {[failing && `No funciona: ${failing}`, working && `Funciona: ${working}`, untested && `Sin probar: ${untested}`].filter(Boolean).join(' · ')}
+        </p>
+      ) : (
+        <p>Las funciones del equipo no se probaron al recibirlo.</p>
+      )}
+      {physical.length || observations ? (
+        <p className="line-clamp-2">
+          <span className="font-semibold">Estado físico: </span>{[...physical, observations].filter(Boolean).join('. ')}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function CopyHeader({ order, shop, copy }: { order: RepairOrderDetail; shop: RepairShop | null; copy: string }) {
+  return (
+    <div className="flex shrink-0 items-start justify-between gap-[4mm] border-b border-gray-400 pb-[1.5mm]">
+      <div className="min-w-0">
+        <p className="truncate text-[17px] font-bold leading-tight">{shop?.name ?? 'Servicio técnico'}</p>
+        <p className="truncate text-[10px] text-gray-600">
+          {[shop?.tax_id ? `CUIT ${shop.tax_id}` : null, shop?.phone, order.branch?.name].filter(Boolean).join(' · ')}
+        </p>
+        <p className="text-[10px] font-semibold uppercase">{copy}</p>
+      </div>
+      <div className="shrink-0 text-right text-[10px] text-gray-600">
+        <p className="text-[15px] font-bold leading-tight text-gray-900">Orden {orderNumber(order.order_number)}</p>
+        <p>Ingreso: {formatDate(order.received_at, true)}</p>
+        {order.promised_at ? <p>Fecha estimada: {formatDate(order.promised_at)}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+function OrderRows({ rows }: { rows: Array<[string, string]> }) {
+  return (
+    <dl className="text-[11px] leading-[1.25]">
+      {rows.map(([label, value]) => (
+        <div key={label} className="flex gap-[2mm] border-b border-gray-200 py-[0.8mm]">
+          <dt className="w-[24mm] shrink-0 text-gray-600">{label}</dt>
+          <dd className="line-clamp-2 min-w-0 break-words">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/**
+ * One sheet cut in two halves: the customer's copy on top, and the shop's copy
+ * (signed by the customer, with the device label) below. Both have a fixed
+ * height adding up to 250 mm, so it fits A4 and Letter whatever margins the
+ * printer uses. The unlock code is only on the shop's half.
+ */
 export function RepairIntakeSheet({
   order,
   shop,
@@ -73,102 +145,73 @@ export function RepairIntakeSheet({
   /** Deposit agreed at intake and not charged yet. */
   agreedDeposit?: number;
 }) {
-  const checklist = order.intake_checklist ?? {};
-  // Whether it turns on has its own line above the functional test.
-  const checks = orderChecks(vertical, checklist).filter((item) => item.key !== 'enciende');
-  const tested = checks.some((item) => item.result === 'OK' || item.result === 'FAIL');
-  const powersOn = readCheck(checklist.enciende);
-  const physical = PHYSICAL_CONDITIONS.filter((item) => checklist[`fis_${item.key}`] === true).map((item) => item.label);
-  const observations = typeof checklist.observaciones === 'string' ? checklist.observaciones : null;
   const amount = order.final_amount ?? order.estimate_amount;
   const depositCharged = order.deposit_sale && order.deposit_sale.status !== 'CANCELLED';
-  const shopName = shop?.name ?? 'Servicio técnico';
   const rows: Array<[string, string]> = [
     ['Cliente', `${order.customer_name}${order.customer_phone ? ` · ${order.customer_phone}` : ''}`],
     ['Equipo', `${deviceLabel(order)}${order.device_color ? ` · ${order.device_color}` : ''}${order.imei ? ` · IMEI ${order.imei}` : ''}`],
     ['Falla reportada', order.reported_issue],
-    ['Accesorios entregados', order.accessories ?? 'Ninguno'],
+    ['Accesorios', order.accessories ?? 'Ninguno'],
     ['Presupuesto', order.is_warranty ? 'Garantía (sin cargo)' : amount ? ars(amount) : 'A confirmar tras el diagnóstico'],
   ];
   if (depositCharged) rows.push(['Seña abonada', ars(order.deposit_amount)]);
   else if (agreedDeposit && agreedDeposit > 0) rows.push(['Seña acordada', ars(agreedDeposit)]);
 
   return (
-    <div className="repair-sheet flex min-h-[279mm] flex-col text-[12px] leading-snug">
-      <div className="flex items-start justify-between border-b border-gray-400 pb-3">
-        <div>
-          <p className="text-xl font-bold">{shopName}</p>
-          <p className="text-gray-600">
-            {[shop?.tax_id ? `CUIT ${shop.tax_id}` : null, shop?.phone, order.branch?.name].filter(Boolean).join(' · ')}
-          </p>
-        </div>
-        <div className="text-right">
-          <p className="text-base font-bold">Orden {orderNumber(order.order_number)}</p>
-          <p className="text-gray-600">Ingreso: {formatDate(order.received_at, true)}</p>
-          {order.promised_at ? <p className="text-gray-600">Fecha estimada: {formatDate(order.promised_at)}</p> : null}
-        </div>
-      </div>
-
-      <table className="mt-3 w-full text-left">
-        <tbody>
-          {rows.map(([label, value]) => (
-            <tr key={label} className="border-b border-gray-200 align-top">
-              <th className="w-[42mm] py-1.5 font-medium text-gray-600">{label}</th>
-              <td className="break-words py-1.5">{value}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-
-      <p className="mt-3 font-semibold">
-        Estado al ingresar{powersOn ? `: ${powersOn === 'OK' ? 'enciende' : 'NO enciende'}` : ''}
-        {checklist.cuentaVinculada === true ? ` · ${vertical === 'APPLE' ? 'iCloud activo' : 'cuenta Google activa'}` : ''}
-      </p>
-      {tested ? (
-        <>
-          <div className="mt-1 grid grid-cols-4 gap-x-2 gap-y-0.5 text-[11px]">
-            {checks.map((item) => (
-              <span key={item.key}>{item.result ? RESULT_MARK[item.result] : '☐'} {item.label}</span>
-            ))}
-          </div>
-          <p className="mt-0.5 text-[10px] text-gray-500">✔ funciona · ✘ falla · — sin probar</p>
-        </>
-      ) : (
-        <p className="text-[11px]">Las funciones del equipo no se probaron al recibirlo.</p>
-      )}
-      {physical.length || observations ? (
-        <p className="mt-1 text-[11px]">
-          <span className="font-semibold">Estado físico: </span>{[...physical, observations].filter(Boolean).join('. ')}
-        </p>
-      ) : null}
-
-      <div className="mt-3 flex items-center gap-3 rounded border border-gray-400 p-2">
-        <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[18mm] shrink-0 [&_svg]:size-full" />
-        <div className="min-w-0 text-[11px]">
-          <p className="font-semibold">Seguí tu reparación online</p>
-          <p className="break-all font-mono text-[10px]">{trackingUrl(order.tracking_token)}</p>
-        </div>
-      </div>
-
-      <div className="mt-auto flex break-inside-avoid items-stretch pt-5">
-        <div className="relative shrink-0 border-r-2 border-t-2 border-dashed border-gray-500 pr-[2mm] pt-[2mm]">
-          <span className="absolute -top-[2.2mm] left-[4mm] bg-white px-1 text-[13px] leading-none" aria-hidden>✂</span>
-          <RepairLabel order={order} />
-        </div>
-        <div className="flex min-w-0 flex-1 flex-col pl-[5mm]">
-          <div className="space-y-1 text-[9.5px] leading-[1.3] text-gray-700">
+    <div className="repair-sheet text-gray-900">
+      <section className="flex h-[122mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
+        <CopyHeader order={order} shop={shop} copy="Copia para el cliente" />
+        <OrderRows rows={rows} />
+        <IntakeCondition order={order} vertical={vertical} />
+        <div className="mt-auto flex items-stretch gap-[5mm]">
+          <div className="min-w-0 flex-1 space-y-[0.6mm] text-[8.5px] leading-[1.25] text-gray-700">
             <p>1. El presupuesto puede variar tras el diagnóstico; no se realizará ningún trabajo adicional sin tu aprobación. La seña no es reembolsable si el repuesto ya fue encargado.</p>
             <p>2. La reparación tiene {order.warranty_days} días de garantía sobre el trabajo y los repuestos colocados. No cubre golpes, humedad, pantallas rotas ni equipos abiertos por terceros.</p>
             <p>3. No nos responsabilizamos por la información almacenada: hacé una copia de seguridad. Si hay que restaurar el equipo, vas a necesitar la contraseña de tu cuenta {vertical === 'APPLE' ? 'de iCloud' : 'de Google'}.</p>
             <p>4. Equipos con humedad o que ingresan sin encender pueden presentar fallas no detectables al recibirlos.</p>
             <p>5. Solo se entregan accesorios declarados en esta orden. Los equipos no retirados dentro de los 90 días de avisado se considerarán abandonados conforme a la normativa vigente.</p>
           </div>
-          <div className="mt-auto grid grid-cols-2 items-end gap-[6mm] text-center text-[11px]">
-            <p className="pb-1 text-sm font-bold">{shopName}</p>
-            <p className="border-t border-gray-500 pt-1 text-gray-600">Firma y aclaración del cliente</p>
+          <div className="flex w-[60mm] shrink-0 flex-col justify-between gap-[2mm]">
+            <div className="flex items-center gap-[2mm]">
+              <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[18mm] shrink-0 [&_svg]:size-full" />
+              <p className="text-[10px] font-semibold leading-tight">Escaneá y seguí tu reparación online</p>
+            </div>
+            <div className="text-center">
+              <div className="flex h-[16mm] items-end justify-center pb-[1mm]">
+                {shop?.logo_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={shop.logo_url} alt={shop.name} className="max-h-full max-w-full object-contain" />
+                ) : (
+                  <p className="text-sm font-bold">{shop?.name}</p>
+                )}
+              </div>
+              <p className="border-t border-gray-500 pt-[0.5mm] text-[10px] text-gray-600">Firma del servicio técnico</p>
+            </div>
           </div>
         </div>
+      </section>
+
+      <div className="relative flex h-[6mm] items-center" aria-hidden>
+        <div className="w-full border-t-2 border-dashed border-gray-500" />
+        <span className="absolute left-[4mm] bg-white px-1 text-[13px] leading-none">✂</span>
       </div>
+
+      <section className="flex h-[122mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
+        <CopyHeader order={order} shop={shop} copy="Copia para el local" />
+        <IntakeCondition order={order} vertical={vertical} />
+        <div className="mt-auto flex items-stretch">
+          <div className="shrink-0 border-y-2 border-r-2 border-dashed border-gray-500 py-[2mm] pr-[2mm]">
+            <RepairLabel order={order} />
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col justify-between pl-[5mm]">
+            <OrderRows rows={rows} />
+            <div className="text-center text-[10px] text-gray-600">
+              <p className="border-t border-gray-500 pt-[0.5mm]">Firma y aclaración del cliente</p>
+              <p className="text-[8.5px]">Acepto las condiciones detalladas en la copia del cliente.</p>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

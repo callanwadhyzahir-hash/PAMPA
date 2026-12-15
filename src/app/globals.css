@@ -375,8 +375,8 @@ h1.font-semibold, h2.font-semibold, h3.font-semibold,
   }
 }
 
-/* Repair intake: one A4 with the receipt and, in the bottom-left corner, the
-   label to cut out. The page margin is part of the label's size. */
+/* Repair intake: one sheet cut in two halves (customer's copy, shop's copy).
+   The label is in the bottom-left corner; the page margin is part of its size. */
 @page repair-intake { size: A4 portrait; margin: 8mm; }
 .repair-sheet { page: repair-intake; }
 

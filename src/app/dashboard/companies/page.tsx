@@ -7,6 +7,7 @@ import { CompanyTypeSelect } from '@/components/domain/master-data/CompanyTypeSe
 import { CurrencySelect } from '@/components/domain/master-data/CurrencySelect';
 import { TaxConditionSelect } from '@/components/domain/master-data/TaxConditionSelect';
 import { BusinessProfileCard } from '@/components/apple/business-profile-card';
+import { CompanyLogoCard } from '@/components/domain/company/company-logo-card';
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
 import {
@@ -52,7 +53,6 @@ export default function CurrentCompanyPage() {
           email: current.email ?? '',
           phone: current.phone ?? '',
           website: current.website ?? '',
-          logoUrl: current.logo_url ?? '',
         });
       })
       .catch((reason: unknown) => {
@@ -258,6 +258,7 @@ export default function CurrentCompanyPage() {
           </form>
         </CardContent>
       </Card>
+      {company ? <CompanyLogoCard logoUrl={company.logo_url} canUpdate={canUpdate} onChange={setCompany} /> : null}
       {user ? <BusinessProfileCard user={user} canUpdate={canUpdate} /> : null}
     </main>
   );

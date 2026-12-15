@@ -88,6 +88,15 @@ function whatsappText(order: RepairOrderDetail, shop: string): string {
 
 const RESULT_TONE: Record<CheckResult, string> = { OK: 'text-success', FAIL: 'text-destructive', NA: 'text-muted-foreground' };
 
+function preloadImage(src: string) {
+  return new Promise<void>((resolve) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => resolve();
+    image.src = src;
+  });
+}
+
 function RepairDetailPage() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
@@ -96,7 +105,7 @@ function RepairDetailPage() {
   const vertical = user?.company.businessVertical;
   const warehouses = useWarehouses();
   const [order, setOrder] = useState<RepairOrderDetail | null>(null);
-  const [shop, setShop] = useState<{ name: string; phone: string | null; tax_id: string } | null>(null);
+  const [shop, setShop] = useState<{ name: string; phone: string | null; tax_id: string; logo_url: string | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -144,7 +153,15 @@ function RepairDetailPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    companiesService.getCurrent().then(setShop).catch(() => setShop(null)).finally(() => setShopReady(true));
+    companiesService
+      .getCurrent()
+      .then(async (company) => {
+        setShop(company);
+        // The logo must be loaded before printing, but a slow one can't block it.
+        if (company.logo_url) await Promise.race([preloadImage(company.logo_url), new Promise((resolve) => window.setTimeout(resolve, 4000))]);
+      })
+      .catch(() => setShop(null))
+      .finally(() => setShopReady(true));
     return () => window.clearTimeout(timer);
   }, [load]);
 
@@ -347,7 +364,7 @@ function RepairDetailPage() {
             <p className="font-semibold text-success">Equipo ingresado: {orderNumber(order.order_number)}</p>
             <p className="text-sm">
               {printOnLoad
-                ? 'La orden ya quedó guardada. Hacé firmar la hoja, recortá la etiqueta de la esquina y pegala en el equipo.'
+                ? 'La orden ya quedó guardada. Cortá la hoja al medio: la mitad de arriba es para el cliente. La de abajo la firma el cliente y queda en el local, con la etiqueta para pegar en el equipo.'
                 : 'La orden ya quedó guardada. Si este dispositivo no tiene impresora, abrila desde Servicio técnico en la computadora y tocá “Comprobante + etiqueta”.'}
             </p>
           </div>

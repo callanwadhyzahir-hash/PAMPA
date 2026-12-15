@@ -15,4 +15,12 @@ export const companiesService = {
       })
     ).data;
   },
+  async uploadLogo(file: File) {
+    const body = new FormData();
+    body.append('file', file);
+    return (await apiFetch<ApiResponse<Company>>('/companies/current/logo', { method: 'POST', body })).data;
+  },
+  async removeLogo() {
+    return (await apiFetch<ApiResponse<Company>>('/companies/current/logo', { method: 'DELETE' })).data;
+  },
 };

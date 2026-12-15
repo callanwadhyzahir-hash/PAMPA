@@ -70,6 +70,15 @@ export class CompanyRepository {
     });
   }
 
+  async setLogo(companyId: string, logoUrl: string | null) {
+    const result = await this.prisma.company.updateMany({
+      where: { id: companyId, is_active: true },
+      data: { logo_url: logoUrl },
+    });
+    if (result.count !== 1) return null;
+    return this.findCurrent(companyId);
+  }
+
   async updateCurrent(companyId: string, updateCompanyDto: UpdateCompanyDto) {
     const result = await this.prisma.company.updateMany({
       where: {

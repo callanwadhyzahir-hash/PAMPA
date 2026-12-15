@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { SecurityContext } from '../../auth/types/security-context';
 import { CompaniesController } from './companies.controller';
 import { CompaniesService } from './companies.service';
+import { CompanyLogoService } from './company-logo.service';
 
 const securityContext: SecurityContext = {
   userId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
@@ -27,7 +28,10 @@ describe('CompaniesController', () => {
     jest.resetAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [CompaniesController],
-      providers: [{ provide: CompaniesService, useValue: service }],
+      providers: [
+        { provide: CompaniesService, useValue: service },
+        { provide: CompanyLogoService, useValue: {} },
+      ],
     }).compile();
 
     controller = module.get(CompaniesController);

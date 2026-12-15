@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 
+import { AgentsModule } from '../agents/agents.module';
 import { SalesModule } from '../commercial/sales/sales.module';
 import { ProductImageProcessorService } from '../catalog/products/images/product-image-processor.service';
 import { ProductImageStorageService } from '../catalog/products/images/product-image-storage.service';
@@ -24,7 +25,7 @@ import { WarrantiesService } from './warranties/warranties.service';
 
 /** iPhone / Apple vertical: IMEI stock, USD rates, trade-ins, repairs, warranties. */
 @Module({
-  imports: [SalesModule, StockModule],
+  imports: [AgentsModule, SalesModule, StockModule],
   controllers: [
     AppleController,
     DevicesController,

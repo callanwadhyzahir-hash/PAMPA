@@ -52,10 +52,36 @@ export const ANDROID_BRANDS: Record<string, string[]> = {
 
 export const ANDROID_BRAND_NAMES = Object.keys(ANDROID_BRANDS);
 
-export function modelSuggestions(vertical: BusinessVertical | undefined, brand: string): string[] {
-  if (vertical === 'APPLE' && !brand) return APPLE_MODELS;
-  if (brand === 'Apple') return APPLE_MODELS;
-  return ANDROID_BRANDS[brand] ?? [];
+/** Every known device as one line ("Samsung Galaxy A54"), for a single search field. */
+export function deviceSuggestions(vertical: BusinessVertical | undefined): string[] {
+  const android = Object.entries(ANDROID_BRANDS).flatMap(([brand, models]) =>
+    models.map((model) => deviceLabel({ device_brand: brand, device_model: model })),
+  );
+  return vertical === 'APPLE' ? [...APPLE_MODELS, ...android] : [...android, ...APPLE_MODELS];
+}
+
+/**
+ * Splits what the clerk typed into brand + model. "Samsung A54", "Galaxy A54"
+ * and "A54" are all accepted; an unknown device keeps the text as the model.
+ */
+export function splitDevice(text: string): { brand?: string; model: string } {
+  const value = text.replace(/\s+/g, ' ').trim();
+  const lower = value.toLowerCase();
+  if (/^(apple|iphone|ipad)\b/.test(lower)) {
+    return { brand: 'Apple', model: value.replace(/^apple\s+/i, '') };
+  }
+  const brand = ANDROID_BRAND_NAMES.find((name) => lower.startsWith(`${name.toLowerCase()} `));
+  if (brand) {
+    const typed = value.slice(brand.length).trim();
+    const known = ANDROID_BRANDS[brand].find((model) => ` ${model.toLowerCase()}`.endsWith(` ${typed.toLowerCase()}`));
+    return { brand, model: known ?? typed };
+  }
+  const matches = Object.entries(ANDROID_BRANDS).flatMap(([name, models]) =>
+    models
+      .filter((model) => model.toLowerCase() === lower || model.toLowerCase().endsWith(` ${lower}`))
+      .map((model) => ({ brand: name, model })),
+  );
+  return matches.length === 1 ? matches[0] : { model: value };
 }
 
 /** "Samsung" + "Galaxy A54" → "Samsung Galaxy A54" (no duplicated brand). */

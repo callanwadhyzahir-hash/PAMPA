@@ -60,10 +60,10 @@ export function Kpi({ label, value, detail, tone }: { label: string; value: stri
  * Printable document portaled onto <body>. Reuses the #sale-receipt-print
  * print rule in globals.css, so window.print() outputs only this sheet.
  */
-export function PrintSheet({ children }: { children: ReactNode }) {
+export function PrintSheet({ children, className = 'p-8' }: { children: ReactNode; className?: string }) {
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <div id="sale-receipt-print" className="hidden bg-white p-8 text-[13px] leading-relaxed text-gray-900 print:block">
+    <div id="sale-receipt-print" className={cn('hidden bg-white text-[13px] leading-relaxed text-gray-900 print:block', className)}>
       {children}
     </div>,
     document.body,

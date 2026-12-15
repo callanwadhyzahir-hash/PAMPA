@@ -90,12 +90,15 @@ export class WhatsappClient {
     name: string,
     languageCode: string,
     bodyParameters: string[],
+    /** Echoed back in this message's delivery statuses. */
+    callbackData?: string,
   ) {
     await this.post(accessToken, `${phoneNumberId}/messages`, {
       messaging_product: 'whatsapp',
       recipient_type: 'individual',
       to: toWhatsappRecipient(waId),
       type: 'template',
+      ...(callbackData ? { biz_opaque_callback_data: callbackData } : {}),
       template: {
         name,
         language: { code: languageCode },

@@ -1,7 +1,7 @@
 'use client';
 
 import { PartRequestsCard } from '@/components/repairs/part-requests-card';
-import { Suspense, useCallback, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -17,6 +17,7 @@ import {
   MessageCircle,
   Package,
   PiggyBank,
+  Plus,
   Printer,
   Receipt,
   Tag,
@@ -28,8 +29,8 @@ import { Field, Kpi, Notice, PrintSheet, errorMessage, selectClass } from '@/com
 import { useWarehouses } from '@/components/apple/hooks';
 import { PageContainer } from '@/components/layout/page-container';
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
-import { QrImage } from '@/components/barcode/qr-image';
 import { PatternView } from '@/components/repairs/pattern-lock';
+import { RepairIntakeSheet, RepairLabel } from '@/components/repairs/repair-print';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,7 +52,6 @@ import {
   CHECK_RESULT_LABELS,
   LOCK_LABELS,
   PHYSICAL_CONDITIONS,
-  benchUrl,
   deviceLabel,
   orderChecks,
   readCheck,
@@ -87,7 +87,6 @@ function whatsappText(order: RepairOrderDetail, shop: string): string {
 }
 
 const RESULT_TONE: Record<CheckResult, string> = { OK: 'text-success', FAIL: 'text-destructive', NA: 'text-muted-foreground' };
-const RESULT_MARK: Record<CheckResult, string> = { OK: '✔', FAIL: '✘', NA: '—' };
 
 function RepairDetailPage() {
   const params = useParams<{ id: string }>();
@@ -101,11 +100,12 @@ function RepairDetailPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(
-    searchParams.get('created')
-      ? `Orden creada. Imprimí el comprobante para que lo firme el cliente y pegale la etiqueta al equipo.${searchParams.get('deposit') ? ' Cobrá la seña desde “Cobro”.' : ''}`
-      : null,
-  );
+  const [notice, setNotice] = useState<string | null>(null);
+  // Fresh from the intake form: print on its own and show the counter panel.
+  const [justCreated] = useState(() => searchParams.get('created') === '1');
+  const [agreedDeposit] = useState(() => searchParams.get('deposit') ?? '');
+  const [shopReady, setShopReady] = useState(false);
+  const autoPrinted = useRef(false);
   const [note, setNote] = useState('');
   const [noteVisible, setNoteVisible] = useState(false);
   const [edit, setEdit] = useState({ diagnosis: '', estimateAmount: '', finalAmount: '', technicianName: '', promisedAt: '' });
@@ -143,9 +143,34 @@ function RepairDetailPage() {
 
   useEffect(() => {
     const timer = window.setTimeout(() => void load(), 0);
-    companiesService.getCurrent().then(setShop).catch(() => setShop(null));
+    companiesService.getCurrent().then(setShop).catch(() => setShop(null)).finally(() => setShopReady(true));
     return () => window.clearTimeout(timer);
   }, [load]);
+
+  const ready = Boolean(order) && shopReady;
+  useEffect(() => {
+    if (!justCreated || !ready || autoPrinted.current) return;
+    // Short wait so both QR codes are drawn before the print dialog opens.
+    const timer = window.setTimeout(() => {
+      autoPrinted.current = true;
+      // A refresh must not print again.
+      window.history.replaceState(null, '', window.location.pathname);
+      window.print();
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [justCreated, ready]);
+
+  // WhatsApp confirms (or rejects) the delivery a few seconds later.
+  useEffect(() => {
+    if (!justCreated) return;
+    const timer = window.setTimeout(() => {
+      repairsService
+        .get(params.id)
+        .then((next) => setOrder((current) => (current ? { ...current, tracking_notice: next.tracking_notice, repair_order_event: next.repair_order_event } : next)))
+        .catch(() => undefined);
+    }, 8000);
+    return () => window.clearTimeout(timer);
+  }, [justCreated, params.id]);
 
   useEffect(() => {
     const term = partSearch.trim();
@@ -270,8 +295,6 @@ function RepairDetailPage() {
   const depositActive = order.deposit_sale && order.deposit_sale.status !== 'CANCELLED' ? order.deposit_sale : null;
   const finalSale = order.sale && order.sale.status !== 'CANCELLED' ? order.sale : null;
   const owed = order.balance ?? amount;
-  const lockText =
-    order.lock_type === 'NONE' ? (legacyCode ? `Código: ${legacyCode}` : 'Sin bloqueo') : order.lock_type === 'PATTERN' ? 'Patrón' : `${LOCK_LABELS[order.lock_type]}: ${order.lock_code}`;
 
   return (
     <PageContainer className="space-y-6">
@@ -309,14 +332,49 @@ function RepairDetailPage() {
             <ExternalLink className="size-4" />
           </Button>
           <Button variant="outline" onClick={() => print('receipt')}>
-            <Printer className="size-4" /> Comprobante
+            <Printer className="size-4" /> Comprobante + etiqueta
           </Button>
           <Button variant="outline" onClick={() => print('label')}>
-            <Tag className="size-4" /> Etiqueta
+            <Tag className="size-4" /> Solo etiqueta
           </Button>
         </div>
       </div>
 
+      {justCreated ? (
+        <section className="space-y-3 rounded-sm border border-success/40 bg-success-bg p-4" aria-label="Equipo ingresado">
+          <div>
+            <p className="font-semibold text-success">Equipo ingresado: {orderNumber(order.order_number)}</p>
+            <p className="text-sm">Hacé firmar la hoja, recortá la etiqueta de la esquina y pegala en el equipo.</p>
+          </div>
+          <p className="text-sm" role="status">
+            {order.tracking_notice === 'SENT'
+              ? `✔ Le mandamos el link de seguimiento a ${order.customer_phone}.`
+              : !wa
+                ? 'Sin WhatsApp cargado: el cliente puede escanear el QR del comprobante.'
+                : order.tracking_notice === 'FAILED'
+                  ? 'WhatsApp no pudo entregar el link. Revisá el número o mandalo con el botón.'
+                  : 'Falta mandarle el link de seguimiento al cliente.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {wa && order.tracking_notice !== 'SENT' ? (
+              <Button variant="lime" nativeButton={false} render={<a href={wa} target="_blank" rel="noreferrer" />}>
+                <MessageCircle className="size-4" /> Mandar link por WhatsApp
+              </Button>
+            ) : null}
+            {Number(agreedDeposit) > 0 && !depositActive && canCharge && canManage ? (
+              <Button variant="lime" disabled={saving} onClick={chargeDeposit}>
+                <PiggyBank className="size-4" /> Cobrar seña {ars(depositInput)}
+              </Button>
+            ) : null}
+            <Button variant="outline" onClick={() => print('receipt')}>
+              <Printer className="size-4" /> Imprimir de nuevo
+            </Button>
+            <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/repairs/new" />}>
+              <Plus className="size-4" /> Ingresar otro equipo
+            </Button>
+          </div>
+        </section>
+      ) : null}
       {notice ? <Notice tone="success">{notice}</Notice> : null}
       {error ? <Notice>{error}</Notice> : null}
       {order.approval_status === 'REJECTED' && !closed ? (
@@ -578,87 +636,11 @@ function RepairDetailPage() {
         </div>
       </div>
 
-      <PrintSheet>
+      <PrintSheet className={printMode === 'label' ? 'p-8' : ''}>
         {printMode === 'label' ? (
-          <div className="w-[62mm] space-y-1 border border-black p-2 text-[11px] leading-tight">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-base font-bold">{orderNumber(order.order_number)}{order.priority === 'URGENT' ? ' · URGENTE' : ''}</p>
-                <p className="text-[9px] uppercase tracking-wide">Escaneá para ver la ficha</p>
-              </div>
-              <QrImage value={benchUrl(order.id)} label="QR de la ficha técnica" className="size-[20mm] shrink-0 [&_svg]:size-full" />
-            </div>
-            <p className="font-semibold">{order.customer_name}{order.customer_phone ? ` · ${order.customer_phone}` : ''}</p>
-            <p>{device}{order.device_color ? ` · ${order.device_color}` : ''}</p>
-            <p className="line-clamp-2">{order.reported_issue}</p>
-            <p>Ingreso {formatDate(order.received_at)}{order.promised_at ? ` · Entrega ${formatDate(order.promised_at)}` : ''}</p>
-            <div className="flex items-center gap-2 border-t border-black pt-1">
-              <span className="font-semibold">{lockText}</span>
-              {order.lock_type === 'PATTERN' ? <PatternView value={order.lock_code} className="size-16" /> : null}
-            </div>
-          </div>
+          <div className="inline-block border-2 border-dashed border-gray-500 p-[4mm]"><RepairLabel order={order} /></div>
         ) : (
-          <>
-            <div className="flex items-start justify-between border-b border-gray-300 pb-4">
-              <div>
-                <p className="text-lg font-semibold">{shop?.name ?? 'Servicio técnico'}</p>
-                {shop?.tax_id ? <p className="text-gray-600">CUIT {shop.tax_id}</p> : null}
-                {shop?.phone ? <p className="text-gray-600">{shop.phone}</p> : null}
-                {order.branch ? <p className="text-gray-600">{order.branch.name}</p> : null}
-              </div>
-              <div className="text-right">
-                <p className="text-base font-semibold">Orden de servicio {orderNumber(order.order_number)}</p>
-                <p className="text-gray-600">Ingreso: {formatDate(order.received_at, true)}</p>
-                {order.promised_at ? <p className="text-gray-600">Fecha estimada: {formatDate(order.promised_at)}</p> : null}
-              </div>
-            </div>
-            <table className="mt-4 w-full text-left">
-              <tbody>
-                {[
-                  ['Cliente', `${order.customer_name}${order.customer_phone ? ` · ${order.customer_phone}` : ''}`],
-                  ['Equipo', `${device}${order.device_color ? ` · ${order.device_color}` : ''}`],
-                  ['IMEI / serie', order.imei ?? '—'],
-                  ['Falla reportada', order.reported_issue],
-                  ['Accesorios entregados', order.accessories ?? 'Ninguno'],
-                  ['Presupuesto', order.is_warranty ? 'Garantía (sin cargo)' : amount ? ars(amount) : 'A confirmar tras el diagnóstico'],
-                  ...(depositActive ? [['Seña abonada', ars(order.deposit_amount)]] : []),
-                ].map(([label, value]) => (
-                  <tr key={label} className="border-b border-gray-200">
-                    <th className="w-1/3 py-1.5 font-medium text-gray-600">{label}</th>
-                    <td className="py-1.5">{value}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="mt-4 font-medium">
-              Estado del equipo al ingresar{powersOn ? ` · ${powersOn === 'OK' ? 'enciende' : 'NO enciende'}` : ''}
-              {checklist.cuentaVinculada === true ? ` · ${vertical === 'APPLE' ? 'iCloud' : 'cuenta Google'} activa` : ''}
-            </p>
-            <div className="mt-1 grid grid-cols-3 gap-1 text-xs">
-              {checks.map((item) => (
-                <span key={item.key}>{item.result ? RESULT_MARK[item.result] : '☐'} {item.label}</span>
-              ))}
-            </div>
-            <p className="mt-1 text-[10px] text-gray-500">✔ funciona · ✘ falla · — no se pudo probar</p>
-            {physical.length || observations ? (
-              <p className="mt-2 text-xs"><span className="font-medium">Estado físico: </span>{[...physical.map((item) => item.label), observations].filter(Boolean).join('. ')}</p>
-            ) : null}
-            <div className="mt-4 rounded border border-gray-300 p-3 text-xs">
-              <p>Seguí el estado de tu reparación y aprobá el presupuesto online:</p>
-              <p className="font-mono font-semibold">{trackingUrl(order.tracking_token)}</p>
-            </div>
-            <div className="mt-4 space-y-1 text-[11px] text-gray-600">
-              <p>1. El presupuesto puede variar tras el diagnóstico; no se realizará ningún trabajo adicional sin tu aprobación. La seña no es reembolsable si el repuesto ya fue encargado.</p>
-              <p>2. La reparación tiene {order.warranty_days} días de garantía sobre el trabajo y los repuestos colocados. No cubre golpes, humedad, pantallas rotas ni equipos abiertos por terceros.</p>
-              <p>3. No nos responsabilizamos por la información almacenada: hacé una copia de seguridad. Si hay que restaurar el equipo, vas a necesitar la contraseña de tu cuenta {vertical === 'APPLE' ? 'de iCloud' : 'de Google'}.</p>
-              <p>4. Equipos con humedad o que ingresan sin encender pueden presentar fallas no detectables al recibirlos.</p>
-              <p>5. Solo se entregan accesorios declarados en esta orden. Los equipos no retirados dentro de los 90 días de avisado se considerarán abandonados conforme a la normativa vigente.</p>
-            </div>
-            <div className="mt-12 grid grid-cols-2 gap-10 text-center text-xs text-gray-600">
-              <p className="border-t border-gray-400 pt-2">Firma del técnico</p>
-              <p className="border-t border-gray-400 pt-2">Firma y aclaración del cliente</p>
-            </div>
-          </>
+          <RepairIntakeSheet order={order} shop={shop} vertical={vertical} agreedDeposit={Number(agreedDeposit)} />
         )}
       </PrintSheet>
     </PageContainer>

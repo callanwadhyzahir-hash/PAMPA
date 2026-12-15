@@ -5,6 +5,7 @@ import { AgentEngineService } from '../agent-engine.service';
 import { AgentsRepository } from '../agents.repository';
 import { AgentAlertService } from './agent-alert.service';
 import { AgentDemoRouter } from './agent-demo-router';
+import { repairIdFromCallback } from './repair-notice.service';
 import { WhatsappCredentialsService } from './whatsapp-credentials.service';
 import { WhatsappClient } from './whatsapp.client';
 import { WhatsappConfigService } from './whatsapp.config';
@@ -32,6 +33,7 @@ export interface WhatsappWebhookPayload {
         statuses?: {
           id?: string;
           status?: string;
+          biz_opaque_callback_data?: string;
           errors?: { code?: number; title?: string }[];
         }[];
       };
@@ -53,12 +55,19 @@ const UNSUPPORTED_REPLY =
 const FAILURE_REPLY =
   'Perdón, tuve un problema para responderte. En un rato te escribe alguien del equipo.';
 
+interface FailedStatus {
+  messageId: string;
+  code?: number;
+  title?: string;
+  callbackData?: string;
+}
+
 /** Failed delivery receipts (status "failed"), without any message text. */
 export function extractFailedStatuses(
   payload: WhatsappWebhookPayload,
-): { messageId: string; code?: number; title?: string }[] {
+): FailedStatus[] {
   if (payload?.object !== 'whatsapp_business_account') return [];
-  const result: { messageId: string; code?: number; title?: string }[] = [];
+  const result: FailedStatus[] = [];
   for (const entry of payload.entry ?? []) {
     for (const change of entry.changes ?? []) {
       if (change.field !== 'messages') continue;
@@ -69,6 +78,9 @@ export function extractFailedStatuses(
           messageId: status.id,
           code: error?.code,
           title: error?.title,
+          ...(status.biz_opaque_callback_data
+            ? { callbackData: status.biz_opaque_callback_data }
+            : {}),
         });
       }
     }
@@ -185,6 +197,13 @@ export class WhatsappWebhookService {
       this.logger.warn(
         `WhatsApp delivery failed: code=${failed.code ?? '?'} ${failed.title ?? ''}`.trim(),
       );
+      const repairId = repairIdFromCallback(failed.callbackData);
+      if (!repairId) continue;
+      try {
+        await this.repository.recordRepairNoticeFailure(repairId);
+      } catch {
+        this.logger.error('Could not record a failed repair notice.');
+      }
     }
     for (const message of extractMessages(payload)) {
       try {

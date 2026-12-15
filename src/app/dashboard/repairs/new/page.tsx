@@ -1,9 +1,9 @@
 'use client';
 
-import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Ban, Check, LoaderCircle, UserRound, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, LoaderCircle, Printer, UserRound } from 'lucide-react';
 
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { SectionTitle } from '@/components/dashboard/section-title';
@@ -12,17 +12,16 @@ import { LoadingState } from '@/components/pampa-ui';
 import { PatternInput } from '@/components/repairs/pattern-lock';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { isValidImei } from '@/lib/apple';
 import {
   ACCESSORY_PICKS,
-  ANDROID_BRAND_NAMES,
   COMMON_ISSUES,
   LOCK_LABELS,
   PHYSICAL_CONDITIONS,
   checksFor,
-  modelSuggestions,
+  deviceSuggestions,
+  splitDevice,
   type CheckResult,
 } from '@/lib/repairs';
 import { cn } from '@/lib/utils';
@@ -35,11 +34,65 @@ function clientLabel(client: Client) {
   return client.business_name || [client.first_name, client.last_name].filter(Boolean).join(' ') || client.code;
 }
 
-const RESULT_STYLE: Record<CheckResult, string> = {
-  OK: 'border-success/50 bg-success-bg text-success',
-  FAIL: 'border-destructive/50 bg-destructive/10 text-destructive',
-  NA: 'border-border bg-secondary text-muted-foreground',
+/** A local number without area code can't receive WhatsApp. */
+function phoneProblem(phone: string): string | null {
+  if (!phone.trim() || phone.trim().startsWith('+')) return null;
+  const digits = phone.replace(/\D/g, '').replace(/^0/, '');
+  return digits.length < 10 ? 'Falta el código de área (ej. 11 2345 6789).' : null;
+}
+
+const pad = (value: number) => String(value).padStart(2, '0');
+
+function dayFromNow(days: number): string {
+  const date = new Date();
+  date.setDate(date.getDate() + days);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+const DUE_PICKS = [
+  { days: 0, label: 'Hoy' },
+  { days: 1, label: 'Mañana' },
+  { days: 3, label: '3 días' },
+  { days: 7, label: '1 semana' },
+];
+
+const CHIP_TONE = {
+  primary: 'border-primary bg-primary/15 text-primary',
+  danger: 'border-destructive/50 bg-destructive/10 text-destructive',
+  success: 'border-success/50 bg-success-bg text-success',
 };
+
+/** Big tap target: the on/off option used all over the intake form. */
+function Chip({ active, tone = 'primary', onClick, children }: { active: boolean; tone?: keyof typeof CHIP_TONE; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'min-h-9 rounded-full border px-3 py-1.5 text-sm transition-colors',
+        active ? cn(CHIP_TONE[tone], 'font-medium') : 'border-border text-muted-foreground hover:border-primary hover:text-foreground',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ChipGroup({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="space-y-1.5">
+      <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        {label}
+        {hint ? <span className="ml-1 font-normal normal-case tracking-normal">{hint}</span> : null}
+      </p>
+      <div className="flex flex-wrap gap-1.5">{children}</div>
+    </div>
+  );
+}
+
+const toggled = (items: string[], key: string) => (items.includes(key) ? items.filter((value) => value !== key) : [...items, key]);
+const splitList = (text: string) => text.split(',').map((item) => item.trim()).filter(Boolean);
 
 function NewRepairPage() {
   const router = useRouter();
@@ -48,6 +101,7 @@ function NewRepairPage() {
   const vertical = user?.company.businessVertical;
   const isApple = vertical === 'APPLE';
   const checks = checksFor(vertical);
+  const devices = useMemo(() => deviceSuggestions(vertical), [vertical]);
   const [branches, setBranches] = useState<BranchDetail[]>([]);
   const [clientSearch, setClientSearch] = useState('');
   const [clientResults, setClientResults] = useState<Client[]>([]);
@@ -57,8 +111,7 @@ function NewRepairPage() {
     customerName: '',
     customerPhone: '',
     customerEmail: '',
-    deviceBrand: '',
-    deviceModel: '',
+    device: '',
     imei: '',
     deviceColor: '',
     accessories: '',
@@ -77,17 +130,13 @@ function NewRepairPage() {
   });
   const [powersOn, setPowersOn] = useState<boolean | null>(null);
   const [accountLinked, setAccountLinked] = useState(false);
-  const [results, setResults] = useState<Record<string, CheckResult>>({});
-  const [physical, setPhysical] = useState<Record<string, boolean>>({});
+  const [failing, setFailing] = useState<string[]>([]);
+  const [restWorks, setRestWorks] = useState(false);
+  const [physical, setPhysical] = useState<string[]>([]);
+  const [showMore, setShowMore] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [key]: value }));
-
-  useEffect(() => {
-    if (!isApple) return;
-    const timer = window.setTimeout(() => setForm((current) => ({ ...current, deviceBrand: current.deviceBrand || 'Apple' })), 0);
-    return () => window.clearTimeout(timer);
-  }, [isApple]);
 
   useEffect(() => {
     branchesService
@@ -106,78 +155,94 @@ function NewRepairPage() {
     devicesService
       .get(id)
       .then((device) => {
+        const buyer = device.sale?.client;
         setDeviceId(device.id);
         setForm((current) => ({
           ...current,
-          deviceModel: [device.model, device.capacity].filter(Boolean).join(' '),
+          device: [device.model, device.capacity].filter(Boolean).join(' '),
           imei: device.imei ?? '',
           deviceColor: device.color ?? '',
+          ...(buyer
+            ? {
+                customerName: buyer.business_name || [buyer.first_name, buyer.last_name].filter(Boolean).join(' '),
+                customerPhone: buyer.phone ?? '',
+              }
+            : {}),
         }));
-        const buyer = device.sale?.client;
-        if (buyer) {
-          setForm((current) => ({
-            ...current,
-            customerName: buyer.business_name || [buyer.first_name, buyer.last_name].filter(Boolean).join(' '),
-            customerPhone: buyer.phone ?? '',
-          }));
-        }
       })
       .catch(() => undefined);
   }, [searchParams]);
 
+  // Typing the name or the phone also looks for a returning customer.
   useEffect(() => {
     const term = clientSearch.trim();
-    if (term.length < 2) {
-      const timer = window.setTimeout(() => setClientResults([]), 0);
-      return () => window.clearTimeout(timer);
-    }
-    const timer = window.setTimeout(() => {
-      clientsService.list(term).then((items) => setClientResults(items.slice(0, 6))).catch(() => setClientResults([]));
-    }, 250);
-    return () => window.clearTimeout(timer);
+    let active = true;
+    const timer = window.setTimeout(
+      () => {
+        if (term.length < 3) {
+          setClientResults([]);
+          return;
+        }
+        clientsService
+          .list(term)
+          .then((items) => {
+            if (active) setClientResults(items.slice(0, 4));
+          })
+          .catch(() => {
+            if (active) setClientResults([]);
+          });
+      },
+      term.length < 3 ? 0 : 250,
+    );
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [clientSearch]);
 
   const imeiDigits = form.imei.replace(/\D/g, '');
   const imeiError = imeiDigits && !isValidImei(imeiDigits) ? 'IMEI inválido: revisalo (marcá *#06#).' : null;
-  const models = modelSuggestions(vertical, form.deviceBrand);
-  const accessoryList = form.accessories.split(',').map((item) => item.trim()).filter(Boolean);
+  const phoneError = phoneProblem(form.customerPhone);
+  const issues = splitList(form.reportedIssue);
+  const accessories = splitList(form.accessories);
 
-  function markAll(result: CheckResult) {
-    setResults(Object.fromEntries(checks.map((item) => [item.key, result])));
-  }
-
-  function choosePowersOn(value: boolean) {
-    setPowersOn(value);
-    // A dead phone cannot be tested: everything goes as "sin probar".
-    if (!value) markAll('NA');
-  }
-
-  function toggleAccessory(item: string) {
-    const next = accessoryList.includes(item) ? accessoryList.filter((value) => value !== item) : [...accessoryList, item];
-    set('accessories', next.join(', '));
-  }
-
-  function addIssue(issue: string) {
-    set('reportedIssue', form.reportedIssue ? `${form.reportedIssue}, ${issue.toLowerCase()}` : issue);
+  function pickClient(item: Client) {
+    setClient(item);
+    setForm((current) => ({
+      ...current,
+      customerPhone: item.phone || current.customerPhone,
+      customerEmail: current.customerEmail || item.email || '',
+    }));
+    setClientSearch('');
+    setClientResults([]);
   }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!client && !form.customerName.trim()) return setError('Indicá el nombre del cliente.');
-    if (imeiError) return setError(imeiError);
-    if (powersOn === null) return setError('Indicá si el equipo enciende al recibirlo.');
+    if (saving) return;
+    const device = splitDevice(form.device);
+    if (!client && form.customerName.trim().length < 2) return setError('Falta el nombre del cliente.');
+    if (phoneError) return setError(`WhatsApp: ${phoneError}`);
+    if (device.model.length < 2) return setError('Falta el modelo del equipo.');
+    if (form.reportedIssue.trim().length < 3) return setError('Falta indicar qué le pasa al equipo.');
+    if (powersOn === null) return setError('Indicá si el equipo enciende.');
     if (form.lockType !== 'NONE' && !form.lockCode.trim()) {
       return setError(form.lockType === 'PATTERN' ? 'Dibujá el patrón de desbloqueo.' : 'Ingresá el código de desbloqueo.');
     }
     if (form.lockType === 'PATTERN' && form.lockCode.split('-').length < 4) return setError('El patrón debe unir al menos 4 puntos.');
+    if (imeiError) {
+      setShowMore(true);
+      return setError(imeiError);
+    }
     setSaving(true);
     setError(null);
-    const checklist: Record<string, boolean | string> = {
-      ...results,
-      enciende: powersOn ? 'OK' : 'FAIL',
-      cuentaVinculada: accountLinked,
-    };
-    for (const [key, value] of Object.entries(physical)) if (value) checklist[`fis_${key}`] = true;
+    const checklist: Record<string, boolean | string> = { enciende: powersOn ? 'OK' : 'FAIL', cuentaVinculada: accountLinked };
+    for (const item of checks) {
+      // Never claim something works unless the clerk said it was tested.
+      const result: CheckResult = failing.includes(item.key) ? 'FAIL' : restWorks && powersOn ? 'OK' : 'NA';
+      checklist[item.key] = result;
+    }
+    for (const key of physical) checklist[`fis_${key}`] = true;
     if (form.observations.trim()) checklist.observaciones = form.observations.trim();
     try {
       const created = await repairsService.create({
@@ -186,8 +251,8 @@ function NewRepairPage() {
         customerPhone: form.customerPhone.trim() || undefined,
         customerEmail: form.customerEmail.trim() || undefined,
         deviceId: deviceId ?? undefined,
-        deviceBrand: form.deviceBrand.trim() || undefined,
-        deviceModel: form.deviceModel.trim(),
+        deviceBrand: device.brand,
+        deviceModel: device.model,
         imei: imeiDigits || undefined,
         deviceColor: form.deviceColor.trim() || undefined,
         accessories: form.accessories.trim() || undefined,
@@ -197,7 +262,7 @@ function NewRepairPage() {
         lockCode: form.lockType === 'NONE' ? undefined : form.lockCode.trim(),
         priority: form.priority,
         technicianName: form.technicianName.trim() || undefined,
-        estimateAmount: form.estimateAmount ? Number(form.estimateAmount) : undefined,
+        estimateAmount: form.estimateAmount && !form.isWarranty ? Number(form.estimateAmount) : undefined,
         promisedAt: form.promisedAt ? new Date(`${form.promisedAt}T19:00:00`).toISOString() : undefined,
         branchId: form.branchId || undefined,
         isWarranty: form.isWarranty,
@@ -212,279 +277,220 @@ function NewRepairPage() {
   }
 
   return (
-    <PageContainer className="space-y-6">
+    <PageContainer className="max-w-3xl space-y-4">
       <div>
         <Link href="/dashboard/repairs" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Servicio técnico
         </Link>
-        <SectionTitle
-          size="page"
-          eyebrow="Servicio técnico"
-          title="Ingreso de equipo"
-          description="Revisá el equipo con el cliente presente: el checklist y el estado físico quedan en el comprobante firmado y te cubren ante reclamos."
-        />
+        <SectionTitle size="page" title="Ingreso de equipo" />
       </div>
 
-      <form onSubmit={submit} className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">
-        <div className="space-y-6">
-          <section className="space-y-4 rounded-sm border border-border bg-card p-5">
-            <h2 className="font-medium">1. Cliente</h2>
+      <form onSubmit={submit} noValidate className="space-y-4">
+        <section className="space-y-3 rounded-sm border border-border bg-card p-4" aria-label="Cliente">
+          <div className="grid gap-3 sm:grid-cols-2">
             {client ? (
-              <div className="flex items-center justify-between rounded-sm bg-secondary/50 p-3">
-                <span className="flex items-center gap-2 text-sm"><UserRound className="size-4" />{clientLabel(client)}</span>
+              <div className="flex items-center justify-between self-end rounded-sm bg-secondary/50 px-3 py-1">
+                <span className="flex min-w-0 items-center gap-2 text-sm">
+                  <UserRound className="size-4 shrink-0" />
+                  <span className="truncate">{clientLabel(client)}</span>
+                </span>
                 <Button type="button" variant="ghost" size="sm" onClick={() => setClient(null)}>Cambiar</Button>
               </div>
             ) : (
-              <>
-                <div className="relative">
-                  <Input value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} placeholder="Buscar cliente existente (nombre, DNI, teléfono)…" />
-                  {clientResults.length ? (
-                    <ul className="absolute z-10 mt-1 w-full divide-y divide-border rounded-sm border border-border bg-card shadow-lg">
-                      {clientResults.map((item) => (
-                        <li key={item.id}>
-                          <button
-                            type="button"
-                            className="w-full px-3 py-2 text-left text-sm hover:bg-secondary/50"
-                            onClick={() => {
-                              setClient(item);
-                              setForm((current) => ({ ...current, customerPhone: current.customerPhone || item.phone || '', customerEmail: current.customerEmail || item.email || '' }));
-                              setClientSearch('');
-                              setClientResults([]);
-                            }}
-                          >
-                            {clientLabel(item)}
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  ) : null}
-                </div>
-                <Field label="O nombre y apellido">
-                  <Input value={form.customerName} onChange={(e) => set('customerName', e.target.value)} />
-                </Field>
-              </>
-            )}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="WhatsApp" hint="Le avisamos cada cambio de estado.">
-                <Input type="tel" value={form.customerPhone} onChange={(e) => set('customerPhone', e.target.value)} placeholder="11 2345 6789" />
-              </Field>
-              <Field label="Email">
-                <Input type="email" value={form.customerEmail} onChange={(e) => set('customerEmail', e.target.value)} />
-              </Field>
-            </div>
-          </section>
-
-          <section className="space-y-4 rounded-sm border border-border bg-card p-5">
-            <h2 className="font-medium">2. Equipo</h2>
-            <datalist id="repair-brands">
-              {[...(isApple ? ['Apple'] : []), ...ANDROID_BRAND_NAMES, ...(isApple ? [] : ['Apple'])].map((brand) => <option key={brand} value={brand} />)}
-            </datalist>
-            <datalist id="repair-models">{models.map((model) => <option key={model} value={model} />)}</datalist>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Marca">
-                <Input list="repair-brands" value={form.deviceBrand} onChange={(e) => set('deviceBrand', e.target.value)} placeholder="Samsung, Motorola, Xiaomi…" />
-              </Field>
-              <Field label="Modelo" hint={models.length ? `${models.length} modelos sugeridos` : undefined}>
-                <Input required list="repair-models" value={form.deviceModel} onChange={(e) => set('deviceModel', e.target.value)} placeholder={isApple ? 'iPhone 13' : 'Galaxy A54'} />
-              </Field>
-              <Field label="IMEI" error={imeiError} hint="Marcá *#06# o mirá la bandeja del chip.">
-                <Input inputMode="numeric" className="font-mono" value={form.imei} onChange={(e) => set('imei', e.target.value)} />
-              </Field>
-              <Field label="Color">
-                <Input value={form.deviceColor} onChange={(e) => set('deviceColor', e.target.value)} />
-              </Field>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">¿Enciende?</span>
-                <div className="flex gap-2">
-                  {[
-                    { value: true, label: 'Sí, enciende' },
-                    { value: false, label: 'No enciende' },
-                  ].map((option) => (
-                    <button
-                      key={String(option.value)}
-                      type="button"
-                      onClick={() => choosePowersOn(option.value)}
-                      className={cn('flex-1 rounded-sm border px-3 py-2 text-sm', powersOn === option.value ? (option.value ? RESULT_STYLE.OK : RESULT_STYLE.FAIL) : 'border-border text-muted-foreground hover:text-foreground')}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <label className="flex items-start gap-2 self-end rounded-sm border border-border px-3 py-2 text-sm">
-                <input type="checkbox" className="mt-0.5" checked={accountLinked} onChange={(e) => setAccountLinked(e.target.checked)} />
-                <span>
-                  {isApple ? 'Tiene iCloud activo' : 'Tiene cuenta Google activa'}
-                  <span className="block text-xs text-muted-foreground">Si hay que formatear, el cliente necesita su contraseña (FRP).</span>
-                </span>
-              </label>
-            </div>
-
-            <div className="space-y-3 rounded-sm border border-border p-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Desbloqueo del equipo</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(LOCK_LABELS) as LockType[]).map((type) => (
-                    <button
-                      key={type}
-                      type="button"
-                      onClick={() => setForm((current) => ({ ...current, lockType: type, lockCode: '' }))}
-                      className={cn('rounded-full border px-3 py-1 text-xs', form.lockType === type ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}
-                    >
-                      {LOCK_LABELS[type]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              {form.lockType === 'PATTERN' ? (
-                <PatternInput value={form.lockCode} onChange={(value) => set('lockCode', value)} />
-              ) : form.lockType !== 'NONE' ? (
+              <Field label="Cliente">
                 <Input
-                  value={form.lockCode}
-                  onChange={(e) => set('lockCode', e.target.value)}
-                  inputMode={form.lockType === 'PIN' ? 'numeric' : 'text'}
-                  className="max-w-xs font-mono"
+                  autoFocus
                   autoComplete="off"
-                  placeholder={form.lockType === 'PIN' ? '1234' : 'Contraseña'}
+                  value={form.customerName}
+                  onChange={(e) => {
+                    set('customerName', e.target.value);
+                    setClientSearch(e.target.value);
+                  }}
+                  placeholder="Nombre y apellido"
                 />
-              ) : null}
-              <p className="text-xs text-muted-foreground">Queda solo en la orden interna y en la etiqueta del equipo: nunca en el comprobante ni en el seguimiento del cliente.</p>
-            </div>
-
-            <div className="space-y-1.5">
-              <Field label="Accesorios que deja">
-                <Input value={form.accessories} onChange={(e) => set('accessories', e.target.value)} placeholder="Ninguno" />
               </Field>
-              <div className="flex flex-wrap gap-1.5">
-                {ACCESSORY_PICKS.map((item) => (
-                  <button key={item} type="button" onClick={() => toggleAccessory(item)} className={cn('rounded-full border px-2.5 py-1 text-xs', accessoryList.includes(item) ? 'border-primary bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground')}>
-                    {item}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <Field label="Falla que reporta el cliente">
-              <Textarea required rows={3} value={form.reportedIssue} onChange={(e) => set('reportedIssue', e.target.value)} placeholder="Qué le pasa, desde cuándo, si se golpeó o se mojó…" />
+            )}
+            <Field label="WhatsApp" error={form.customerPhone.replace(/\D/g, '').length >= 6 ? phoneError : null}>
+              <Input
+                type="tel"
+                autoComplete="off"
+                value={form.customerPhone}
+                onChange={(e) => {
+                  set('customerPhone', e.target.value);
+                  if (!client) setClientSearch(e.target.value);
+                }}
+                placeholder="11 2345 6789"
+              />
             </Field>
-            <div className="flex flex-wrap gap-1.5">
+          </div>
+          {!client && clientResults.length ? (
+            <ChipGroup label="¿Ya es cliente?">
+              {clientResults.map((item) => (
+                <Chip key={item.id} active={false} onClick={() => pickClient(item)}>
+                  {clientLabel(item)}{item.phone ? ` · ${item.phone}` : ''}
+                </Chip>
+              ))}
+            </ChipGroup>
+          ) : null}
+        </section>
+
+        <section className="space-y-4 rounded-sm border border-border bg-card p-4" aria-label="Equipo">
+          <datalist id="repair-devices">{devices.map((device) => <option key={device} value={device} />)}</datalist>
+          <Field label="Equipo">
+            <Input
+              list="repair-devices"
+              autoComplete="off"
+              value={form.device}
+              onChange={(e) => set('device', e.target.value)}
+              placeholder={isApple ? 'iPhone 13' : 'Samsung Galaxy A54, Moto G54, iPhone 13…'}
+            />
+          </Field>
+          <div className="space-y-2">
+            <Field label="¿Qué le pasa?">
+              <Input autoComplete="off" value={form.reportedIssue} onChange={(e) => set('reportedIssue', e.target.value)} placeholder="Tocá una opción o escribí la falla" />
+            </Field>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label="Fallas frecuentes">
               {COMMON_ISSUES[isApple ? 'APPLE' : 'ANDROID'].map((issue) => (
-                <button key={issue} type="button" className="rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground hover:border-primary hover:text-foreground" onClick={() => addIssue(issue)}>
-                  {issue}
-                </button>
+                <Chip key={issue} active={issues.includes(issue)} onClick={() => set('reportedIssue', toggled(issues, issue).join(', '))}>{issue}</Chip>
               ))}
             </div>
-          </section>
-
-          <section className="rounded-sm border border-border bg-card p-5">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h2 className="font-medium">3. Prueba de funciones</h2>
-                <p className="text-sm text-muted-foreground">Probalo delante del cliente. Lo que no se pueda probar queda como “sin probar”.</p>
-              </div>
-              <div className="flex gap-1.5">
-                <Button type="button" size="sm" variant="outline" onClick={() => markAll('OK')}>Todo funciona</Button>
-                <Button type="button" size="sm" variant="ghost" onClick={() => markAll('NA')}>Nada probado</Button>
-              </div>
-            </div>
-            <div className="mt-4 grid gap-2 sm:grid-cols-2">
-              {checks.map((item) => {
-                const value = results[item.key];
-                return (
-                  <div key={item.key} className="flex items-center justify-between gap-2 rounded-sm border border-border px-3 py-1.5 text-sm">
-                    <span className={cn(value === 'FAIL' && 'text-destructive')}>{item.label}</span>
-                    <span className="flex gap-1" role="radiogroup" aria-label={item.label}>
-                      {([
-                        { result: 'OK', icon: Check, label: 'Funciona' },
-                        { result: 'FAIL', icon: X, label: 'Falla' },
-                        { result: 'NA', icon: Ban, label: 'Sin probar' },
-                      ] as const).map(({ result, icon: Icon, label }) => (
-                        <button
-                          key={result}
-                          type="button"
-                          role="radio"
-                          aria-checked={value === result}
-                          aria-label={label}
-                          title={label}
-                          onClick={() => setResults((current) => ({ ...current, [item.key]: result }))}
-                          className={cn('grid size-7 place-items-center rounded-sm border', value === result ? RESULT_STYLE[result] : 'border-border text-muted-foreground/60 hover:text-foreground')}
-                        >
-                          <Icon className="size-3.5" />
-                        </button>
-                      ))}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-
-          <section className="space-y-3 rounded-sm border border-border bg-card p-5">
-            <h2 className="font-medium">4. Estado físico</h2>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {PHYSICAL_CONDITIONS.map((item) => (
-                <label key={item.key} className={cn('flex items-center gap-2 rounded-sm border px-3 py-2 text-sm', physical[item.key] ? 'border-warning/50 bg-warning/10' : 'border-border')}>
-                  <input type="checkbox" checked={physical[item.key] ?? false} onChange={(e) => setPhysical((current) => ({ ...current, [item.key]: e.target.checked }))} />
-                  {item.label}
-                </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <ChipGroup label="¿Enciende?">
+              <Chip active={powersOn === true} tone="success" onClick={() => setPowersOn(true)}>Sí, enciende</Chip>
+              <Chip active={powersOn === false} tone="danger" onClick={() => setPowersOn(false)}>No enciende</Chip>
+            </ChipGroup>
+            <ChipGroup label="Desbloqueo">
+              {(Object.keys(LOCK_LABELS) as LockType[]).map((type) => (
+                <Chip
+                  key={type}
+                  active={form.lockType === type}
+                  onClick={() => setForm((current) => ({ ...current, lockType: type, lockCode: current.lockType === type ? current.lockCode : '' }))}
+                >
+                  {LOCK_LABELS[type]}
+                </Chip>
               ))}
-            </div>
-            <Field label="Observaciones">
-              <Textarea rows={2} value={form.observations} onChange={(e) => set('observations', e.target.value)} placeholder="Ej. rayón en esquina superior izquierda, falta tornillo inferior…" />
-            </Field>
-          </section>
-        </div>
+            </ChipGroup>
+          </div>
+          {form.lockType === 'PATTERN' ? (
+            <PatternInput value={form.lockCode} onChange={(value) => set('lockCode', value)} />
+          ) : form.lockType !== 'NONE' ? (
+            <Input
+              key={form.lockType}
+              autoFocus
+              value={form.lockCode}
+              onChange={(e) => set('lockCode', e.target.value)}
+              inputMode={form.lockType === 'PIN' ? 'numeric' : 'text'}
+              className="max-w-xs font-mono"
+              autoComplete="off"
+              aria-label={LOCK_LABELS[form.lockType]}
+              placeholder={form.lockType === 'PIN' ? '1234' : 'Contraseña'}
+            />
+          ) : null}
+          <ChipGroup label="Daños a la vista">
+            {PHYSICAL_CONDITIONS.map((item) => (
+              <Chip key={item.key} tone="danger" active={physical.includes(item.key)} onClick={() => setPhysical(toggled(physical, item.key))}>{item.label}</Chip>
+            ))}
+          </ChipGroup>
+          <ChipGroup label="Deja con el equipo">
+            {ACCESSORY_PICKS.map((item) => (
+              <Chip key={item} active={accessories.includes(item)} onClick={() => set('accessories', toggled(accessories, item).join(', '))}>{item}</Chip>
+            ))}
+          </ChipGroup>
+        </section>
 
-        <aside className="space-y-6 lg:sticky lg:top-4 lg:self-start">
-          <section className="space-y-4 rounded-sm border border-border bg-card p-5">
-            <h2 className="font-medium">5. Trabajo</h2>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <Field label="Sucursal">
-                <select className={selectClass} value={form.branchId} onChange={(e) => set('branchId', e.target.value)}>
-                  {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
-                </select>
+        <section className="space-y-3 rounded-sm border border-border bg-card p-4" aria-label="Trabajo">
+          {form.isWarranty ? (
+            <p className="text-sm text-success">Garantía nuestra: sin cargo.</p>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Presupuesto ($)">
+                <Input type="number" inputMode="decimal" min={0} step="0.01" value={form.estimateAmount} onChange={(e) => set('estimateAmount', e.target.value)} placeholder="Vacío = a confirmar" />
               </Field>
-              <Field label="Prioridad">
-                <select className={selectClass} value={form.priority} onChange={(e) => set('priority', e.target.value as RepairPriority)}>
-                  <option value="NORMAL">Normal</option>
-                  <option value="URGENT">Urgente</option>
-                </select>
+              <Field label="Seña ($)">
+                <Input type="number" inputMode="decimal" min={0} step="0.01" value={form.depositAmount} onChange={(e) => set('depositAmount', e.target.value)} placeholder="Sin seña" />
               </Field>
             </div>
-            <Field label="Técnico">
-              <Input value={form.technicianName} onChange={(e) => set('technicianName', e.target.value)} />
+          )}
+          <ChipGroup label="¿Para cuándo?">
+            {DUE_PICKS.map((pick) => {
+              const day = dayFromNow(pick.days);
+              return (
+                <Chip key={pick.days} active={form.promisedAt === day} onClick={() => set('promisedAt', form.promisedAt === day ? '' : day)}>{pick.label}</Chip>
+              );
+            })}
+            <Input type="date" className="h-9 w-40" aria-label="Otra fecha" value={form.promisedAt} onChange={(e) => set('promisedAt', e.target.value)} />
+            <Chip active={form.priority === 'URGENT'} tone="danger" onClick={() => set('priority', form.priority === 'URGENT' ? 'NORMAL' : 'URGENT')}>Urgente</Chip>
+          </ChipGroup>
+          {branches.length > 1 ? (
+            <Field label="Sucursal">
+              <select className={selectClass} value={form.branchId} onChange={(e) => set('branchId', e.target.value)}>
+                {branches.map((branch) => <option key={branch.id} value={branch.id}>{branch.name}</option>)}
+              </select>
             </Field>
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={form.isWarranty} onChange={(e) => set('isWarranty', e.target.checked)} />
-              Es una garantía nuestra (sin cargo)
-            </label>
-            {!form.isWarranty ? (
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-                <Field label="Presupuesto (ARS)" hint="Vacío si primero hay que diagnosticar.">
-                  <Input type="number" min={0} step="0.01" value={form.estimateAmount} onChange={(e) => set('estimateAmount', e.target.value)} />
+          ) : null}
+        </section>
+
+        <section className="rounded-sm border border-border bg-card">
+          <button type="button" aria-expanded={showMore} onClick={() => setShowMore(!showMore)} className="flex w-full items-center justify-between gap-2 p-4 text-left text-sm">
+            <span>
+              <span className="font-medium">Más datos</span>{' '}
+              <span className="text-muted-foreground">(opcional: prueba de funciones, IMEI, técnico, garantía…)</span>
+            </span>
+            <ChevronDown className={cn('size-4 shrink-0 transition-transform', showMore && 'rotate-180')} />
+          </button>
+          {showMore ? (
+            <div className="space-y-4 border-t border-border p-4">
+              <ChipGroup label="¿Qué no funciona?" hint="Tocá solo lo que falla.">
+                {checks.map((item) => (
+                  <Chip key={item.key} tone="danger" active={failing.includes(item.key)} onClick={() => setFailing(toggled(failing, item.key))}>{item.label}</Chip>
+                ))}
+              </ChipGroup>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" disabled={powersOn === false} checked={restWorks && powersOn !== false} onChange={(e) => setRestWorks(e.target.checked)} />
+                Probé todo lo demás y funciona
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={accountLinked} onChange={(e) => setAccountLinked(e.target.checked)} />
+                {isApple ? 'Tiene iCloud activo' : 'Tiene cuenta Google activa'}
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={form.isWarranty} onChange={(e) => set('isWarranty', e.target.checked)} />
+                Es una garantía nuestra (sin cargo)
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="IMEI" error={imeiError} hint="Marcá *#06#">
+                  <Input inputMode="numeric" className="font-mono" value={form.imei} onChange={(e) => set('imei', e.target.value)} />
                 </Field>
-                <Field label="Seña a cobrar (ARS)" hint="Se cobra al crear la orden.">
-                  <Input type="number" min={0} step="0.01" value={form.depositAmount} onChange={(e) => set('depositAmount', e.target.value)} />
+                <Field label="Color">
+                  <Input value={form.deviceColor} onChange={(e) => set('deviceColor', e.target.value)} />
+                </Field>
+                <Field label="Otros accesorios">
+                  <Input value={form.accessories} onChange={(e) => set('accessories', e.target.value)} placeholder="Ninguno" />
+                </Field>
+                <Field label="Observaciones">
+                  <Input value={form.observations} onChange={(e) => set('observations', e.target.value)} placeholder="Ej. falta un tornillo" />
+                </Field>
+                <Field label="Técnico">
+                  <Input value={form.technicianName} onChange={(e) => set('technicianName', e.target.value)} />
+                </Field>
+                <Field label="Garantía (días)">
+                  <Input type="number" min={0} max={3650} value={form.warrantyDays} onChange={(e) => set('warrantyDays', e.target.value)} />
+                </Field>
+                <Field label="Email">
+                  <Input type="email" value={form.customerEmail} onChange={(e) => set('customerEmail', e.target.value)} />
                 </Field>
               </div>
-            ) : null}
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
-              <Field label="Fecha prometida">
-                <Input type="date" value={form.promisedAt} onChange={(e) => set('promisedAt', e.target.value)} />
-              </Field>
-              <Field label="Garantía (días)">
-                <Input type="number" min={0} max={3650} value={form.warrantyDays} onChange={(e) => set('warrantyDays', e.target.value)} />
-              </Field>
             </div>
-          </section>
+          ) : null}
+        </section>
+
+        <div className="sticky bottom-0 z-10 space-y-2 bg-background py-3">
           {error ? <Notice>{error}</Notice> : null}
-          <Button type="submit" variant="lime" className="h-11 w-full" disabled={saving}>
-            {saving ? <LoaderCircle className="size-4 animate-spin" /> : null} Crear orden e imprimir comprobante
+          <Button type="submit" variant="lime" className="h-12 w-full text-base" disabled={saving}>
+            {saving ? <LoaderCircle className="size-5 animate-spin" /> : <Printer className="size-5" />} {saving ? 'Creando…' : 'Crear e imprimir'}
           </Button>
-        </aside>
+        </div>
       </form>
     </PageContainer>
   );

@@ -375,6 +375,11 @@ h1.font-semibold, h2.font-semibold, h3.font-semibold,
   }
 }
 
+/* Repair intake: one A4 with the receipt and, in the bottom-left corner, the
+   label to cut out. The page margin is part of the label's size. */
+@page repair-intake { size: A4 portrait; margin: 8mm; }
+.repair-sheet { page: repair-intake; }
+
 /* Warranty certificates: printed only on demand (printWarrantySheet adds the
    body class), so they never mix with the sale receipt sheet above. */
 #warranty-print { display: none; }

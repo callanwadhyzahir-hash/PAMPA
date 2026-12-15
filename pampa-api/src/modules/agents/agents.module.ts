@@ -17,6 +17,7 @@ import { WhatsappCredentialsService } from './whatsapp/whatsapp-credentials.serv
 import { WhatsappWebhookController } from './whatsapp/whatsapp-webhook.controller';
 import { AgentAlertService } from './whatsapp/agent-alert.service';
 import { AgentDemoRouter } from './whatsapp/agent-demo-router';
+import { RepairNoticeService } from './whatsapp/repair-notice.service';
 import { WhatsappWebhookService } from './whatsapp/whatsapp-webhook.service';
 import { WhatsappClient } from './whatsapp/whatsapp.client';
 import { WhatsappConfigService } from './whatsapp/whatsapp.config';
@@ -47,7 +48,8 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
     WhatsappWebhookService,
     AgentAlertService,
     AgentDemoRouter,
+    RepairNoticeService,
   ],
-  exports: [AgentEngineService],
+  exports: [AgentEngineService, RepairNoticeService],
 })
 export class AgentsModule {}

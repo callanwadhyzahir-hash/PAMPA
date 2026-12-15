@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { TRACKING_FAILED_NOTE } from '../apple/shared/tracking-notice';
 
 export type AgentChannel = 'SIMULATOR' | 'WHATSAPP' | 'WEB';
 
@@ -223,6 +224,57 @@ export class AgentsRepository {
   findAgentByWhatsappPhone(phoneNumberId: string) {
     return this.prisma.agent.findUnique({
       where: { whatsapp_phone_number_id: phoneNumberId },
+    });
+  }
+
+  /**
+   * Number that writes to a shop's customers: the shop's own when it connected
+   * one with its credentials, otherwise PAMPA's (global credentials).
+   */
+  async findNoticeSender(companyId: string) {
+    const connected = {
+      is_active: true,
+      whatsapp_phone_number_id: { not: null },
+    };
+    return (
+      (await this.prisma.agent.findFirst({
+        where: {
+          ...connected,
+          owner_company_id: companyId,
+          whatsapp_access_token_enc: { not: null },
+        },
+        orderBy: { created_at: 'asc' },
+      })) ??
+      this.prisma.agent.findFirst({
+        where: {
+          ...connected,
+          kind: 'SALES',
+          whatsapp_access_token_enc: null,
+        },
+        orderBy: { created_at: 'asc' },
+      })
+    );
+  }
+
+  /** Meta could not deliver the tracking link: leave it on the order. */
+  async recordRepairNoticeFailure(orderId: string) {
+    const order = await this.prisma.repair_order.findUnique({
+      where: { id: orderId },
+      select: { id: true, company_id: true },
+    });
+    if (!order) return;
+    const recorded = await this.prisma.repair_order_event.findFirst({
+      where: { repair_order_id: order.id, note: TRACKING_FAILED_NOTE },
+      select: { id: true },
+    });
+    if (recorded) return;
+    await this.prisma.repair_order_event.create({
+      data: {
+        company_id: order.company_id,
+        repair_order_id: order.id,
+        note: TRACKING_FAILED_NOTE,
+        visible_to_customer: false,
+      },
     });
   }
 

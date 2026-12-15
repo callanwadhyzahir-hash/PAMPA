@@ -184,6 +184,8 @@ export interface RepairPartRequest {
 }
 
 export interface RepairOrderDetail extends RepairOrder {
+  /** Automatic WhatsApp with the tracking link; null = not sent automatically. */
+  tracking_notice: 'SENT' | 'FAILED' | null;
   repair_part_request: RepairPartRequest[];
   customer_email: string | null;
   device_color: string | null;

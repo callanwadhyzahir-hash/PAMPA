@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
@@ -11,6 +12,7 @@ import { randomBytes } from 'node:crypto';
 
 import { PrismaService } from '../../../database/prisma.service';
 import type { SecurityContext } from '../../auth/types/security-context';
+import { RepairNoticeService } from '../../agents/whatsapp/repair-notice.service';
 import { SalesService } from '../../commercial/sales/sales.service';
 import {
   StockRepository,
@@ -18,6 +20,11 @@ import {
 } from '../../inventory/stock/repositories/stock.repository';
 import { ensureInternalProduct } from '../shared/internal-products';
 import { normalizeLock } from '../shared/repair-lock';
+import {
+  TRACKING_FAILED_NOTE,
+  TRACKING_SENT_NOTE,
+  trackingNotice,
+} from '../shared/tracking-notice';
 import {
   AddRepairNoteDto,
   AddRepairPartDto,
@@ -40,6 +47,9 @@ export const REPAIR_STATUS_LABELS: Record<RepairStatus, string> = {
   DELIVERED: 'Entregado',
   CANCELLED: 'Cancelado',
 };
+
+/** The counter never waits longer than this for WhatsApp to answer. */
+const NOTICE_WAIT_MS = 4000;
 
 const CLOSED: RepairStatus[] = ['DELIVERED', 'CANCELLED'];
 /** Moving here while a quote is pending means the customer approved it by other means. */
@@ -88,10 +98,13 @@ const repairListSelect = {
 
 @Injectable()
 export class RepairsService {
+  private readonly logger = new Logger(RepairsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly stock: StockRepository,
     private readonly sales: SalesService,
+    private readonly notices: RepairNoticeService,
   ) {}
 
   async findAll(
@@ -228,6 +241,7 @@ export class RepairsService {
     const deposit = this.activeDeposit(order);
     return {
       ...order,
+      tracking_notice: trackingNotice(order.repair_order_event),
       parts_cost: partsCost.toDecimalPlaces(2),
       profit: charged ? charged.minus(partsCost).toDecimalPlaces(2) : null,
       /** What is still owed after the deposit (null without a price). */
@@ -236,6 +250,54 @@ export class RepairsService {
   }
 
   async create(context: SecurityContext, input: CreateRepairDto) {
+    const order = await this.createOrder(context, input);
+    let timer: NodeJS.Timeout | undefined;
+    await Promise.race([
+      this.sendTrackingLink(context, order),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, NOTICE_WAIT_MS);
+      }),
+    ]);
+    clearTimeout(timer);
+    return { id: order.id, order_number: order.order_number };
+  }
+
+  /** Best effort: the order is already saved, WhatsApp can't undo it. */
+  private async sendTrackingLink(
+    context: SecurityContext,
+    order: Awaited<ReturnType<RepairsService['createOrder']>>,
+  ) {
+    try {
+      const company = await this.prisma.company.findUnique({
+        where: { id: context.companyId },
+        select: { name: true },
+      });
+      const sent = await this.notices.sendIntake({
+        orderId: order.id,
+        companyId: context.companyId,
+        shopName: company?.name ?? 'el local',
+        customerName: order.customer_name,
+        customerPhone: order.customer_phone,
+        device: deviceLabel(order.device_brand, order.device_model),
+        orderNumber: `OS-${this.number(order.order_number)}`,
+        trackingToken: order.tracking_token,
+      });
+      if (sent === null) return;
+      await this.prisma.repair_order_event.create({
+        data: {
+          company_id: context.companyId,
+          repair_order_id: order.id,
+          note: sent ? TRACKING_SENT_NOTE : TRACKING_FAILED_NOTE,
+          visible_to_customer: false,
+          created_by: context.userId,
+        },
+      });
+    } catch {
+      this.logger.warn('Could not record the repair tracking notice.');
+    }
+  }
+
+  private createOrder(context: SecurityContext, input: CreateRepairDto) {
     return this.prisma.$transaction(async (tx) => {
       const client = input.clientId
         ? await tx.client.findFirst({
@@ -306,7 +368,15 @@ export class RepairsService {
           tracking_token: randomBytes(18).toString('base64url'),
           created_by: context.userId,
         },
-        select: { id: true, order_number: true },
+        select: {
+          id: true,
+          order_number: true,
+          customer_name: true,
+          customer_phone: true,
+          device_brand: true,
+          device_model: true,
+          tracking_token: true,
+        },
       });
       await tx.repair_order_event.create({
         data: {

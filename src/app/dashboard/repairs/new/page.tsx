@@ -1,9 +1,9 @@
 'use client';
 
-import { Suspense, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { ArrowLeft, ChevronDown, LoaderCircle, Printer, UserRound } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, LoaderCircle, Printer, UserRound } from 'lucide-react';
 
 import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fields';
 import { SectionTitle } from '@/components/dashboard/section-title';
@@ -91,6 +91,19 @@ function ChipGroup({ label, hint, children }: { label: string; hint?: string; ch
   );
 }
 
+const TOUCH_QUERY = '(pointer: coarse)';
+
+function subscribeTouch(onChange: () => void) {
+  const query = window.matchMedia(TOUCH_QUERY);
+  query.addEventListener('change', onChange);
+  return () => query.removeEventListener('change', onChange);
+}
+
+/** Phones and tablets usually have no printer: they save without printing by default. */
+function useTouchDevice() {
+  return useSyncExternalStore(subscribeTouch, () => window.matchMedia(TOUCH_QUERY).matches, () => false);
+}
+
 const toggled = (items: string[], key: string) => (items.includes(key) ? items.filter((value) => value !== key) : [...items, key]);
 const splitList = (text: string) => text.split(',').map((item) => item.trim()).filter(Boolean);
 
@@ -98,6 +111,7 @@ function NewRepairPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { user } = useAuthSession();
+  const isTouch = useTouchDevice();
   const vertical = user?.company.businessVertical;
   const isApple = vertical === 'APPLE';
   const checks = checksFor(vertical);
@@ -217,8 +231,7 @@ function NewRepairPage() {
     setClientResults([]);
   }
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
+  async function submit(print: boolean) {
     if (saving) return;
     const device = splitDevice(form.device);
     if (!client && form.customerName.trim().length < 2) return setError('Falta el nombre del cliente.');
@@ -269,7 +282,7 @@ function NewRepairPage() {
         warrantyDays: form.warrantyDays ? Number(form.warrantyDays) : undefined,
       });
       const deposit = Number(form.depositAmount);
-      router.push(`/dashboard/repairs/${created.id}?created=1${deposit > 0 && !form.isWarranty ? `&deposit=${deposit}` : ''}`);
+      router.push(`/dashboard/repairs/${created.id}?created=1${print ? '&print=1' : ''}${deposit > 0 && !form.isWarranty ? `&deposit=${deposit}` : ''}`);
     } catch (reason) {
       setError(errorMessage(reason));
       setSaving(false);
@@ -285,7 +298,12 @@ function NewRepairPage() {
         <SectionTitle size="page" title="Ingreso de equipo" />
       </div>
 
-      <form onSubmit={submit} noValidate className="space-y-4">
+      <form
+        onSubmit={(event: FormEvent) => {
+          event.preventDefault();
+          void submit(!isTouch);
+        }}
+        noValidate className="space-y-4">
         <section className="space-y-3 rounded-sm border border-border bg-card p-4" aria-label="Cliente">
           <div className="grid gap-3 sm:grid-cols-2">
             {client ? (
@@ -487,9 +505,15 @@ function NewRepairPage() {
 
         <div className="sticky bottom-0 z-10 space-y-2 bg-background py-3">
           {error ? <Notice>{error}</Notice> : null}
-          <Button type="submit" variant="lime" className="h-12 w-full text-base" disabled={saving}>
-            {saving ? <LoaderCircle className="size-5 animate-spin" /> : <Printer className="size-5" />} {saving ? 'Creando…' : 'Crear e imprimir'}
-          </Button>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button type="submit" variant="lime" className="h-12 w-full text-base sm:w-auto sm:flex-1" disabled={saving}>
+              {saving ? <LoaderCircle className="size-5 animate-spin" /> : isTouch ? <Check className="size-5" /> : <Printer className="size-5" />}{' '}
+              {saving ? 'Creando…' : isTouch ? 'Crear orden' : 'Crear e imprimir'}
+            </Button>
+            <Button type="button" variant="outline" className="h-11 w-full sm:h-12 sm:w-auto" disabled={saving} onClick={() => void submit(isTouch)}>
+              {isTouch ? <Printer className="size-4" /> : <Check className="size-4" />} {isTouch ? 'Crear e imprimir' : 'Crear sin imprimir'}
+            </Button>
+          </div>
         </div>
       </form>
     </PageContainer>

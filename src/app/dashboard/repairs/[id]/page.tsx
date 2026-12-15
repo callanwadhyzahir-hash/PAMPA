@@ -101,8 +101,9 @@ function RepairDetailPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  // Fresh from the intake form: print on its own and show the counter panel.
+  // Fresh from the intake form: show the counter panel, and print only if asked.
   const [justCreated] = useState(() => searchParams.get('created') === '1');
+  const [printOnLoad] = useState(() => searchParams.get('print') === '1');
   const [agreedDeposit] = useState(() => searchParams.get('deposit') ?? '');
   const [shopReady, setShopReady] = useState(false);
   const autoPrinted = useRef(false);
@@ -149,7 +150,7 @@ function RepairDetailPage() {
 
   const ready = Boolean(order) && shopReady;
   useEffect(() => {
-    if (!justCreated || !ready || autoPrinted.current) return;
+    if (!printOnLoad || !ready || autoPrinted.current) return;
     // Short wait so both QR codes are drawn before the print dialog opens.
     const timer = window.setTimeout(() => {
       autoPrinted.current = true;
@@ -158,7 +159,7 @@ function RepairDetailPage() {
       window.print();
     }, 500);
     return () => window.clearTimeout(timer);
-  }, [justCreated, ready]);
+  }, [printOnLoad, ready]);
 
   // WhatsApp confirms (or rejects) the delivery a few seconds later.
   useEffect(() => {
@@ -344,7 +345,11 @@ function RepairDetailPage() {
         <section className="space-y-3 rounded-sm border border-success/40 bg-success-bg p-4" aria-label="Equipo ingresado">
           <div>
             <p className="font-semibold text-success">Equipo ingresado: {orderNumber(order.order_number)}</p>
-            <p className="text-sm">Hacé firmar la hoja, recortá la etiqueta de la esquina y pegala en el equipo.</p>
+            <p className="text-sm">
+              {printOnLoad
+                ? 'La orden ya quedó guardada. Hacé firmar la hoja, recortá la etiqueta de la esquina y pegala en el equipo.'
+                : 'La orden ya quedó guardada. Si este dispositivo no tiene impresora, abrila desde Servicio técnico en la computadora y tocá “Comprobante + etiqueta”.'}
+            </p>
           </div>
           <p className="text-sm" role="status">
             {order.tracking_notice === 'SENT'
@@ -367,7 +372,7 @@ function RepairDetailPage() {
               </Button>
             ) : null}
             <Button variant="outline" onClick={() => print('receipt')}>
-              <Printer className="size-4" /> Imprimir de nuevo
+              <Printer className="size-4" /> {printOnLoad ? 'Imprimir de nuevo' : 'Imprimir'}
             </Button>
             <Button variant="outline" nativeButton={false} render={<Link href="/dashboard/repairs/new" />}>
               <Plus className="size-4" /> Ingresar otro equipo

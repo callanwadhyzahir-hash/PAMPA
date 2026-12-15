@@ -364,7 +364,7 @@ function RepairDetailPage() {
             <p className="font-semibold text-success">Equipo ingresado: {orderNumber(order.order_number)}</p>
             <p className="text-sm">
               {printOnLoad
-                ? 'La orden ya quedó guardada. Cortá la hoja al medio: la mitad de arriba es para el cliente. La de abajo la firma el cliente y queda en el local, con la etiqueta para pegar en el equipo.'
+                ? 'La orden ya quedó guardada. Cortá la hoja por las líneas: arriba, la copia del cliente; al medio, la del local, firmada por el cliente; abajo, la etiqueta para pegar en el equipo.'
                 : 'La orden ya quedó guardada. Si este dispositivo no tiene impresora, abrila desde Servicio técnico en la computadora y tocá “Comprobante + etiqueta”.'}
             </p>
           </div>
@@ -660,7 +660,7 @@ function RepairDetailPage() {
 
       <PrintSheet className={printMode === 'label' ? 'p-8' : ''}>
         {printMode === 'label' ? (
-          <div className="inline-block border-2 border-dashed border-gray-500 p-[4mm]"><RepairLabel order={order} /></div>
+          <div className="inline-block border-2 border-dashed border-gray-500"><RepairLabel order={order} /></div>
         ) : (
           <RepairIntakeSheet order={order} shop={shop} vertical={vertical} agreedDeposit={Number(agreedDeposit)} />
         )}

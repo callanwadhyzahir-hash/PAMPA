@@ -13,48 +13,59 @@ export interface RepairShop {
 }
 
 /**
- * Label stuck on the back of the phone. 55 × 72 mm of content: with the cut
- * margin it ends up at about 65 × 82 mm, which fits the back of a regular
- * phone. Ordered by what a technician looks for first.
+ * Label stuck on the back of the phone, sideways: 110 × 54 mm, a bit smaller
+ * than a regular phone. Ordered by what a technician looks for first.
  */
 export function RepairLabel({ order }: { order: RepairOrderDetail }) {
   const legacyCode = typeof order.intake_checklist?.codigo === 'string' ? order.intake_checklist.codigo : null;
   const isPattern = order.lock_type === 'PATTERN';
   const code = order.lock_type === 'NONE' ? legacyCode : order.lock_code;
   return (
-    <div className="flex h-[72mm] w-[55mm] flex-col gap-[1.2mm] overflow-hidden text-[10pt] leading-tight text-black">
-      <div className="flex shrink-0 items-start justify-between gap-[1mm]">
-        <div className="min-w-0">
-          <p className="whitespace-nowrap text-[14pt] font-extrabold leading-none">{orderNumber(order.order_number)}</p>
+    <div className="flex h-[54mm] w-[110mm] gap-[3mm] overflow-hidden p-[2mm] text-[10pt] leading-tight text-black">
+      <div className="flex min-w-0 flex-1 flex-col gap-[1.2mm]">
+        <div className="flex shrink-0 items-center gap-[2mm]">
+          <p className="whitespace-nowrap text-[15pt] font-extrabold leading-none">{orderNumber(order.order_number)}</p>
           {order.priority === 'URGENT' ? (
-            <p className="mt-[1mm] inline-block border-2 border-black px-[1mm] text-[10pt] font-extrabold leading-tight">URGENTE</p>
+            <p className="border-2 border-black px-[1mm] text-[9pt] font-extrabold leading-tight">URGENTE</p>
           ) : null}
-          <p className="mt-[1mm] text-[8pt]">Ingresó {formatDate(order.received_at)}</p>
-          {order.promised_at ? <p className="text-[8.5pt] font-bold">Entrega {formatDate(order.promised_at)}</p> : null}
         </div>
-        <QrImage value={benchUrl(order.id)} label="QR de la ficha técnica" className="size-[20mm] shrink-0 [&_svg]:size-full" />
+        <p className="shrink-0 text-[8pt]">
+          Ingresó {formatDate(order.received_at)}
+          {order.promised_at ? <span className="font-bold"> · Entrega {formatDate(order.promised_at)}</span> : null}
+        </p>
+        <p className="line-clamp-2 shrink-0 text-[14pt] font-bold leading-[1.1]">
+          {deviceLabel(order)}{order.device_color ? ` ${order.device_color}` : ''}
+        </p>
+        <div className="shrink-0 border-y border-black py-[0.8mm]">
+          <p className="line-clamp-3 text-[11pt] font-medium leading-[1.15]">{order.reported_issue}</p>
+        </div>
+        <p className="mt-auto shrink-0 truncate text-[9pt]">{order.customer_name}</p>
       </div>
-      <p className="line-clamp-2 shrink-0 text-[14pt] font-bold leading-[1.1]">
-        {deviceLabel(order)}{order.device_color ? ` ${order.device_color}` : ''}
-      </p>
-      <div className="shrink-0 border-y border-black py-[0.8mm]">
-        <p className="line-clamp-3 text-[12pt] font-medium leading-[1.15]">{order.reported_issue}</p>
-      </div>
-      <div className="flex min-h-0 flex-1 items-center gap-[2mm]">
+      <div className="flex w-[28mm] shrink-0 flex-col items-center justify-between gap-[1mm] text-center">
+        <QrImage value={benchUrl(order.id)} label="QR de la ficha técnica" className="size-[21mm] shrink-0 [&_svg]:size-full" />
         {isPattern ? (
-          <>
-            <span className="text-[9pt] font-bold">Patrón</span>
-            <PatternView value={order.lock_code} className="size-auto h-full max-h-[27mm] min-h-0" />
-          </>
+          <div className="flex min-h-0 flex-1 flex-col items-center">
+            <span className="text-[8pt] font-bold">Patrón</span>
+            <PatternView value={order.lock_code} className="size-[23mm]" />
+          </div>
         ) : code ? (
-          <p className="min-w-0 break-all text-[9pt]">
-            {LOCK_LABELS[order.lock_type === 'NONE' ? 'PIN' : order.lock_type]}: <span className="font-mono text-[18pt] font-bold">{code}</span>
+          <p className="my-auto w-full break-all text-[8pt]">
+            {LOCK_LABELS[order.lock_type === 'NONE' ? 'PIN' : order.lock_type]}
+            <span className={`block font-mono font-bold leading-tight ${code.length > 6 ? 'text-[10pt]' : 'text-[18pt]'}`}>{code}</span>
           </p>
         ) : (
-          <p className="font-bold">Sin bloqueo</p>
+          <p className="my-auto font-bold">Sin bloqueo</p>
         )}
       </div>
-      <p className="shrink-0 truncate text-[9pt]">{order.customer_name}</p>
+    </div>
+  );
+}
+
+function CutLine() {
+  return (
+    <div className="relative flex h-[5mm] items-center" aria-hidden>
+      <div className="w-full border-t-2 border-dashed border-gray-500" />
+      <span className="absolute left-[4mm] bg-white px-1 text-[13px] leading-none">✂</span>
     </div>
   );
 }
@@ -80,14 +91,14 @@ function IntakeCondition({ order, vertical }: { order: RepairOrderDetail; vertic
         {checklist.cuentaVinculada === true ? ` · ${vertical === 'APPLE' ? 'iCloud activo' : 'cuenta Google activa'}` : ''}
       </p>
       {failing || working ? (
-        <p className="line-clamp-3">
+        <p className="line-clamp-5">
           {[failing && `No funciona: ${failing}`, working && `Funciona: ${working}`, untested && `Sin probar: ${untested}`].filter(Boolean).join(' · ')}
         </p>
       ) : (
         <p>Las funciones del equipo no se probaron al recibirlo.</p>
       )}
       {physical.length || observations ? (
-        <p className="line-clamp-2">
+        <p className="line-clamp-5">
           <span className="font-semibold">Estado físico: </span>{[...physical, observations].filter(Boolean).join('. ')}
         </p>
       ) : null}
@@ -128,10 +139,10 @@ function OrderRows({ rows }: { rows: Array<[string, string]> }) {
 }
 
 /**
- * One sheet cut in two halves: the customer's copy on top, and the shop's copy
- * (signed by the customer, with the device label) below. Both have a fixed
- * height adding up to 250 mm, so it fits A4 and Letter whatever margins the
- * printer uses. The unlock code is only on the shop's half.
+ * One sheet cut straight across in three strips: the customer's copy, the
+ * shop's copy (signed by the customer) and the device label. The heights are
+ * fixed and stay under 250 mm, so it fits A4 and Letter whatever margins the
+ * printer uses. The unlock code is only on the label.
  */
 export function RepairIntakeSheet({
   order,
@@ -159,7 +170,7 @@ export function RepairIntakeSheet({
 
   return (
     <div className="repair-sheet text-gray-900">
-      <section className="flex h-[122mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
+      <section className="flex h-[114mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
         <CopyHeader order={order} shop={shop} copy="Copia para el cliente" />
         <OrderRows rows={rows} />
         <IntakeCondition order={order} vertical={vertical} />
@@ -173,11 +184,11 @@ export function RepairIntakeSheet({
           </div>
           <div className="flex w-[60mm] shrink-0 flex-col justify-between gap-[2mm]">
             <div className="flex items-center gap-[2mm]">
-              <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[18mm] shrink-0 [&_svg]:size-full" />
+              <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[16mm] shrink-0 [&_svg]:size-full" />
               <p className="text-[10px] font-semibold leading-tight">Escaneá y seguí tu reparación online</p>
             </div>
             <div className="text-center">
-              <div className="flex h-[16mm] items-end justify-center pb-[1mm]">
+              <div className="flex h-[14mm] items-end justify-center pb-[1mm]">
                 {shop?.logo_url ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={shop.logo_url} alt={shop.name} className="max-h-full max-w-full object-contain" />
@@ -191,26 +202,31 @@ export function RepairIntakeSheet({
         </div>
       </section>
 
-      <div className="relative flex h-[6mm] items-center" aria-hidden>
-        <div className="w-full border-t-2 border-dashed border-gray-500" />
-        <span className="absolute left-[4mm] bg-white px-1 text-[13px] leading-none">✂</span>
-      </div>
+      <CutLine />
 
-      <section className="flex h-[122mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
+      <section className="flex h-[70mm] break-inside-avoid flex-col gap-[2mm] overflow-hidden">
         <CopyHeader order={order} shop={shop} copy="Copia para el local" />
-        <IntakeCondition order={order} vertical={vertical} />
-        <div className="mt-auto flex items-stretch">
-          <div className="shrink-0 border-y-2 border-r-2 border-dashed border-gray-500 py-[2mm] pr-[2mm]">
-            <RepairLabel order={order} />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col justify-between pl-[5mm]">
+        <div className="flex min-h-0 flex-1 gap-[5mm]">
+          <div className="min-w-0 flex-1">
             <OrderRows rows={rows} />
+          </div>
+          <div className="flex w-[84mm] shrink-0 flex-col justify-between">
+            <IntakeCondition order={order} vertical={vertical} />
             <div className="text-center text-[10px] text-gray-600">
               <p className="border-t border-gray-500 pt-[0.5mm]">Firma y aclaración del cliente</p>
               <p className="text-[8.5px]">Acepto las condiciones detalladas en la copia del cliente.</p>
             </div>
           </div>
         </div>
+      </section>
+
+      <CutLine />
+
+      <section className="flex break-inside-avoid border-b-2 border-dashed border-gray-500">
+        <div className="border-r-2 border-dashed border-gray-500">
+          <RepairLabel order={order} />
+        </div>
+        <p className="self-center pl-[5mm] text-[10px] text-gray-500">← Etiqueta para pegar detrás del equipo</p>
       </section>
     </div>
   );

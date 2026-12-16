@@ -375,8 +375,8 @@ h1.font-semibold, h2.font-semibold, h3.font-semibold,
   }
 }
 
-/* Repair intake: customer's sheet, then the shop's sheet with the label. */
-@page repair-intake { size: A4 portrait; margin: 8mm; }
+/* Repair intake: one A4 cut in three strips (customer, shop, device label). */
+@page repair-intake { size: A4 portrait; margin: 6mm; }
 .repair-sheet { page: repair-intake; }
 
 /* Warranty certificates: printed only on demand (printWarrantySheet adds the

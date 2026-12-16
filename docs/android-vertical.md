@@ -30,8 +30,8 @@ Lo que hacen los mejores y adoptamos:
 ## Ingreso rápido (2026-12-15)
 - Formulario de una pantalla: obligatorio solo cliente, equipo, falla y si enciende. El resto es opcional; la prueba de
   funciones, el IMEI y la garantía están en "Más datos". Lo que no se marca como probado se imprime como no probado.
-- Al crear la orden se imprimen solas dos hojas A4: copia del cliente, y copia del local con la etiqueta para recortar.
-  Las dos llevan la garantía completa (30 días por defecto) y la firma del cliente. Componentes en `src/components/repairs/repair-print.tsx`.
+- Al crear la orden se imprime sola una A4 con dos cortes: copia del cliente, copia del local y etiqueta.
+  Las dos copias llevan la garantía (30 días por defecto) y la firma del cliente. Componentes en `src/components/repairs/repair-print.tsx`.
 - **Link de seguimiento automático por WhatsApp** (`RepairNoticeService`): sale del número propio del local si lo conectó
   con sus credenciales, o del número de PAMPA. Queda como nota interna de la orden; si Meta no lo entrega, el webhook lo
   marca como fallido. Sin `REPAIR_TRACKING_TEMPLATE` está apagado y queda el botón "Mandar link por WhatsApp".

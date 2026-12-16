@@ -63,7 +63,7 @@ export function RepairLabel({ order }: { order: RepairOrderDetail }) {
 
 function CutLine() {
   return (
-    <div className="relative flex h-[5mm] items-center" aria-hidden>
+    <div className="relative flex h-[4mm] items-center" aria-hidden>
       <div className="w-full border-t-2 border-dashed border-gray-500" />
       <span className="absolute left-[4mm] bg-white px-1 text-[13px] leading-none">✂</span>
     </div>
@@ -85,7 +85,7 @@ function IntakeCondition({ order, vertical }: { order: RepairOrderDetail; vertic
   const physical = PHYSICAL_CONDITIONS.filter((item) => checklist[`fis_${item.key}`] === true).map((item) => item.label);
   const observations = typeof checklist.observaciones === 'string' ? checklist.observaciones : null;
   return (
-    <div className="text-[10px] leading-[1.3]">
+    <div className="text-[10px] leading-[1.2]">
       <p className="font-semibold">
         Estado al ingresar{powersOn ? `: ${powersOn === 'OK' ? 'enciende' : 'NO enciende'}` : ''}
         {checklist.cuentaVinculada === true ? ` · ${vertical === 'APPLE' ? 'iCloud activo' : 'cuenta Google activa'}` : ''}
@@ -108,18 +108,19 @@ function IntakeCondition({ order, vertical }: { order: RepairOrderDetail; vertic
 
 function CopyHeader({ order, shop, copy }: { order: RepairOrderDetail; shop: RepairShop | null; copy: string }) {
   return (
-    <div className="flex shrink-0 items-start justify-between gap-[4mm] border-b border-gray-400 pb-[1.5mm]">
-      <div className="min-w-0">
-        <p className="truncate text-[17px] font-bold leading-tight">{shop?.name ?? 'Servicio técnico'}</p>
-        <p className="truncate text-[10px] text-gray-600">
+    <div className="shrink-0 border-b border-gray-400 pb-[1mm] text-[10px] leading-tight text-gray-700">
+      <div className="flex items-baseline justify-between gap-[4mm] text-gray-900">
+        <p className="min-w-0 truncate text-[15px] font-bold leading-tight">{shop?.name ?? 'Servicio técnico'}</p>
+        <p className="shrink-0 text-[10px] font-semibold uppercase">{copy}</p>
+        <p className="shrink-0 text-[15px] font-bold leading-tight">Orden {orderNumber(order.order_number)}</p>
+      </div>
+      <div className="flex justify-between gap-[4mm]">
+        <p className="min-w-0 truncate">
           {[shop?.tax_id ? `CUIT ${shop.tax_id}` : null, shop?.phone, order.branch?.name].filter(Boolean).join(' · ')}
         </p>
-        <p className="text-[10px] font-semibold uppercase">{copy}</p>
-      </div>
-      <div className="shrink-0 text-right text-[10px] text-gray-600">
-        <p className="text-[15px] font-bold leading-tight text-gray-900">Orden {orderNumber(order.order_number)}</p>
-        <p>Ingreso: {formatDate(order.received_at, true)}</p>
-        {order.promised_at ? <p>Fecha estimada: {formatDate(order.promised_at)}</p> : null}
+        <p className="shrink-0">
+          Ingreso: {formatDate(order.received_at, true)}{order.promised_at ? ` · Fecha estimada: ${formatDate(order.promised_at)}` : ''}
+        </p>
       </div>
     </div>
   );
@@ -127,116 +128,106 @@ function CopyHeader({ order, shop, copy }: { order: RepairOrderDetail; shop: Rep
 
 function OrderRows({ rows }: { rows: Array<[string, string]> }) {
   return (
-    <dl className="text-[11px] leading-[1.25]">
+    <dl className="text-[10.5px] leading-[1.2]">
       {rows.map(([label, value]) => (
-        <div key={label} className="flex gap-[2mm] border-b border-gray-200 py-[0.8mm]">
-          <dt className="w-[24mm] shrink-0 text-gray-600">{label}</dt>
-          <dd className="line-clamp-4 min-w-0 break-words">{value}</dd>
+        <div key={label} className="flex gap-[2mm] py-[0.25mm]">
+          <dt className="w-[19mm] shrink-0 text-gray-600">{label}</dt>
+          <dd className={`min-w-0 break-words font-medium ${label === 'Falla' ? 'line-clamp-3' : label === 'Cliente' ? 'line-clamp-1' : 'line-clamp-2'}`}>{value}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-const WARRANTY_COVERED = [
-  'Que vuelva a aparecer la misma falla que se reparó.',
-  'Defectos de fábrica o de colocación del repuesto que instalamos.',
-];
-
 const WARRANTY_EXCLUSIONS = [
-  'Golpes, caídas, presión, pantallas o tapas rotas o rayadas después de la entrega.',
-  'Contacto con líquidos, humedad u oxidación, aunque el equipo diga que es resistente al agua. Después de abrir un equipo no podemos garantizar que siga siendo resistente al agua.',
-  'Que el equipo haya sido abierto, reparado o manipulado por otra persona o local.',
-  'Que se hayan roto o quitado las etiquetas o los sellos de garantía.',
-  'Daños causados por cargadores, cables o accesorios no originales o en mal estado, o por picos de tensión.',
-  'Fallas distintas de la reparada, aunque aparezcan en el mismo período.',
-  'Problemas de software, actualizaciones, virus, cuentas iCloud/Google o pérdida de datos.',
-  'Desgaste normal de baterías por uso (la batería tiene garantía de funcionamiento, no de duración).',
+  'Golpes, caídas, presión, o pantalla y tapa rotas o rayadas tras la entrega.',
+  'Líquidos, humedad u óxido, aunque el equipo sea resistente al agua: al abrirlo puede perder esa resistencia.',
+  'Equipo abierto o reparado por terceros, o sellos y etiquetas rotos o quitados.',
+  'Cargadores, cables o accesorios no originales o en mal estado; picos de tensión.',
+  'Otras fallas, software, actualizaciones, virus, cuentas iCloud/Google o datos.',
+  'Desgaste normal de la batería: se garantiza que funcione, no cuánto dura.',
 ];
 
-const WARRANTY_CONDITIONS = [
-  'Para hacer uso de la garantía hay que presentar este comprobante (o el link de seguimiento) y el equipo.',
-  'El equipo se revisa en el local. Si la falla está cubierta, se repara sin costo. Si no está cubierta, se informa el presupuesto antes de hacer cualquier trabajo.',
-  'La garantía no incluye reintegro de dinero, salvo que la reparación no pueda realizarse.',
-  'No nos hacemos responsables por la información guardada en el equipo. Recomendamos hacer una copia de seguridad antes de dejarlo.',
-  'En equipos que ingresan con daños previos (por ejemplo, golpes o humedad), la reparación puede causar fallas en otras partes que no están cubiertas por esta garantía. El cliente acepta este riesgo al aprobar el presupuesto.',
+const WARRANTY_CLAIM_TERMS = [
+  'Para usarla, traé el equipo y este comprobante (o el link de seguimiento). Si la falla está cubierta, se repara sin costo; si no, te presupuestamos antes.',
+  'No se reintegra dinero, salvo que la reparación no pueda realizarse.',
 ];
 
 const UNCLAIMED_DEVICE_TERMS = [
-  'Avisamos al cliente cuando el equipo está listo, por WhatsApp o por email. Desde ese aviso tiene 30 días corridos para retirarlo.',
-  'Pasados los 30 días, el presupuesto deja de estar congelado. Al retirar el equipo se cobra al precio vigente de la reparación y los repuestos.',
-  'Pasados los 60 días desde el aviso sin que el cliente retire el equipo ni se comunique, se lo considera abandonado. El local puede darlo de baja, marcarlo como perdido o descartarlo, y el cliente no puede reclamar el equipo, sus datos ni ninguna compensación.',
+  'Te avisamos por WhatsApp o email cuando está listo. Tenés 30 días corridos para retirarlo; después se cobra el precio vigente de reparación y repuestos.',
+  'A los 60 días del aviso, sin retiro ni contacto, se considera abandonado: el local puede darlo de baja, marcarlo como perdido o descartarlo, y no se puede reclamar el equipo, sus datos ni compensación.',
 ];
 
 function TermsList({ title, items, ordered = false }: { title: string; items: string[]; ordered?: boolean }) {
   const List = ordered ? 'ol' : 'ul';
   return (
-    <div className="mb-[1.5mm]">
-      <p className="break-after-avoid font-bold uppercase">{title}</p>
-      <List className={`pl-[4mm] ${ordered ? 'list-decimal' : 'list-disc'}`}>
+    <div className="mb-[0.8mm]">
+      <p className="break-after-avoid font-bold">{title}</p>
+      <List className={`pl-[3.5mm] ${ordered ? 'list-decimal' : 'list-disc'}`}>
         {items.map((item) => <li key={item} className="break-inside-avoid">{item}</li>)}
       </List>
     </div>
   );
 }
 
-/** Full warranty and service terms: the same text goes on both copies. */
-function WarrantyTerms({ order, shop, vertical, className }: {
-  order: RepairOrderDetail;
-  shop: RepairShop | null;
-  vertical: BusinessVertical | undefined;
-  className: string;
-}) {
+/** Warranty and service terms, worded to fit twice on one A4: same text on both copies. */
+function WarrantyTerms({ order, shop, vertical }: { order: RepairOrderDetail; shop: RepairShop | null; vertical: BusinessVertical | undefined }) {
   const days = order.warranty_days;
-  const intakeTerms = [
-    'El presupuesto puede variar tras el diagnóstico; no se realiza ningún trabajo adicional sin aprobación del cliente. La seña no es reembolsable si el repuesto ya fue encargado.',
-    `Si hay que restaurar el equipo, el cliente va a necesitar la contraseña de su cuenta ${vertical === 'APPLE' ? 'de iCloud' : 'de Google'}.`,
-    'Los equipos con humedad o que ingresan sin encender pueden presentar fallas no detectables al recibirlos.',
+  const serviceTerms = [
+    `No respondemos por los datos del equipo: hacé una copia de seguridad antes de dejarlo. Para restaurarlo vas a necesitar tu contraseña ${vertical === 'APPLE' ? 'de iCloud' : 'de Google'}.`,
+    'Si ingresa golpeado, con humedad o sin encender, la reparación puede provocar otras fallas no cubiertas. Al aprobar el presupuesto aceptás ese riesgo.',
+    'El presupuesto puede variar tras el diagnóstico; no hacemos nada adicional sin tu aprobación. La seña no se devuelve si el repuesto ya fue encargado.',
     'Solo se entregan los accesorios declarados en esta orden.',
   ];
   return (
-    <div className={className}>
-      <p className="text-[1.2em] font-bold uppercase">
-        {days > 0 ? `Garantía de servicio técnico – ${days} días` : 'Condiciones del servicio técnico – sin garantía'}
+    <div className="text-[9.5px] leading-[1.2] text-black">
+      <p className="mb-[0.8mm]">
+        <span className="text-[11px] font-bold uppercase">{days > 0 ? `Garantía: ${days} días. ` : 'Reparación sin garantía. '}</span>
+        {days > 0
+          ? `${shop?.name ?? 'El local'} garantiza esta reparación por ${days} días corridos desde la entrega del equipo. Cubre solo la falla reparada y los repuestos colocados: si vuelve la misma falla, o si el repuesto tiene defectos de fábrica o de colocación.`
+          : null}
       </p>
-      {days > 0 ? (
-        <p className="mb-[1.5mm]">
-          {shop?.name ?? 'El local'} garantiza la reparación detallada en este comprobante por {days} días corridos desde la entrega del equipo al cliente. La garantía cubre solamente la falla reparada y los repuestos colocados.
-        </p>
-      ) : null}
-      <div className="columns-2 gap-[6mm]">
-        {days > 0 ? (
-          <>
-            <TermsList title="Qué cubre" items={WARRANTY_COVERED} />
-            <TermsList title="Qué no cubre (la garantía se anula si pasa alguna de estas cosas)" items={WARRANTY_EXCLUSIONS} ordered />
-            <TermsList title="Condiciones" items={WARRANTY_CONDITIONS} />
-          </>
-        ) : null}
+      <div className="columns-2 gap-[5mm]">
+        {days > 0 ? <TermsList title="Qué no cubre (anula la garantía)" items={WARRANTY_EXCLUSIONS} ordered /> : null}
+        <TermsList title="Condiciones" items={days > 0 ? [...WARRANTY_CLAIM_TERMS, ...serviceTerms] : serviceTerms} />
         <TermsList title="Equipos no retirados" items={UNCLAIMED_DEVICE_TERMS} />
-        <TermsList title="Al ingresar el equipo" items={intakeTerms} />
       </div>
-      <p className="font-semibold">
-        {days > 0 ? 'Esta garantía no limita' : 'Estas condiciones no limitan'} los derechos del consumidor previstos en la Ley 24.240 de Defensa del Consumidor. Al firmar este comprobante, el cliente acepta estas condiciones.
-      </p>
+      <p className="font-semibold">No se limitan los derechos de la Ley 24.240 de Defensa del Consumidor. Al firmar, el cliente acepta estas condiciones.</p>
     </div>
   );
 }
 
 function CustomerSignature() {
   return (
-    <div className="flex items-end gap-[6mm] text-[11px]">
+    <div className="flex min-w-0 flex-1 items-end gap-[4mm] text-[10px]">
       <p className="flex flex-1 items-end gap-[2mm] whitespace-nowrap">Firma del cliente: <span className="flex-1 border-b border-gray-700" /></p>
-      <p className="whitespace-nowrap">Fecha: ____/____/______</p>
+      <p className="whitespace-nowrap">Fecha: ___/___/_____</p>
     </div>
   );
 }
 
+/** Order data, intake condition and terms, shared by both copies. */
+function CopyBody({ order, shop, vertical, rows }: {
+  order: RepairOrderDetail;
+  shop: RepairShop | null;
+  vertical: BusinessVertical | undefined;
+  rows: Array<[string, string]>;
+}) {
+  return (
+    <>
+      <div className="flex gap-[5mm]">
+        <div className="min-w-0 flex-1"><OrderRows rows={rows} /></div>
+        <div className="w-[92mm] shrink-0"><IntakeCondition order={order} vertical={vertical} /></div>
+      </div>
+      <WarrantyTerms order={order} shop={shop} vertical={vertical} />
+    </>
+  );
+}
+
 /**
- * Two sheets. First, the customer's copy; second, the shop's copy with the
- * device label to cut out at the bottom. Both copies carry the full warranty
- * and the customer's signature. Each sheet stays under 250 mm, so it fits A4
- * and Letter whatever margins the printer uses. The unlock code is only on the
- * label.
+ * One A4 cut straight across in three strips: the customer's copy, the shop's
+ * copy and the device label. Both copies carry the warranty and the customer's
+ * signature. The unlock code is only on the label.
  */
 export function RepairIntakeSheet({
   order,
@@ -252,60 +243,53 @@ export function RepairIntakeSheet({
 }) {
   const amount = order.final_amount ?? order.estimate_amount;
   const depositCharged = order.deposit_sale && order.deposit_sale.status !== 'CANCELLED';
+  const deposit = depositCharged
+    ? ` · Seña abonada: ${ars(order.deposit_amount)}`
+    : agreedDeposit && agreedDeposit > 0 ? ` · Seña acordada: ${ars(agreedDeposit)}` : '';
   const rows: Array<[string, string]> = [
     ['Cliente', `${order.customer_name}${order.customer_phone ? ` · ${order.customer_phone}` : ''}`],
     ['Equipo', `${deviceLabel(order)}${order.device_color ? ` · ${order.device_color}` : ''}${order.imei ? ` · IMEI ${order.imei}` : ''}`],
-    ['Falla reportada', order.reported_issue],
+    ['Falla', order.reported_issue],
     ['Accesorios', order.accessories ?? 'Ninguno'],
-    ['Presupuesto', order.is_warranty ? 'Garantía (sin cargo)' : amount ? ars(amount) : 'A confirmar tras el diagnóstico'],
+    ['Presupuesto', `${order.is_warranty ? 'Garantía (sin cargo)' : amount ? ars(amount) : 'A confirmar tras el diagnóstico'}${deposit}`],
   ];
-  if (depositCharged) rows.push(['Seña abonada', ars(order.deposit_amount)]);
-  else if (agreedDeposit && agreedDeposit > 0) rows.push(['Seña acordada', ars(agreedDeposit)]);
 
   return (
     <div className="repair-sheet text-gray-900">
-      <section className="flex min-h-[245mm] break-after-page flex-col gap-[3mm]">
+      <section className="flex min-h-[106mm] break-inside-avoid flex-col gap-[1.5mm]">
         <CopyHeader order={order} shop={shop} copy="Copia para el cliente" />
-        <OrderRows rows={rows} />
-        <IntakeCondition order={order} vertical={vertical} />
-        <WarrantyTerms order={order} shop={shop} vertical={vertical} className="text-[11px] leading-[1.35]" />
-        <div className="mt-auto flex items-end justify-between gap-[5mm]">
-          <div className="flex items-center gap-[2mm]">
-            <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[20mm] shrink-0 [&_svg]:size-full" />
-            <p className="w-[40mm] text-[11px] font-semibold leading-tight">Escaneá y seguí tu reparación online</p>
+        <CopyBody order={order} shop={shop} vertical={vertical} rows={rows} />
+        <div className="mt-auto flex items-end gap-[5mm]">
+          <div className="flex shrink-0 items-center gap-[1.5mm]">
+            <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[13mm] shrink-0 [&_svg]:size-full" />
+            <p className="w-[20mm] text-[9.5px] font-semibold leading-tight">Seguí tu reparación online</p>
           </div>
-          <div className="w-[70mm] text-center">
-            <div className="flex h-[14mm] items-end justify-center pb-[1mm]">
+          <CustomerSignature />
+          <div className="w-[42mm] shrink-0 text-center">
+            <div className="flex h-[10mm] items-end justify-center pb-[0.5mm]">
               {shop?.logo_url ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={shop.logo_url} alt={shop.name} className="max-h-full max-w-full object-contain" />
               ) : (
-                <p className="text-sm font-bold">{shop?.name}</p>
+                <p className="line-clamp-2 text-[11px] font-bold leading-tight">{shop?.name}</p>
               )}
             </div>
-            <p className="border-t border-gray-500 pt-[0.5mm] text-[10px] text-gray-600">Firma del servicio técnico</p>
+            <p className="border-t border-gray-500 text-[9.5px] text-gray-600">Firma del servicio técnico</p>
           </div>
         </div>
-        <div className="pt-[6mm]"><CustomerSignature /></div>
-      </section>
-
-      <section className="flex min-h-[186mm] break-inside-avoid flex-col gap-[2mm]">
-        <CopyHeader order={order} shop={shop} copy="Copia para el local" />
-        <div className="flex gap-[5mm]">
-          <div className="min-w-0 flex-1">
-            <OrderRows rows={rows} />
-          </div>
-          <div className="w-[84mm] shrink-0">
-            <IntakeCondition order={order} vertical={vertical} />
-          </div>
-        </div>
-        <WarrantyTerms order={order} shop={shop} vertical={vertical} className="text-[9.5px] leading-[1.25]" />
-        <div className="mt-auto pt-[8mm]"><CustomerSignature /></div>
       </section>
 
       <CutLine />
 
-      <section className="flex break-inside-avoid border-b-2 border-dashed border-gray-500">
+      <section className="flex min-h-[98mm] break-inside-avoid flex-col gap-[1.5mm]">
+        <CopyHeader order={order} shop={shop} copy="Copia para el local" />
+        <CopyBody order={order} shop={shop} vertical={vertical} rows={rows} />
+        <div className="mt-auto flex pt-[6mm]"><CustomerSignature /></div>
+      </section>
+
+      <CutLine />
+
+      <section className="flex break-inside-avoid">
         <div className="border-r-2 border-dashed border-gray-500">
           <RepairLabel order={order} />
         </div>

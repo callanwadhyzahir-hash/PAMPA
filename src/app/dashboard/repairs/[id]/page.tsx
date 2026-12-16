@@ -364,7 +364,7 @@ function RepairDetailPage() {
             <p className="font-semibold text-success">Equipo ingresado: {orderNumber(order.order_number)}</p>
             <p className="text-sm">
               {printOnLoad
-                ? 'La orden ya quedó guardada. Salen dos hojas con la garantía completa: la primera es para el cliente; la segunda queda en el local, firmada por el cliente, con la etiqueta para recortar y pegar en el equipo.'
+                ? 'La orden ya quedó guardada. Sale una sola hoja A4. Cortala por las líneas: arriba, la copia del cliente; al medio, la del local, firmada por el cliente; abajo, la etiqueta para pegar en el equipo.'
                 : 'La orden ya quedó guardada. Si este dispositivo no tiene impresora, abrila desde Servicio técnico en la computadora y tocá “Comprobante + etiqueta”.'}
             </p>
           </div>

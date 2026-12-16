@@ -136,7 +136,7 @@ function NewRepairPage() {
     promisedAt: '',
     branchId: '',
     isWarranty: searchParams.get('warranty') === '1',
-    warrantyDays: '90',
+    warrantyDays: '30',
     priority: 'NORMAL' as RepairPriority,
     lockType: 'NONE' as LockType,
     lockCode: '',

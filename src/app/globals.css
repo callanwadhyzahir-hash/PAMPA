@@ -375,8 +375,7 @@ h1.font-semibold, h2.font-semibold, h3.font-semibold,
   }
 }
 
-/* Repair intake: one sheet cut in three stacked strips (customer's copy,
-   shop's copy, device label). */
+/* Repair intake: customer's sheet, then the shop's sheet with the label. */
 @page repair-intake { size: A4 portrait; margin: 8mm; }
 .repair-sheet { page: repair-intake; }
 

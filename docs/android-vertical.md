@@ -16,7 +16,7 @@ Lo que hacen los mejores y adoptamos:
 - Estado físico al ingreso (pantalla rota, humedad, abierto por terceros…) y accesorios dejados.
 - **Seña** al ingreso (típico cuando hay que encargar el repuesto), descontada del cobro final.
 - **Presupuesto que el cliente aprueba o rechaza online** desde el link de seguimiento.
-- Comprobante firmado con condiciones (backup, cuenta Google/FRP, humedad, abandono a 90 días) y **etiqueta** para el equipo.
+- Comprobante firmado con condiciones (backup, cuenta Google/FRP, humedad, garantía de 30 días, abandono a 60 días) y **etiqueta** para el equipo.
 - Avisos por WhatsApp por estado y alertas de atrasos / equipos sin retirar.
 
 ### Qué se construyó
@@ -30,8 +30,8 @@ Lo que hacen los mejores y adoptamos:
 ## Ingreso rápido (2026-12-15)
 - Formulario de una pantalla: obligatorio solo cliente, equipo, falla y si enciende. El resto es opcional; la prueba de
   funciones, el IMEI y la garantía están en "Más datos". Lo que no se marca como probado se imprime como no probado.
-- Al crear la orden se imprime sola una A4: comprobante arriba y etiqueta en la esquina inferior izquierda (dos cortes,
-  unos 65 × 82 mm). Componentes en `src/components/repairs/repair-print.tsx`.
+- Al crear la orden se imprimen solas dos hojas A4: copia del cliente, y copia del local con la etiqueta para recortar.
+  Las dos llevan la garantía completa (30 días por defecto) y la firma del cliente. Componentes en `src/components/repairs/repair-print.tsx`.
 - **Link de seguimiento automático por WhatsApp** (`RepairNoticeService`): sale del número propio del local si lo conectó
   con sus credenciales, o del número de PAMPA. Queda como nota interna de la orden; si Meta no lo entrega, el webhook lo
   marca como fallido. Sin `REPAIR_TRACKING_TEMPLATE` está apagado y queda el botón "Mandar link por WhatsApp".

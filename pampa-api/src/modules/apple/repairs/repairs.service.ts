@@ -361,7 +361,7 @@ export class RepairsService {
           estimate_amount: input.estimateAmount,
           final_amount: input.finalAmount,
           is_warranty: input.isWarranty ?? false,
-          warranty_days: input.warrantyDays ?? 90,
+          warranty_days: input.warrantyDays ?? 30,
           promised_at: input.promisedAt
             ? new Date(input.promisedAt)
             : undefined,

@@ -31,6 +31,7 @@ import { CurrentUser } from './decorators/current-user.decorator';
 import { CurrentSecurityContext } from './decorators/current-security-context.decorator';
 import { Public } from './decorators/public.decorator';
 import { LoginDto } from './dto/login.dto';
+import { ACCESS_TTL_SECONDS, REFRESH_TTL_MS } from './sessions/session-ttl';
 import { SessionService } from './sessions/session.service';
 import type { SecurityContext } from './types/security-context';
 import {
@@ -325,7 +326,7 @@ export class AuthController {
       httpOnly: true,
       secure: production,
       sameSite: 'lax' as const,
-      maxAge: 15 * 60 * 1000,
+      maxAge: ACCESS_TTL_SECONDS * 1000,
       path: '/',
     };
   }
@@ -336,7 +337,7 @@ export class AuthController {
       httpOnly: true,
       secure: production,
       sameSite: 'lax' as const,
-      maxAge: 30 * 24 * 60 * 60 * 1000,
+      maxAge: REFRESH_TTL_MS,
       // '/' (not '/auth'): the browser only ever calls /api/backend/*
       // (see src/app/api/backend/[...path]/route.ts), so a narrower path
       // never matches and the cookie would never be sent back on refresh.

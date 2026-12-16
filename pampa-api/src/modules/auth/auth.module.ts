@@ -12,6 +12,7 @@ import { AuthRepository } from './repositories/auth.repository';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { SessionContextService } from './sessions/session-context.service';
 import { SessionRepository } from './sessions/session.repository';
+import { ACCESS_TTL_SECONDS } from './sessions/session-ttl';
 import { SessionService } from './sessions/session.service';
 import { SecurityAuditModule } from './audit/security-audit.module';
 import { RateLimitService } from './rate-limit/rate-limit.service';
@@ -41,7 +42,7 @@ import { EmailVerificationNotifierService } from './email-verification/email-ver
         return {
           secret,
           signOptions: {
-            expiresIn: '15m',
+            expiresIn: ACCESS_TTL_SECONDS,
             issuer: 'pampa-api',
             audience: 'pampa-web',
           },

@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 
 import { PrismaService } from '../../../database/prisma.service';
+import { REFRESH_REUSE_GRACE_MS } from './session-ttl';
 
 const contextUserSelect = {
   id: true,
@@ -108,9 +109,24 @@ export class SessionRepository {
       });
       if (!current) return { status: 'INVALID' as const };
 
+      const now = new Date();
+      // Just rotated by a parallel request: the family still has a live
+      // session. After a logout it has none, so the token stays dead.
+      const rotatedInParallel =
+        current.revoked_at !== null &&
+        now.getTime() - current.revoked_at.getTime() <=
+          REFRESH_REUSE_GRACE_MS &&
+        (await tx.session.count({
+          where: {
+            family_id: current.family_id,
+            revoked_at: null,
+            expires_at: { gt: now },
+          },
+        })) > 0;
+
       if (
-        current.revoked_at ||
-        current.expires_at <= new Date() ||
+        (current.revoked_at && !rotatedInParallel) ||
+        current.expires_at <= now ||
         !current.user.is_active ||
         !current.user.company.is_active
       ) {
@@ -121,10 +137,12 @@ export class SessionRepository {
         return { status: 'REUSED_OR_INACTIVE' as const };
       }
 
-      await tx.session.update({
-        where: { id: current.id },
-        data: { revoked_at: new Date() },
-      });
+      if (!current.revoked_at) {
+        await tx.session.update({
+          where: { id: current.id },
+          data: { revoked_at: now },
+        });
+      }
       const next = await tx.session.create({
         data: {
           user_id: current.user_id,

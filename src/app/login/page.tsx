@@ -31,6 +31,20 @@ export default function LoginPage() {
   const [resending, setResending] = useState(false);
   const [resendFeedback, setResendFeedback] = useState("");
 
+  // Still signed in: go straight in instead of asking for the password again.
+  useEffect(() => {
+    let active = true;
+    authService
+      .getCurrentUser()
+      .then(() => {
+        if (active) router.replace(safeNextPath(window.location.search));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [router]);
+
   useEffect(() => {
     if (resendCooldown <= 0) return;
     const timer = window.setInterval(

@@ -2,9 +2,9 @@
 
 ## Sesiones
 
-PAMPA entrega un access token de 15 minutos y un refresh token opaco de 30 días en cookies HttpOnly. El JWT sólo contiene `sub`, `companyId`, `sessionId` y `tokenVersion`; issuer, audience, emisión y expiración son claims estándar. Roles y permisos se resuelven desde PostgreSQL en cada request.
+PAMPA entrega un access token de 12 horas y un refresh token opaco de 90 días (se renueva con cada uso; ver `session-ttl.ts`) en cookies HttpOnly. El JWT sólo contiene `sub`, `companyId`, `sessionId` y `tokenVersion`; issuer, audience, emisión y expiración son claims estándar. Roles y permisos se resuelven desde PostgreSQL en cada request.
 
-El refresh se guarda únicamente como SHA-256. Cada uso revoca la fila anterior y crea una nueva dentro de la misma familia. Reutilizar un token revocado, vencido o perteneciente a un usuario o empresa inactivos revoca toda la familia. `logout` revoca la sesión actual; `logout-all`, cambios de contraseña, roles o permisos invalidan sesiones mediante revocación o `token_version`.
+El refresh se guarda únicamente como SHA-256. Cada uso revoca la fila anterior y crea una nueva dentro de la misma familia. Reutilizar un token revocado, vencido o perteneciente a un usuario o empresa inactivos revoca toda la familia, salvo durante los 60 segundos posteriores a una rotación mientras la familia siga viva (dos pestañas renovando a la vez). `logout` revoca la sesión actual; `logout-all`, cambios de contraseña, roles o permisos invalidan sesiones mediante revocación o `token_version`.
 
 Las cookies usan `SameSite=Lax`, `Secure` en producción y no admiten acceso desde JavaScript. Esto requiere servir web y API como sitios del mismo dominio registrable. Si se elige una arquitectura cross-site deberá incorporarse un token CSRF y cambiar la política de cookie de manera explícita.
 

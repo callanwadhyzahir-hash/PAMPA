@@ -1,11 +1,10 @@
 import Image from "next/image";
-import { ArrowRight, ArrowUpRight, Boxes, MessageCircle, ShoppingBag, Store, Wrench } from "lucide-react";
+import { ArrowRight, Boxes, MessageCircle, ShoppingBag, Store, Wrench } from "lucide-react";
 
 import { LEGAL } from "@/lib/legal";
 
 /** PAMPA's own sales line (the WhatsApp sales bot answers here). */
 const WHATSAPP_URL = `https://wa.me/5493834828143?text=${encodeURIComponent("Hola, quiero conocer PAMPA")}`;
-const DEMO_STORE_URL = "/c/pampa-fix";
 
 const features = [
   { icon: ShoppingBag, title: "Ventas y cobros", text: "En pesos y dólares, con caja diaria.", tint: "bg-[#e9efff] text-[#2448b7]" },
@@ -139,17 +138,9 @@ export function Landing() {
               <p className="mt-4 max-w-md text-[16px] leading-relaxed text-white/70">
                 Los productos y el stock salen del sistema. Tus clientes compran con Mercado Pago o te escriben por WhatsApp.
               </p>
-              <a
-                href={DEMO_STORE_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-8 inline-flex items-center gap-2 rounded-full bg-white px-5 py-2.5 text-sm font-semibold text-[#171923] transition hover:-translate-y-0.5"
-              >
-                Ver tienda de ejemplo <ArrowUpRight className="size-4" aria-hidden />
-              </a>
             </div>
             <div className="relative pb-10 sm:pb-0 sm:pr-16">
-              <BrowserFrame src="/landing/store-desktop.webp" alt="Tienda online de ejemplo hecha con PAMPA" url="pampa-erp.com/c/pampa-fix" />
+              <BrowserFrame src="/landing/store-desktop.webp" alt="Tienda online de ejemplo hecha con PAMPA" url="pampa-erp.com/c/tu-local" />
               <div className="absolute -bottom-2 right-0 w-[30%] max-w-[190px] overflow-hidden rounded-[26px] border-[5px] border-[#0d0f16] shadow-[0_30px_60px_-20px_rgb(0_0_0/70%)] sm:-bottom-10">
                 <Image src="/landing/store-mobile.webp" alt="La tienda vista desde el celular" width={780} height={1688} sizes="190px" className="h-auto w-full" />
               </div>

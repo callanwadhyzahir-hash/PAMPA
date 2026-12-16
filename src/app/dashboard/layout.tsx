@@ -266,7 +266,24 @@ const navigation: NavigationItem[] = [
   },
 ];
 
-const PENDING_ORDERS_REFRESH_MS = 60_000;
+const BADGE_REFRESH_MS = 2 * 60_000;
+
+/** Refreshes on an interval, but only while the tab is on screen. */
+function pollWhileVisible(refresh: () => void) {
+  let last = Date.now();
+  refresh();
+  const tick = () => {
+    if (document.hidden || Date.now() - last < BADGE_REFRESH_MS) return;
+    last = Date.now();
+    refresh();
+  };
+  const timer = window.setInterval(tick, BADGE_REFRESH_MS / 4);
+  document.addEventListener("visibilitychange", tick);
+  return () => {
+    window.clearInterval(timer);
+    document.removeEventListener("visibilitychange", tick);
+  };
+}
 
 function usePendingCatalogOrders() {
   const [count, setCount] = useState(0);
@@ -278,11 +295,10 @@ function usePendingCatalogOrders() {
         .then((orders) => active && setCount(orders.length))
         // Roles without catalog_orders.read simply get no badge.
         .catch(() => active && setCount(0));
-    void refresh();
-    const timer = window.setInterval(refresh, PENDING_ORDERS_REFRESH_MS);
+    const stop = pollWhileVisible(() => void refresh());
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
   return count;
@@ -302,11 +318,10 @@ function useWhatsappNeedsHuman() {
         )
         // Roles without agents.inbox simply get no badge.
         .catch(() => active && setCount(0));
-    void refresh();
-    const timer = window.setInterval(refresh, PENDING_ORDERS_REFRESH_MS);
+    const stop = pollWhileVisible(() => void refresh());
     return () => {
       active = false;
-      window.clearInterval(timer);
+      stop();
     };
   }, []);
   return count;

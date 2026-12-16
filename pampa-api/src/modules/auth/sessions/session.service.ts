@@ -3,10 +3,9 @@ import { JwtService } from '@nestjs/jwt';
 import { randomUUID } from 'node:crypto';
 
 import type { AccessTokenPayload } from '../auth.types';
+import { REFRESH_TTL_MS } from './session-ttl';
 import { createOpaqueToken, hashOpaqueToken } from './session-token.util';
 import { SessionRepository } from './session.repository';
-
-const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 @Injectable()
 export class SessionService {

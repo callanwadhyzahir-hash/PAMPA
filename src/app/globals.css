@@ -221,24 +221,25 @@
 }
 
 /* Public storefront (/c/[slug]) — a shopper-facing retail look, independent
-   of the ERP's light/dark choice: warm white, near-black type and CTAs.
+   of the ERP's light/dark choice: pale paper, deep petrol ink and CTAs.
    Declared after .dark so it wins when <html> carries the dark class. */
 .storefront,
 .dark .storefront {
-  --background: #fafaf8;
-  --foreground: #141414;
+  --background: #f8f9f6;
+  --foreground: #14231f;
+  --card: #ffffff;
   --surface: #ffffff;
   --surface-elevated: #ffffff;
-  --primary: #141414;
+  --primary: #0e5a4c;
   --primary-foreground: #ffffff;
-  --secondary: #f1f0ec;
-  --secondary-foreground: #141414;
-  --muted: #f1f0ec;
-  --muted-foreground: #6f6c66;
-  --accent: #f1f0ec;
-  --accent-foreground: #141414;
-  --border: #e6e3dd;
-  --ring: #141414;
+  --secondary: #e9ede7;
+  --secondary-foreground: #14231f;
+  --muted: #e9ede7;
+  --muted-foreground: #586660;
+  --accent: #e9ede7;
+  --accent-foreground: #14231f;
+  --border: #d9dfd7;
+  --ring: #0e5a4c;
   --success: #1f8a52;
   --success-bg: rgb(31 138 82 / 10%);
   --warning: #b26a00;
@@ -248,7 +249,25 @@
   color: var(--foreground);
 }
 
-.storefront ::selection { background: #141414; color: #ffffff; }
+.storefront ::selection { background: #0e5a4c; color: #ffffff; }
+.storefront:not(.storefront-apple) :is(h1, h2, .font-display) {
+  font-family: var(--font-store), var(--font-sans);
+  letter-spacing: -0.03em;
+}
+
+/* Product tile: soft corners with one square corner, the store's signature.
+   Photos are shown whole; white backdrops melt into the tile and transparent
+   PNGs sit directly on it. */
+.store-tile {
+  border-radius: 1.5rem 1.5rem 0.25rem 1.5rem;
+  background: var(--secondary);
+  overflow: hidden;
+}
+.store-tile img {
+  object-fit: contain;
+  padding: 9%;
+  mix-blend-mode: multiply;
+}
 
 /* iPhone stores (catalog shows IMEI devices): Apple Store-like look —
    white / #f5f5f7 surfaces, #1d1d1f type, blue pill CTAs, system SF font. */

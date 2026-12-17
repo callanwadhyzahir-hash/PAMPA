@@ -101,7 +101,7 @@ export default function StorefrontProductPage() {
   if (loading) {
     return (
       <div className="grid gap-8 px-4 pt-6 sm:px-6 md:grid-cols-2 md:gap-12 md:pt-10" aria-hidden="true">
-        <div className="aspect-[4/5] w-full animate-pulse rounded-2xl bg-secondary" />
+        <div className="store-tile aspect-square w-full animate-pulse" />
         <div className="space-y-4 pt-2">
           <div className="h-3 w-24 animate-pulse rounded bg-secondary" />
           <div className="h-8 w-4/5 animate-pulse rounded bg-secondary" />
@@ -204,18 +204,18 @@ export default function StorefrontProductPage() {
             priority
             expandable
             sizes="(min-width: 768px) 50vw, 100vw"
-            className="aspect-[4/5] rounded-2xl border-0 bg-secondary"
+            className="store-tile aspect-square border-0"
           />
         </div>
 
         <div className="space-y-7">
           <div className="space-y-3">
             {product.category ? (
-              <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
+              <p className="text-sm font-medium text-primary">
                 {product.category.name}
               </p>
             ) : null}
-            <h1 className="font-display text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+            <h1 className="font-display text-3xl leading-[1.08] font-semibold text-balance sm:text-4xl">
               {product.name}
             </h1>
             {product.price ? (

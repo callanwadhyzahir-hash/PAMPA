@@ -55,8 +55,8 @@ function AnnouncementBar() {
     );
   }
   return (
-    <div className="bg-foreground text-background">
-      <p className="mx-auto flex max-w-6xl items-center justify-center gap-x-6 truncate px-4 py-2 text-center text-[11px] font-medium tracking-wide uppercase sm:text-xs">
+    <div className="bg-primary text-primary-foreground">
+      <p className="mx-auto flex max-w-6xl items-center justify-center gap-x-6 truncate px-4 py-2 text-center text-xs font-medium">
         {perks.map((perk, index) => (
           <span key={perk.title} className={index > 0 ? 'hidden sm:inline' : undefined}>
             {perk.title}
@@ -123,8 +123,8 @@ function StorefrontHeader({ slug }: { slug: string }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6">
+    <header className="sticky top-0 z-40 bg-background/95 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6">
         <Link href={`/c/${slug}`} className="flex min-w-0 items-center gap-3">
           <StoreMark />
           <span className="truncate font-display text-base font-semibold tracking-tight sm:text-lg">
@@ -132,6 +132,20 @@ function StorefrontHeader({ slug }: { slug: string }) {
           </span>
         </Link>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <Link
+            href={`/c/${slug}#productos`}
+            className="hidden rounded-full px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:block"
+          >
+            Productos
+          </Link>
+          {catalog?.tradeInEnabled ? (
+            <Link
+              href={`/c/${slug}/plan-canje`}
+              className="hidden rounded-full px-3 py-2 text-sm text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground sm:block"
+            >
+              Plan canje
+            </Link>
+          ) : null}
           {whatsapp ? (
             <a
               href={buildWhatsAppUrl(whatsapp, `Hola ${catalog?.displayName ?? ''}, tengo una consulta.`)}
@@ -270,7 +284,7 @@ function StorefrontShell({ slug, children }: { slug: string; children: ReactNode
     <div className={`storefront flex min-h-screen flex-col antialiased ${apple ? 'storefront-apple' : ''}`}>
       {apple ? null : <AnnouncementBar />}
       <StorefrontHeader slug={slug} />
-      <main className={`mx-auto w-full flex-1 ${apple ? 'max-w-[1280px]' : 'max-w-6xl'}`}>{children}</main>
+      <main className={`mx-auto w-full flex-1 ${apple ? 'max-w-[1280px]' : 'max-w-7xl'}`}>{children}</main>
       <StorefrontFooter slug={slug} />
       <WhatsappBubble slug={slug} />
     </div>

@@ -18,7 +18,7 @@ import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
 import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory } from './_lib/apple-home';
-import { buildPerks } from './_lib/perks';
+import { StoreHero } from './_lib/store-hero';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
 const SORT_LABEL: Record<ProductSort, string> = {
@@ -29,7 +29,7 @@ const SORT_LABEL: Record<ProductSort, string> = {
   newest: 'Más nuevos',
 };
 
-const GRID = 'grid grid-cols-2 gap-x-3 gap-y-8 sm:gap-x-5 md:grid-cols-3 lg:grid-cols-4';
+const GRID = 'grid grid-cols-2 gap-x-3 gap-y-9 sm:gap-x-5 sm:gap-y-12 md:grid-cols-3 lg:grid-cols-4';
 const APPLE_GRID = 'grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
 function ProductGridSkeleton({ count = 8 }: { count?: number }) {
@@ -55,6 +55,8 @@ export default function StorefrontHomePage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
+  // One in-stock product with photo per category; independent of the buyer's filters.
+  const [showcase, setShowcase] = useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [devices, setDevices] = useState<StorefrontDevice[]>([]);
@@ -93,6 +95,30 @@ export default function StorefrontHomePage() {
     }, 250);
     return () => window.clearTimeout(timer);
   }, [catalog, slug, search, categoryId, sort]);
+
+  useEffect(() => {
+    if (!catalog || catalog.showDevices || categories.length === 0) return;
+    let active = true;
+    void Promise.all(
+      categories.slice(0, 6).map((category) =>
+        storefrontService
+          .listProducts(slug, { categoryId: category.id, page: 1, sort: 'price_desc' })
+          .then((result) => result.items.find((product) => product.imageUrl && product.inStock))
+          .catch(() => undefined),
+      ),
+    ).then((found) => {
+      if (!active) return;
+      setShowcase(
+        found
+          .filter((product): product is StorefrontProduct => Boolean(product))
+          .sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0))
+          .slice(0, 3),
+      );
+    });
+    return () => {
+      active = false;
+    };
+  }, [catalog, categories, slug]);
 
   async function loadMore() {
     const next = page + 1;
@@ -137,7 +163,6 @@ export default function StorefrontHomePage() {
     );
   }
 
-  const perks = buildPerks(catalog.checkout);
   const activeCategory = categories.find((category) => category.id === categoryId);
   const filtering = Boolean(search.trim() || categoryId);
   // Devices have no categories: they show on "Todo" and match the search box.
@@ -154,44 +179,10 @@ export default function StorefrontHomePage() {
   return (
     <div className="pb-24">
       {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
-      <section className="border-b border-border px-4 pt-10 pb-8 sm:px-6 sm:pt-14 sm:pb-10">
-        <p className="text-xs font-semibold tracking-[0.2em] text-muted-foreground uppercase">
-          Tienda online
-        </p>
-        <h1 className="mt-2 font-display text-3xl font-semibold tracking-tight text-balance sm:text-5xl">
-          {catalog.displayName}
-        </h1>
-        {catalog.description ? (
-          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-muted-foreground sm:text-base">
-            {catalog.description}
-          </p>
-        ) : null}
-
-        {perks.length > 0 ? (
-          <ul className="mt-6 grid grid-cols-2 gap-2 sm:mt-8 sm:gap-3 lg:grid-cols-4">
-            {perks.map((perk) => (
-              <li
-                key={perk.title}
-                className="flex items-start gap-2.5 rounded-xl border border-border bg-card p-3 sm:gap-3 sm:p-4"
-              >
-                <span className="hidden size-9 shrink-0 items-center justify-center rounded-full bg-secondary sm:flex">
-                  <perk.icon className="size-4" aria-hidden="true" />
-                </span>
-                <perk.icon className="mt-0.5 size-4 shrink-0 sm:hidden" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block text-xs font-semibold sm:text-sm">{perk.title}</span>
-                  <span className="hidden text-xs leading-relaxed text-muted-foreground sm:block">
-                    {perk.detail}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </section>
+      <StoreHero slug={slug} catalog={catalog} products={showcase} />
       )}
 
-      <div className={`sticky z-30 border-b border-border bg-background/90 backdrop-blur-md ${apple ? 'top-12' : 'top-16 sm:top-[72px]'}`}>
+      <div id={apple ? undefined : 'productos'} className={`sticky z-30 scroll-mt-20 border-b border-border bg-background/95 backdrop-blur-md ${apple ? 'top-12' : 'top-16 sm:top-[72px]'}`}>
         <div className="flex items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Buscar productos</span>
@@ -242,7 +233,7 @@ export default function StorefrontHomePage() {
                   onClick={() => setCategoryId(category.id)}
                   className={`h-9 shrink-0 rounded-full border px-4 text-sm transition-colors ${
                     active
-                      ? 'border-foreground bg-foreground text-background'
+                      ? 'border-primary bg-primary text-primary-foreground'
                       : 'border-border bg-card text-foreground hover:border-foreground/40'
                   }`}
                 >
@@ -288,7 +279,7 @@ export default function StorefrontHomePage() {
       {!apple && visibleDevices.length > 0 ? (
         <section className="px-4 pt-6 sm:px-6 sm:pt-8">
           <div className="mb-5 flex items-baseline justify-between gap-3">
-            <h2 className="font-display text-lg font-semibold tracking-tight sm:text-xl">Equipos</h2>
+            <h2 className="font-display text-2xl font-semibold sm:text-4xl">Equipos</h2>
             <span className="shrink-0 text-xs text-muted-foreground">
               {visibleDevices.length} {visibleDevices.length === 1 ? 'publicación' : 'publicaciones'}
             </span>
@@ -304,7 +295,7 @@ export default function StorefrontHomePage() {
       {hideEmptyProducts ? null : (
       <section id={apple ? ACCESSORIES_ANCHOR : undefined} className="scroll-mt-32 px-4 pt-6 sm:px-6 sm:pt-8">
         <div className="mb-5 flex items-baseline justify-between gap-3">
-          <h2 className={`font-semibold tracking-tight ${apple ? 'pt-6 text-3xl sm:text-4xl' : 'font-display text-lg sm:text-xl'}`}>
+          <h2 className={`font-semibold tracking-tight ${apple ? 'pt-6 text-3xl sm:text-4xl' : 'font-display text-2xl sm:text-4xl'}`}>
             {search.trim()
               ? `Resultados para “${search.trim()}”`
               : (activeCategory?.name ?? (apple ? 'Accesorios' : 'Todos los productos'))}

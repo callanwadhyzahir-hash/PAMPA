@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Manrope } from "next/font/google";
+import { Bricolage_Grotesque, JetBrains_Mono, Manrope } from "next/font/google";
 
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme/theme-provider";
@@ -14,6 +14,14 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   variable: "--font-jetbrains-mono",
   display: "swap",
+});
+
+// Headline face of the public stores (/c/[slug]).
+const bricolage = Bricolage_Grotesque({
+  subsets: ["latin"],
+  variable: "--font-store",
+  display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {
@@ -56,7 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html
       lang="es"
-      className={`h-full antialiased ${manrope.variable} ${jetbrainsMono.variable}`}
+      className={`h-full antialiased ${manrope.variable} ${jetbrainsMono.variable} ${bricolage.variable}`}
       suppressHydrationWarning
     >
       <body className="min-h-full">

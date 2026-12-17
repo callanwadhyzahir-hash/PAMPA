@@ -39,17 +39,17 @@ export default function StorefrontCartPage() {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-6 px-4 pt-4 pb-28 md:grid-cols-[minmax(0,1fr)_320px] md:pb-0">
+    <div className="grid grid-cols-1 gap-6 px-4 pt-6 pb-28 sm:px-6 md:gap-10 md:pt-10 md:grid-cols-[minmax(0,1fr)_320px] md:pb-0">
       <div className="space-y-4">
-        <h1 className="text-lg font-semibold">Tu carrito</h1>
-        <div className="divide-y divide-border rounded-xl border border-border">
+        <h1 className="text-3xl font-semibold sm:text-4xl">Tu carrito</h1>
+        <div className="divide-y divide-border border-y border-border">
           {items.map((item) => (
-            <div key={`${item.productId}:${item.variantId ?? ''}`} className="flex items-center gap-3 p-3">
+            <div key={`${item.productId}:${item.variantId ?? ''}`} className="flex items-center gap-4 py-4">
               <Link href={cartItemHref(params.slug, item)}>
-                <ProductImage src={item.imageUrl} alt={item.name} size="md" />
+                <ProductImage src={item.imageUrl} alt={item.name} size="md" className="store-tile size-20 border-0 sm:size-24" />
               </Link>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium">
+                <p className="line-clamp-2 text-sm font-medium">
                   {item.name}
                   {item.variantLabel ? (
                     <span className="text-muted-foreground"> · {item.variantLabel}</span>
@@ -102,7 +102,7 @@ export default function StorefrontCartPage() {
         </Link>
       </div>
 
-      <aside className="h-fit space-y-3 rounded-xl border border-border p-4 md:sticky md:top-20">
+      <aside className="h-fit space-y-3 rounded-2xl bg-secondary p-5 md:sticky md:top-24">
         {hasPrices ? (
           <div className="flex justify-between text-base font-semibold">
             <span>Subtotal</span>
@@ -167,7 +167,7 @@ function FreeShippingProgress({ subtotal, freeFrom }: { subtotal: number; freeFr
           ? `Te faltan ${formatMoney(missing)} para tener envío gratis`
           : '¡Tenés envío gratis!'}
       </p>
-      <div className="h-1.5 overflow-hidden rounded-full bg-secondary">
+      <div className="h-1.5 overflow-hidden rounded-full bg-background">
         <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${percent}%` }} />
       </div>
     </div>

@@ -29,7 +29,7 @@ function CartBar({ slug }: { slug: string }) {
             {hasPrices ? <span className="font-semibold"> · {formatMoney(subtotal)}</span> : null}
           </span>
         </span>
-        <span className="flex items-center gap-1.5 rounded-full bg-background px-4 py-2 text-sm font-medium text-foreground">
+        <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-background px-4 py-2 whitespace-nowrap text-sm font-medium text-foreground">
           Ver carrito <ArrowRight className="size-4" aria-hidden="true" />
         </span>
       </Link>

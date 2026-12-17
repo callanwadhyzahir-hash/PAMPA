@@ -42,7 +42,7 @@ function ProductCard({
 
   return (
     <article className="group flex flex-col">
-      <div className="relative overflow-hidden rounded-xl bg-secondary">
+      <div className="store-tile relative">
         <Link href={href} aria-label={product.name} className="block">
           <ProductImage
             src={product.imageUrl}
@@ -50,7 +50,7 @@ function ProductCard({
             fill
             priority={priority}
             sizes={IMAGE_SIZES}
-            className={`aspect-[4/5] rounded-none border-0 bg-secondary transition-transform duration-500 ease-out group-hover:scale-[1.04] ${
+            className={`aspect-square rounded-none border-0 bg-transparent transition-transform duration-500 ease-out group-hover:scale-[1.04] ${
               product.inStock ? '' : 'opacity-60 grayscale'
             }`}
           />
@@ -76,7 +76,7 @@ function ProductCard({
           <button
             type="button"
             onClick={quickAdd}
-            className="absolute right-2.5 bottom-2.5 flex size-10 items-center justify-center rounded-full bg-card text-foreground shadow-md transition-all duration-200 hover:bg-foreground hover:text-background active:scale-95 md:translate-y-2 md:opacity-0 md:group-focus-within:translate-y-0 md:group-focus-within:opacity-100 md:group-hover:translate-y-0 md:group-hover:opacity-100"
+            className="absolute right-0 bottom-0 flex size-11 items-center justify-center rounded-tl-2xl bg-primary text-primary-foreground transition-colors hover:bg-foreground"
             aria-label={`Agregar ${product.name} al carrito`}
           >
             {added ? <Check className="size-4" /> : <Plus className="size-4" />}
@@ -87,7 +87,7 @@ function ProductCard({
       <div className="flex flex-1 flex-col gap-1 pt-3">
         <Link
           href={href}
-          className="line-clamp-2 text-sm leading-snug text-foreground decoration-1 underline-offset-4 hover:underline"
+          className="line-clamp-2 text-sm leading-snug font-medium text-foreground sm:text-[15px] decoration-1 underline-offset-4 hover:underline"
         >
           {product.name}
         </Link>
@@ -96,7 +96,7 @@ function ProductCard({
             {variantCount} {variantCount === 1 ? 'opción' : 'opciones'}
           </p>
         ) : null}
-        <p className="mt-auto pt-1 text-[15px] font-semibold tracking-tight">
+        <p className="mt-auto pt-1 text-base font-semibold tracking-tight tabular-nums">
           {product.price ? (
             formatMoney(product.price)
           ) : (
@@ -111,7 +111,7 @@ function ProductCard({
 function ProductCardSkeleton() {
   return (
     <div className="flex flex-col">
-      <div className="aspect-[4/5] w-full animate-pulse rounded-xl bg-secondary" />
+      <div className="store-tile aspect-square w-full animate-pulse" />
       <div className="mt-3 h-4 w-4/5 animate-pulse rounded bg-secondary" />
       <div className="mt-2 h-4 w-1/3 animate-pulse rounded bg-secondary" />
     </div>

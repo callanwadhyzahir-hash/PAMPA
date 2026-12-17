@@ -263,7 +263,7 @@ export default function StorefrontCheckoutPage() {
         <Link href={`/c/${slug}/carrito`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" /> Volver al carrito
         </Link>
-        <h1 className="text-lg font-semibold">Finalizar compra</h1>
+        <h1 className="text-3xl font-semibold sm:text-4xl">Finalizar compra</h1>
 
         <Section step={1} title="Tus datos">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -418,7 +418,7 @@ export default function StorefrontCheckoutPage() {
         </Section>
       </div>
 
-      <aside className="h-fit space-y-3 rounded-xl border border-border p-4 md:sticky md:top-20">
+      <aside className="h-fit space-y-3 rounded-2xl bg-secondary p-5 md:sticky md:top-24">
         <h2 className="text-sm font-semibold">Resumen</h2>
         <div className="max-h-60 space-y-2 overflow-y-auto">
           {items.map((item) => (
@@ -505,7 +505,7 @@ export default function StorefrontCheckoutPage() {
 
 function Section({ step, title, children }: { step: number; title: string; children: ReactNode }) {
   return (
-    <section className="space-y-3 rounded-xl border border-border p-4">
+    <section className="space-y-3 rounded-2xl border border-border bg-card p-4 sm:p-5">
       <h2 className="flex items-center gap-2 text-sm font-semibold">
         <span className="flex size-5 items-center justify-center rounded-full bg-primary text-[11px] text-primary-foreground">{step}</span>
         {title}

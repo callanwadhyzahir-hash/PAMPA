@@ -6,6 +6,11 @@ import {
 import { Prisma } from '@prisma/client';
 
 import { requireUsdRate } from '../../apple/shared/exchange-rate';
+import {
+  IMEI_CHECK_EVENT,
+  assertImeiCheckAllowsIntake,
+  describeImeiCheck,
+} from '../../apple/shared/imei-check';
 
 import type { SecurityContext } from '../../auth/types/security-context';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
@@ -165,6 +170,7 @@ export class PaymentsService {
           'Indicá el IMEI o el número de serie del equipo recibido en canje.',
         );
       }
+      assertImeiCheckAllowsIntake(data.imeiCheck);
       const amount = this.money(new Prisma.Decimal(item.amount));
       try {
         const device = await tx.device.create({
@@ -198,6 +204,17 @@ export class PaymentsService {
             created_by: context.userId,
           },
         });
+        if (data.imeiCheck) {
+          await tx.device_event.create({
+            data: {
+              company_id: context.companyId,
+              device_id: device.id,
+              event_type: IMEI_CHECK_EVENT,
+              description: describeImeiCheck(data.imeiCheck),
+              created_by: context.userId,
+            },
+          });
+        }
       } catch (error) {
         if (
           error instanceof Prisma.PrismaClientKnownRequestError &&

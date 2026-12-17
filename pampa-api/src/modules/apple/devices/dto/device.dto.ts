@@ -1,4 +1,4 @@
-import { PartialType } from '@nestjs/swagger';
+import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -23,6 +23,7 @@ import {
   DEVICE_GRADES,
   type DeviceCondition,
 } from '../../shared/devices';
+import { ImeiCheckDto } from '../../shared/imei-check';
 import { IsImei } from '../../shared/is-imei.validator';
 
 const trim = ({ value }: { value: unknown }) =>
@@ -118,9 +119,17 @@ export class CreateDeviceDto {
   @IsOptional()
   @IsBoolean()
   hiddenFromStore?: boolean;
+
+  /** Theft check done at intake. Only read on create. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ImeiCheckDto)
+  imeiCheck?: ImeiCheckDto;
 }
 
-export class UpdateDeviceDto extends PartialType(CreateDeviceDto) {}
+export class UpdateDeviceDto extends PartialType(
+  OmitType(CreateDeviceDto, ['imeiCheck'] as const),
+) {}
 
 export class BulkCreateDevicesDto {
   @IsArray()

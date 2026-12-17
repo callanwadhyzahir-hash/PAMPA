@@ -58,6 +58,25 @@ export class DevicesController {
     return this.service.lookup(context, term);
   }
 
+  @Get('tac/:imei')
+  @RequirePermissions(APPLE_PERMISSIONS.devicesRead)
+  tacHint(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('imei') imei: string,
+  ) {
+    return this.service.tacHint(context, imei);
+  }
+
+  @Get('register')
+  @RequirePermissions(APPLE_PERMISSIONS.devicesRead)
+  intakeRegister(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    return this.service.intakeRegister(context, { from, to });
+  }
+
   @Get(':id')
   @RequirePermissions(APPLE_PERMISSIONS.devicesRead)
   findOne(

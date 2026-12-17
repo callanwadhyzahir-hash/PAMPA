@@ -2,9 +2,10 @@
 
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { LoaderCircle, ScanSearch, ShieldCheck, Wrench } from 'lucide-react';
+import { ExternalLink, LoaderCircle, ScanSearch, ShieldCheck, Wrench } from 'lucide-react';
 
 import { Notice, errorMessage } from '@/components/apple/fields';
+import { ENACOM_IMEI_URL, useTacHint } from '@/components/apple/imei-check-panel';
 import { SectionTitle } from '@/components/dashboard/section-title';
 import { PageContainer } from '@/components/layout/page-container';
 import { Badge } from '@/components/ui/badge';
@@ -18,6 +19,7 @@ import {
   REPAIR_STATUS_VARIANT,
   deviceName,
   formatDate,
+  isValidImei,
   orderNumber,
   warrantyState,
 } from '@/lib/apple';
@@ -45,6 +47,18 @@ export default function DeviceLookupPage() {
   }
 
   const empty = result && !result.devices.length && !result.repairs.length;
+  const searchedImei = result ? term.replace(/\D/g, '') : '';
+  const theftCheckImei = isValidImei(searchedImei) ? searchedImei : '';
+  const tacHint = useTacHint(theftCheckImei);
+
+  async function openEnacom() {
+    try {
+      await navigator.clipboard.writeText(theftCheckImei);
+    } catch {
+      // Clipboard can be blocked: the user can still type the IMEI.
+    }
+    window.open(ENACOM_IMEI_URL, '_blank', 'noopener,noreferrer');
+  }
 
   return (
     <PageContainer className="space-y-6">
@@ -61,6 +75,20 @@ export default function DeviceLookupPage() {
       </form>
 
       {error ? <Notice>{error}</Notice> : null}
+      {theftCheckImei ? (
+        <section className="flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-sm border border-border bg-card p-4">
+          <div className="text-sm">
+            <p className="font-medium">¿Es robado? Verificalo gratis en ENACOM</p>
+            <p className="text-xs text-muted-foreground">
+              Sirve para iPhone y Android. Copiamos el IMEI: pegalo en la página oficial.
+              {tacHint?.model ? ` Por sus primeros 8 dígitos, en tu negocio corresponde a ${tacHint.model}.` : ''}
+            </p>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={openEnacom}>
+            <ExternalLink className="size-4" /> Consultar en ENACOM
+          </Button>
+        </section>
+      ) : null}
       {empty ? <Notice tone="info">No encontramos equipos ni reparaciones con “{term}”. No fue vendido ni reparado por tu negocio.</Notice> : null}
 
       {result?.devices.map((device) => {

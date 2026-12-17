@@ -12,6 +12,11 @@ import type { SecurityContext } from '../../auth/types/security-context';
 import type { TransactionClient } from '../../inventory/stock/repositories/stock.repository';
 import { normalizeImei } from '../shared/imei';
 import {
+  IMEI_CHECK_EVENT,
+  assertImeiCheckAllowsIntake,
+  describeImeiCheck,
+} from '../shared/imei-check';
+import {
   BulkCreateDevicesDto,
   ChangeDeviceStatusDto,
   CreateDeviceDto,
@@ -205,6 +210,107 @@ export class DevicesService {
     };
   }
 
+  /**
+   * Model hint for an IMEI: its first 8 digits (TAC) identify brand and model,
+   * so a unit this company already loaded with the same TAC tells us what it is.
+   */
+  async tacHint(context: SecurityContext, value: string) {
+    const tac = normalizeImei(value).slice(0, 8);
+    if (tac.length < 8) {
+      throw new BadRequestException(
+        'Indicá al menos los primeros 8 dígitos del IMEI.',
+      );
+    }
+    const [devices, repairs] = await Promise.all([
+      this.prisma.device.groupBy({
+        by: ['model'],
+        where: { company_id: context.companyId, imei: { startsWith: tac } },
+        _count: { _all: true },
+      }),
+      this.prisma.repair_order.groupBy({
+        by: ['device_model'],
+        where: { company_id: context.companyId, imei: { startsWith: tac } },
+        _count: { _all: true },
+      }),
+    ]);
+    const counts = new Map<string, number>();
+    for (const row of devices) {
+      counts.set(row.model, (counts.get(row.model) ?? 0) + row._count._all);
+    }
+    for (const row of repairs) {
+      if (!row.device_model) continue;
+      counts.set(
+        row.device_model,
+        (counts.get(row.device_model) ?? 0) + row._count._all,
+      );
+    }
+    const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+    return { tac, model: best?.[0] ?? null, matches: best?.[1] ?? 0 };
+  }
+
+  /**
+   * Intake register of used phones (CABA Ley 6.009 / Decreto 295/26): every
+   * unit that entered stock in the period, with its theft check.
+   */
+  async intakeRegister(
+    context: SecurityContext,
+    range: { from?: string; to?: string },
+  ) {
+    const from = this.parseDay(range.from, 'from');
+    const to = this.parseDay(range.to, 'to');
+    const end = to ? new Date(to.getTime() + 24 * 60 * 60 * 1000) : undefined;
+    const devices = await this.prisma.device.findMany({
+      where: {
+        company_id: context.companyId,
+        ...(from || end
+          ? {
+              created_at: {
+                ...(from ? { gte: from } : {}),
+                ...(end ? { lt: end } : {}),
+              },
+            }
+          : {}),
+      },
+      orderBy: { created_at: 'asc' },
+      take: 5000,
+      select: {
+        id: true,
+        created_at: true,
+        imei: true,
+        serial_number: true,
+        model: true,
+        capacity: true,
+        color: true,
+        condition: true,
+        origin: true,
+        supplier: true,
+        status: true,
+        sold_at: true,
+        device_event: {
+          where: { event_type: IMEI_CHECK_EVENT },
+          orderBy: { created_at: 'desc' },
+          take: 1,
+          select: { description: true },
+        },
+      },
+    });
+    return devices.map(({ device_event, ...device }) => ({
+      ...device,
+      imei_check: device_event[0]?.description ?? null,
+    }));
+  }
+
+  private parseDay(value: string | undefined, name: string) {
+    if (!value) return undefined;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      throw new BadRequestException(
+        `Fecha inválida en "${name}" (usá AAAA-MM-DD).`,
+      );
+    }
+    // Argentina is UTC-3 all year: a calendar day starts at 03:00 UTC.
+    return new Date(`${value}T00:00:00-03:00`);
+  }
+
   async create(context: SecurityContext, input: CreateDeviceDto) {
     return this.prisma.$transaction(async (tx) => {
       const device = await this.insert(tx, context, input);
@@ -372,6 +478,7 @@ export class DevicesService {
         'Indicá el IMEI o el número de serie del equipo.',
       );
     }
+    assertImeiCheckAllowsIntake(input.imeiCheck);
     if (input.warehouseId) {
       await this.assertWarehouse(tx, context, input.warehouseId);
     }
@@ -407,6 +514,15 @@ export class DevicesService {
         'CREATED',
         `Ingresó al stock${input.supplier ? ` (proveedor: ${input.supplier})` : ''} con costo USD ${Number(input.costUsd).toFixed(2)}.`,
       );
+      if (input.imeiCheck) {
+        await this.event(
+          tx,
+          context,
+          device.id,
+          IMEI_CHECK_EVENT,
+          describeImeiCheck(input.imeiCheck),
+        );
+      }
       return device;
     } catch (error) {
       throw this.translate(error);

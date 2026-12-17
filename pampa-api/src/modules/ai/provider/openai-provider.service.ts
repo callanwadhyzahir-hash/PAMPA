@@ -65,7 +65,11 @@ export class OpenAiProvider implements AiProvider {
         model: this.config.generalModel,
         messages: request.messages.map(toOpenAiMessage),
         max_completion_tokens: request.maxOutputTokens,
-        reasoning_effort: this.config.reasoningEffort,
+        // Chat Completions rejects function tools combined with reasoning on
+        // current models (only the Responses API allows both).
+        reasoning_effort: request.tools?.length
+          ? 'none'
+          : this.config.reasoningEffort,
         ...(request.tools?.length
           ? {
               tools: request.tools.map(toOpenAiTool),
@@ -83,7 +87,7 @@ export class OpenAiProvider implements AiProvider {
       // (and, for auth errors, fragments of headers). Only the error class
       // name is safe to record.
       this.logger.error(
-        `OpenAI request failed (${error instanceof Error ? error.constructor.name : 'unknown error'})`,
+        `OpenAI request failed (${error instanceof Error ? error.constructor.name : 'unknown error'}, model ${this.config.generalModel})`,
       );
       throw new AiProviderError();
     }

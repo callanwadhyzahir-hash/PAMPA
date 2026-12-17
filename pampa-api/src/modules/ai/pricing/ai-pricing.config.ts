@@ -29,6 +29,16 @@ export interface AiPriceEntry {
  */
 export const AI_PRICING_TABLE: readonly AiPriceEntry[] = [
   {
+    // Replaces gpt-5-mini, shut down by OpenAI on 2026-12-11.
+    // SOURCE: https://developers.openai.com/api/docs/pricing — verificado 2026-12-17.
+    provider: 'openai',
+    model: 'gpt-6-luna',
+    effectiveFrom: '2026-12-01',
+    inputPerMillion: 0.1,
+    cachedInputPerMillion: 0.01,
+    outputPerMillion: 0.5,
+  },
+  {
     provider: 'openai',
     model: 'gpt-5-mini',
     effectiveFrom: '2025-08-01',

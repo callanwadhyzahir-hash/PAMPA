@@ -46,7 +46,7 @@ Una vez aprobada, y con medio de pago cargado en la cuenta de WhatsApp: `REPAIR_
 
 ## Ingreso por voz (2026-12-17)
 - Botón "Hablar" en el ingreso de equipo (`src/components/repairs/voice-intake.tsx`), visible con `ai.use`. Graba hasta 2 minutos.
-- `POST /apple/repairs/voice-intake`: `gpt-transcribe` pasa el audio a texto y `gpt-5-mini` saca los campos
+- `POST /apple/repairs/voice-intake`: `gpt-transcribe` pasa el audio a texto y `gpt-6-luna` saca los campos
   (`AiGatewayService.extractRepairIntake`). Descuenta créditos de PAMPA IA de la empresa. No crea la orden ni guarda el audio.
 - Solo completa lo que se dijo; un segundo audio agrega. La pantalla muestra qué falta y la persona confirma.
 - Las opciones del prompt (`repair-intake-prompt.ts`) copian las de `src/lib/repairs.ts`: si cambian allá, cambiarlas acá.

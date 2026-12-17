@@ -10,7 +10,7 @@ import type { ReasoningEffort } from 'openai/resources/shared';
  */
 export const AI_MODELS = {
   /** Used for every PAMPA IA operation (chat with tool-calling and the multimodal Carga inteligente de stock) — best cost/capability balance: vision, tools and JSON mode. */
-  GENERAL: 'gpt-5-mini',
+  GENERAL: 'gpt-6-luna',
   /** Speech to text for dictated audios (billed per minute). */
   TRANSCRIPTION: 'gpt-transcribe',
 } as const;

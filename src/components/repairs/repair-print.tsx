@@ -23,8 +23,12 @@ export function RepairLabel({ order }: { order: RepairOrderDetail }) {
   return (
     <div className="flex h-[54mm] w-[110mm] gap-[3mm] overflow-hidden p-[2mm] text-[10pt] leading-tight text-black">
       <div className="flex min-w-0 flex-1 flex-col gap-[1.2mm]">
+        {/* The customer's name leads, inverted so it can be read from across the bench. */}
+        <p className="line-clamp-2 shrink-0 break-words bg-black px-[1.5mm] py-[1mm] text-[17pt] font-extrabold uppercase leading-[1.05] text-white [-webkit-print-color-adjust:exact] [print-color-adjust:exact]">
+          {order.customer_name}
+        </p>
         <div className="flex shrink-0 items-center gap-[2mm]">
-          <p className="whitespace-nowrap text-[15pt] font-extrabold leading-none">{orderNumber(order.order_number)}</p>
+          <p className="whitespace-nowrap text-[13pt] font-extrabold leading-none">{orderNumber(order.order_number)}</p>
           {order.priority === 'URGENT' ? (
             <p className="border-2 border-black px-[1mm] text-[9pt] font-extrabold leading-tight">URGENTE</p>
           ) : null}
@@ -33,13 +37,12 @@ export function RepairLabel({ order }: { order: RepairOrderDetail }) {
           Ingresó {formatDate(order.received_at)}
           {order.promised_at ? <span className="font-bold"> · Entrega {formatDate(order.promised_at)}</span> : null}
         </p>
-        <p className="line-clamp-2 shrink-0 text-[14pt] font-bold leading-[1.1]">
+        <p className="line-clamp-2 shrink-0 text-[12pt] font-bold leading-[1.1]">
           {deviceLabel(order)}{order.device_color ? ` ${order.device_color}` : ''}
         </p>
         <div className="shrink-0 border-y border-black py-[0.8mm]">
-          <p className="line-clamp-3 text-[11pt] font-medium leading-[1.15]">{order.reported_issue}</p>
+          <p className="line-clamp-2 text-[10pt] font-medium leading-[1.15]">{order.reported_issue}</p>
         </div>
-        <p className="mt-auto shrink-0 truncate text-[9pt]">{order.customer_name}</p>
       </div>
       <div className="flex w-[28mm] shrink-0 flex-col items-center justify-between gap-[1mm] text-center">
         <QrImage value={benchUrl(order.id)} label="QR de la ficha técnica" className="size-[21mm] shrink-0 [&_svg]:size-full" />

@@ -11,6 +11,8 @@ import type { ReasoningEffort } from 'openai/resources/shared';
 export const AI_MODELS = {
   /** Used for every PAMPA IA operation (chat with tool-calling and the multimodal Carga inteligente de stock) — best cost/capability balance: vision, tools and JSON mode. */
   GENERAL: 'gpt-5-mini',
+  /** Speech to text for dictated audios (billed per minute). */
+  TRANSCRIPTION: 'gpt-transcribe',
 } as const;
 
 export const AI_PROVIDER_NAME = 'openai';
@@ -28,6 +30,7 @@ export class AiConfigService {
   private readonly apiKey?: string;
   readonly configured: boolean;
   readonly generalModel: string = AI_MODELS.GENERAL;
+  readonly transcriptionModel: string = AI_MODELS.TRANSCRIPTION;
   readonly providerName: string = AI_PROVIDER_NAME;
 
   /** USD value of one PAMPA IA credit. Credits = cost_usd / creditValueUsd — see AiCreditsService. */

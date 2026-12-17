@@ -12,6 +12,7 @@ import {
   AiProviderNotConfiguredError,
   AiQuotaExceededError,
   AiRateLimitedError,
+  AiUnclearAudioError,
 } from '../ai.errors';
 import type { AiCreditsService } from '../credits/ai-credits.service';
 import type { AiPricingService } from '../pricing/ai-pricing.service';
@@ -99,6 +100,7 @@ function makeDeps(tools: AiTool[] = []) {
   const config = {
     configured: true,
     generalModel: 'gpt-5-mini',
+    transcriptionModel: 'gpt-transcribe',
     chatMaxOutputTokens: 700,
     extractionMaxOutputTokens: 4000,
     rateLimitCompanyPerMinute: 20,
@@ -135,6 +137,7 @@ function makeDeps(tools: AiTool[] = []) {
 
   const pricing = {
     calculate: jest.fn().mockReturnValue(new Prisma.Decimal('0.002')),
+    calculateAudio: jest.fn().mockReturnValue(new Prisma.Decimal('0.001')),
     estimateMax: jest
       .fn<
         Prisma.Decimal,
@@ -176,6 +179,11 @@ function makeDeps(tools: AiTool[] = []) {
     complete: jest
       .fn<Promise<AiCompleteResult>, [AiCompleteRequest]>()
       .mockResolvedValue(stopResult()),
+    transcribe: jest.fn().mockResolvedValue({
+      model: 'gpt-transcribe',
+      text: 'Juan Pérez, Samsung A54, no carga',
+      durationSeconds: 12,
+    }),
   };
 
   return {
@@ -772,6 +780,73 @@ describe('AiGatewayService.extractProducts — Carga inteligente de stock', () =
       deps.pricing.estimateMax.mock.calls[0];
 
     expect(withImage).toBeGreaterThan(textOnly);
+  });
+});
+
+describe('AiGatewayService.extractRepairIntake — ingreso por voz', () => {
+  const input = {
+    audio: {
+      buffer: Buffer.from('fake'),
+      mimeType: 'audio/webm',
+      durationSeconds: 30,
+    },
+    isApple: false,
+  };
+
+  it('transcribes, extracts and settles both calls in one reservation', async () => {
+    const deps = makeDeps();
+    deps.provider.complete.mockResolvedValue(
+      stopResult({
+        content: '{"customerName":"Juan Pérez","device":"Samsung Galaxy A54"}',
+      }),
+    );
+    const result = await makeGateway(deps).extractRepairIntake(context, input);
+
+    expect(result.transcript).toBe('Juan Pérez, Samsung A54, no carga');
+    expect(result.fields.customerName).toBe('Juan Pérez');
+    expect(result.fields.powersOn).toBeNull();
+    expect(deps.pricing.calculateAudio).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seconds: 12 }),
+    );
+    expect(deps.quota.reserve).toHaveBeenCalledTimes(1);
+    expect(deps.quota.settle.mock.calls[0][2].costUsd.toString()).toBe('0.003');
+    expect(deps.usage.record).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases the reservation when the transcription fails', async () => {
+    const deps = makeDeps();
+    deps.provider.transcribe.mockRejectedValue(new AiProviderError());
+    await expect(
+      makeGateway(deps).extractRepairIntake(context, input),
+    ).rejects.toBeInstanceOf(AiProviderError);
+    expect(deps.quota.release).toHaveBeenCalledTimes(1);
+    expect(deps.quota.settle).not.toHaveBeenCalled();
+  });
+
+  it('charges only the transcription when the audio is silent', async () => {
+    const deps = makeDeps();
+    deps.provider.transcribe.mockResolvedValue({
+      model: 'gpt-transcribe',
+      text: '',
+      durationSeconds: null,
+    });
+    await expect(
+      makeGateway(deps).extractRepairIntake(context, input),
+    ).rejects.toBeInstanceOf(AiUnclearAudioError);
+    expect(deps.provider.complete).not.toHaveBeenCalled();
+    expect(deps.pricing.calculateAudio).toHaveBeenLastCalledWith(
+      expect.objectContaining({ seconds: 30 }),
+    );
+    expect(deps.quota.settle.mock.calls[0][2].costUsd.toString()).toBe('0.001');
+  });
+
+  it('never reaches the provider when PAMPA IA is disabled', async () => {
+    const deps = makeDeps();
+    deps.subscriptions.requireEnabled.mockRejectedValue(new AiDisabledError());
+    await expect(
+      makeGateway(deps).extractRepairIntake(context, input),
+    ).rejects.toBeInstanceOf(AiDisabledError);
+    expect(deps.provider.transcribe).not.toHaveBeenCalled();
   });
 });
 

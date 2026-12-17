@@ -10,6 +10,7 @@ import { SectionTitle } from '@/components/dashboard/section-title';
 import { PageContainer } from '@/components/layout/page-container';
 import { LoadingState } from '@/components/pampa-ui';
 import { PatternInput } from '@/components/repairs/pattern-lock';
+import { VoiceIntake } from '@/components/repairs/voice-intake';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
@@ -24,10 +25,11 @@ import {
   splitDevice,
   type CheckResult,
 } from '@/lib/repairs';
+import { hasPermission } from '@/lib/permissions';
 import { cn } from '@/lib/utils';
 import { branchesService } from '@/services/administration/branches.service';
 import type { BranchDetail } from '@/services/administration/types';
-import { devicesService, repairsService, type LockType, type RepairPriority } from '@/services/apple/apple.service';
+import { devicesService, repairsService, type LockType, type RepairPriority, type RepairVoiceFields } from '@/services/apple/apple.service';
 import { clientsService, type Client } from '@/services/commercial/clients.service';
 
 function clientLabel(client: Client) {
@@ -105,6 +107,7 @@ function useTouchDevice() {
 }
 
 const toggled = (items: string[], key: string) => (items.includes(key) ? items.filter((value) => value !== key) : [...items, key]);
+const union = (current: string[], added: string[]) => [...new Set([...current, ...added])];
 const splitList = (text: string) => text.split(',').map((item) => item.trim()).filter(Boolean);
 
 function NewRepairPage() {
@@ -149,6 +152,8 @@ function NewRepairPage() {
   const [physical, setPhysical] = useState<string[]>([]);
   const [showMore, setShowMore] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [dictating, setDictating] = useState(false);
+  const [lockKnown, setLockKnown] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [key]: value }));
 
@@ -231,8 +236,54 @@ function NewRepairPage() {
     setClientResults([]);
   }
 
+  /** Fills in only what was said: a second dictation adds to the first. */
+  function applyVoice(said: RepairVoiceFields) {
+    if (said.customerName && client && clientLabel(client).toLowerCase() !== said.customerName.toLowerCase()) setClient(null);
+    setForm((current) => ({
+      ...current,
+      customerName: said.customerName ?? current.customerName,
+      customerPhone: said.customerPhone ?? current.customerPhone,
+      device: said.device ?? current.device,
+      reportedIssue: union(splitList(current.reportedIssue), said.issues).join(', '),
+      accessories: union(splitList(current.accessories), said.accessories).join(', '),
+      ...(said.lockType ? { lockType: said.lockType, lockCode: said.lockCode ?? '' } : {}),
+      estimateAmount: said.estimateAmount === null ? current.estimateAmount : String(said.estimateAmount),
+      depositAmount: said.depositAmount === null ? current.depositAmount : String(said.depositAmount),
+      promisedAt: said.promisedAt ?? current.promisedAt,
+      priority: said.urgent === null ? current.priority : said.urgent ? 'URGENT' : 'NORMAL',
+      isWarranty: said.isWarranty ?? current.isWarranty,
+      imei: said.imei ?? current.imei,
+      deviceColor: said.deviceColor ?? current.deviceColor,
+      technicianName: said.technicianName ?? current.technicianName,
+      observations: said.observations ?? current.observations,
+    }));
+    if (said.lockType) setLockKnown(true);
+    if (said.powersOn !== null) setPowersOn(said.powersOn);
+    const failed = said.failing.filter((key) => checks.some((item) => item.key === key));
+    setFailing((current) => union(current, failed));
+    setPhysical((current) => union(current, said.physical.filter((key) => PHYSICAL_CONDITIONS.some((item) => item.key === key))));
+    // Anything filled in under "Más datos" has to be seen before confirming.
+    if (failed.length || said.imei || said.deviceColor || said.technicianName || said.observations || said.isWarranty) setShowMore(true);
+    // Offers the returning customer, same as typing.
+    const search = said.customerPhone ?? said.customerName;
+    if (search) setClientSearch(search);
+    setError(null);
+  }
+
+  const missing = [
+    !client && form.customerName.trim().length < 2 ? 'nombre del cliente' : null,
+    !form.customerPhone.trim() ? 'WhatsApp' : phoneError ? 'código de área del WhatsApp' : null,
+    splitDevice(form.device).model.length < 2 ? 'equipo' : null,
+    form.reportedIssue.trim().length < 3 ? 'qué le pasa' : null,
+    powersOn === null ? 'si enciende' : null,
+    form.lockType === 'NONE'
+      ? lockKnown ? null : 'si tiene clave'
+      : !form.lockCode.trim() ? (form.lockType === 'PATTERN' ? 'dibujar el patrón' : 'la clave') : null,
+    imeiError ? 'revisar el IMEI' : null,
+  ].filter((item): item is string => item !== null);
+
   async function submit(print: boolean) {
-    if (saving) return;
+    if (saving || dictating) return;
     const device = splitDevice(form.device);
     if (!client && form.customerName.trim().length < 2) return setError('Falta el nombre del cliente.');
     if (phoneError) return setError(`WhatsApp: ${phoneError}`);
@@ -304,6 +355,7 @@ function NewRepairPage() {
           void submit(!isTouch);
         }}
         noValidate className="space-y-4">
+        {hasPermission(user, 'ai.use') ? <VoiceIntake missing={missing} onFields={applyVoice} onBusyChange={setDictating} /> : null}
         <section className="space-y-3 rounded-sm border border-border bg-card p-4" aria-label="Cliente">
           <div className="grid gap-3 sm:grid-cols-2">
             {client ? (
@@ -383,7 +435,10 @@ function NewRepairPage() {
                 <Chip
                   key={type}
                   active={form.lockType === type}
-                  onClick={() => setForm((current) => ({ ...current, lockType: type, lockCode: current.lockType === type ? current.lockCode : '' }))}
+                  onClick={() => {
+                    setLockKnown(true);
+                    setForm((current) => ({ ...current, lockType: type, lockCode: current.lockType === type ? current.lockCode : '' }));
+                  }}
                 >
                   {LOCK_LABELS[type]}
                 </Chip>
@@ -395,7 +450,7 @@ function NewRepairPage() {
           ) : form.lockType !== 'NONE' ? (
             <Input
               key={form.lockType}
-              autoFocus
+              autoFocus={!form.lockCode}
               value={form.lockCode}
               onChange={(e) => set('lockCode', e.target.value)}
               inputMode={form.lockType === 'PIN' ? 'numeric' : 'text'}
@@ -506,11 +561,11 @@ function NewRepairPage() {
         <div className="sticky bottom-0 z-10 space-y-2 bg-background py-3">
           {error ? <Notice>{error}</Notice> : null}
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button type="submit" variant="lime" className="h-12 w-full text-base sm:w-auto sm:flex-1" disabled={saving}>
+            <Button type="submit" variant="lime" className="h-12 w-full text-base sm:w-auto sm:flex-1" disabled={saving || dictating}>
               {saving ? <LoaderCircle className="size-5 animate-spin" /> : isTouch ? <Check className="size-5" /> : <Printer className="size-5" />}{' '}
               {saving ? 'Creando…' : isTouch ? 'Crear orden' : 'Crear e imprimir'}
             </Button>
-            <Button type="button" variant="outline" className="h-11 w-full sm:h-12 sm:w-auto" disabled={saving} onClick={() => void submit(isTouch)}>
+            <Button type="button" variant="outline" className="h-11 w-full sm:h-12 sm:w-auto" disabled={saving || dictating} onClick={() => void submit(isTouch)}>
               {isTouch ? <Printer className="size-4" /> : <Check className="size-4" />} {isTouch ? 'Crear e imprimir' : 'Crear sin imprimir'}
             </Button>
           </div>

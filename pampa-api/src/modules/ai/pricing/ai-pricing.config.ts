@@ -60,3 +60,25 @@ export const AI_PRICING_TABLE: readonly AiPriceEntry[] = [
     outputPerMillion: 7.5,
   },
 ];
+
+export interface AiAudioPriceEntry {
+  provider: string;
+  model: string;
+  effectiveFrom: string;
+  /** USD per minute of audio. */
+  perMinute: number;
+}
+
+/**
+ * Speech-to-text models billed by audio length. Same append-only rule.
+ * SOURCE: https://developers.openai.com/api/docs/pricing — verificado
+ * 2026-12-17: gpt-transcribe USD 0.0045 por minuto.
+ */
+export const AI_AUDIO_PRICING_TABLE: readonly AiAudioPriceEntry[] = [
+  {
+    provider: 'openai',
+    model: 'gpt-transcribe',
+    effectiveFrom: '2026-08-01',
+    perMinute: 0.0045,
+  },
+];

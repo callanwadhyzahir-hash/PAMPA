@@ -230,6 +230,30 @@ export interface RepairOrderDetail extends RepairOrder {
   balance: string | null;
 }
 
+/** What a dictated intake mentioned; null / empty = not said. */
+export interface RepairVoiceFields {
+  customerName: string | null;
+  customerPhone: string | null;
+  device: string | null;
+  issues: string[];
+  powersOn: boolean | null;
+  lockType: LockType | null;
+  lockCode: string | null;
+  physical: string[];
+  failing: string[];
+  accessories: string[];
+  estimateAmount: number | null;
+  depositAmount: number | null;
+  /** YYYY-MM-DD */
+  promisedAt: string | null;
+  urgent: boolean | null;
+  isWarranty: boolean | null;
+  imei: string | null;
+  deviceColor: string | null;
+  technicianName: string | null;
+  observations: string | null;
+}
+
 export interface RepairInput {
   clientId?: string;
   customerName?: string;
@@ -458,6 +482,18 @@ export const repairsService = {
   },
   async get(id: string) {
     return (await apiFetch<ApiEnvelope<RepairOrderDetail>>(`/apple/repairs/${id}`)).data;
+  },
+  /** Turns a recording into form fields; it does not create the order. */
+  async voiceIntake(audio: Blob, durationSeconds: number) {
+    const body = new FormData();
+    body.append('file', audio, 'dictado');
+    body.append('durationSeconds', String(durationSeconds));
+    return (
+      await apiFetch<ApiEnvelope<{ transcript: string; fields: RepairVoiceFields }>>('/apple/repairs/voice-intake', {
+        method: 'POST',
+        body,
+      })
+    ).data;
   },
   async create(input: RepairInput) {
     return (await apiFetch<ApiEnvelope<{ id: string; order_number: string }>>('/apple/repairs', json('POST', input))).data;

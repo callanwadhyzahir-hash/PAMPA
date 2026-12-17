@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -8,9 +9,13 @@ import {
   Patch,
   Post,
   Query,
+  UploadedFile,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
 
+import { AI_PERMISSIONS } from '../../ai/ai.permissions';
 import { CurrentSecurityContext } from '../../auth/decorators/current-security-context.decorator';
 import { Public } from '../../auth/decorators/public.decorator';
 import { RequirePermissions } from '../../auth/decorators/require-permissions.decorator';
@@ -24,15 +29,33 @@ import {
   ChargeRepairDto,
   CreateRepairDto,
   RepairApprovalDto,
+  RepairVoiceDto,
   UpdateRepairDto,
 } from './dto/repair.dto';
+import { RepairVoiceService } from './repair-voice.service';
 import { RepairsService } from './repairs.service';
+
+/** Two minutes of voice; also under the web proxy's body limit. */
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+const AUDIO_TYPES = new Set([
+  'audio/webm',
+  'video/webm',
+  'audio/mp4',
+  'video/mp4',
+  'audio/x-m4a',
+  'audio/ogg',
+  'audio/mpeg',
+  'audio/wav',
+]);
 
 @ApiTags('Apple')
 @ApiCookieAuth('pampa_access')
 @Controller('apple/repairs')
 export class RepairsController {
-  constructor(private readonly service: RepairsService) {}
+  constructor(
+    private readonly service: RepairsService,
+    private readonly voice: RepairVoiceService,
+  ) {}
 
   @Get()
   @RequirePermissions(APPLE_PERMISSIONS.repairsRead)
@@ -60,6 +83,29 @@ export class RepairsController {
     @Body() input: CreateRepairDto,
   ) {
     return this.service.create(context, input);
+  }
+
+  /** Dictated intake: returns the fields to review, never creates the order. */
+  @Post('voice-intake')
+  @RequirePermissions(AI_PERMISSIONS.use, APPLE_PERMISSIONS.repairsManage)
+  @UseInterceptors(
+    FileInterceptor('file', { limits: { fileSize: MAX_AUDIO_BYTES } }),
+  )
+  voiceIntake(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Body() input: RepairVoiceDto,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file?.size) throw new BadRequestException('No llegó ningún audio.');
+    const mimeType = file.mimetype.split(';')[0].trim().toLowerCase();
+    if (!AUDIO_TYPES.has(mimeType)) {
+      throw new BadRequestException('Formato de audio no soportado.');
+    }
+    return this.voice.extract(context, {
+      buffer: file.buffer,
+      mimeType,
+      durationSeconds: input.durationSeconds,
+    });
   }
 
   @Patch(':id')

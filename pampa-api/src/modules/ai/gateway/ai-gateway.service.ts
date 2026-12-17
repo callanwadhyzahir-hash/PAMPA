@@ -11,6 +11,7 @@ import {
   AiProviderError,
   AiProviderNotConfiguredError,
   AiRateLimitedError,
+  AiUnclearAudioError,
 } from '../ai.errors';
 import { AiCreditsService } from '../credits/ai-credits.service';
 import { AiPricingService } from '../pricing/ai-pricing.service';
@@ -38,6 +39,16 @@ import {
   type AiExtractionResult,
 } from './ai-extraction.types';
 import { AI_SYSTEM_PROMPT } from './ai-system-prompt';
+import {
+  REPAIR_TRANSCRIPTION_CONTEXT,
+  REPAIR_TRANSCRIPTION_KEYWORDS,
+  repairIntakePrompt,
+} from './repair-intake-prompt';
+import {
+  parseRepairIntake,
+  type RepairIntakeInput,
+  type RepairIntakeResult,
+} from './repair-intake.types';
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 /** Rough chars->tokens heuristic (~3 chars/token covers Spanish text safely) used only to size the worst-case reservation before calling the provider — never for billing. */
@@ -46,6 +57,11 @@ const CHARS_PER_TOKEN_ESTIMATE = 3;
 const TOOL_RESULT_TOKEN_BUDGET_PER_ROUND = 400;
 /** Worst-case input-token reservation for one image in an extraction request — OpenAI charges a few hundred to ~1500 tokens per image depending on resolution; this is a deliberately generous upper bound for the pre-call quota hold, never for billing (the real cost comes from the provider's actual usage). */
 const EXTRACTION_IMAGE_TOKEN_ESTIMATE = 1500;
+/** Longest dictation the recorder allows; also the length billed when nobody reports one. */
+const MAX_DICTATION_SECONDS = 120;
+/** Upper bound of what fits in a two-minute dictation. */
+const DICTATION_TOKEN_ESTIMATE = 800;
+const REPAIR_VOICE_OPERATION = 'repair_voice_intake';
 /** Argument keys a tool handler must never see, even if the model produced them — security context always comes from the authenticated request, never from model-generated arguments (see docs/pampa-ai-architecture.md §Seguridad). */
 const FORBIDDEN_TOOL_ARG_KEYS = [
   'company_id',
@@ -785,6 +801,157 @@ export class AiGatewayService {
       }
       throw error instanceof AiDomainError ? error : new AiProviderError();
     }
+  }
+
+  /**
+   * Ingreso de equipos por voz: transcribes a dictation and extracts the
+   * intake fields. Nothing is created here — the clerk confirms the form. One
+   * reservation covers both provider calls; the ledger gets a row per call.
+   * The audio and its text are never stored or logged.
+   */
+  async extractRepairIntake(
+    context: SecurityContext,
+    input: RepairIntakeInput,
+  ): Promise<RepairIntakeResult> {
+    await this.subscriptions.requireEnabled(context.companyId);
+    if (!this.config.configured) {
+      throw new AiProviderNotConfiguredError();
+    }
+    await this.enforceExtractionRateLimit(context);
+
+    const provider: AiProvider = this.provider;
+    const systemPrompt = repairIntakePrompt(input.isApple);
+    const maxCost = this.pricing
+      .calculateAudio({
+        provider: provider.name,
+        model: this.config.transcriptionModel,
+        seconds: MAX_DICTATION_SECONDS,
+      })
+      .add(
+        this.pricing.estimateMax({
+          provider: provider.name,
+          model: this.modelFor(),
+          estimatedInputTokens:
+            Math.ceil(systemPrompt.length / CHARS_PER_TOKEN_ESTIMATE) +
+            DICTATION_TOKEN_ESTIMATE,
+          maxOutputTokens: this.config.extractionMaxOutputTokens,
+        }),
+      );
+    const estimate: AiQuotaEstimate = {
+      credits: this.credits.toCredits(maxCost),
+      costUsd: maxCost,
+    };
+    await this.reserveQuota(context, estimate);
+
+    const ledger: Array<{
+      model: string;
+      usage: AiUsage;
+      cost: Prisma.Decimal;
+    }> = [];
+    let result: RepairIntakeResult | null = null;
+    let failure: unknown = null;
+    try {
+      const speech = await provider.transcribe({
+        audio: input.audio.buffer,
+        mimeType: input.audio.mimeType,
+        context: REPAIR_TRANSCRIPTION_CONTEXT,
+        keywords: REPAIR_TRANSCRIPTION_KEYWORDS,
+      });
+      ledger.push({
+        model: speech.model,
+        usage: zeroUsage(),
+        cost: this.pricing.calculateAudio({
+          provider: provider.name,
+          model: speech.model,
+          seconds:
+            speech.durationSeconds ??
+            input.audio.durationSeconds ??
+            MAX_DICTATION_SECONDS,
+        }),
+      });
+      if (!speech.text) throw new AiUnclearAudioError();
+
+      const completion = await provider.complete({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'system', content: currentDateNote() },
+          { role: 'user', content: speech.text },
+        ],
+        maxOutputTokens: this.config.extractionMaxOutputTokens,
+        responseFormat: 'json',
+      });
+      ledger.push({
+        model: completion.model,
+        usage: completion.usage,
+        cost: this.pricing.calculate({
+          provider: provider.name,
+          model: completion.model,
+          inputTokens: completion.usage.inputTokens,
+          cachedInputTokens: completion.usage.cachedInputTokens,
+          outputTokens: completion.usage.outputTokens,
+        }),
+      });
+      result = {
+        transcript: speech.text,
+        fields: parseRepairIntake(completion.content),
+      };
+    } catch (error) {
+      failure = error;
+    }
+
+    if (ledger.length === 0) {
+      await this.quota.release(context.companyId, estimate);
+    } else {
+      const costUsd = ledger.reduce(
+        (total, entry) => total.add(entry.cost),
+        new Prisma.Decimal(0),
+      );
+      await this.quota.settle(context.companyId, estimate, {
+        credits: this.credits.toCredits(costUsd),
+        costUsd,
+      });
+    }
+    for (const entry of ledger) {
+      await this.usage.record({
+        companyId: context.companyId,
+        userId: context.userId,
+        provider: provider.name,
+        model: entry.model,
+        operation: REPAIR_VOICE_OPERATION,
+        ...entry.usage,
+        estimatedCostUsd: entry.cost,
+        creditsUsed: this.credits.toCredits(entry.cost),
+        status: 'SUCCESS',
+      });
+    }
+    if (!result) {
+      await this.usage.record({
+        companyId: context.companyId,
+        userId: context.userId,
+        provider: provider.name,
+        model: ledger.length ? this.modelFor() : this.config.transcriptionModel,
+        operation: REPAIR_VOICE_OPERATION,
+        status: 'ERROR',
+        errorCode:
+          failure instanceof AiDomainError
+            ? errorCodeOf(failure)
+            : 'AI_PROVIDER_ERROR',
+      });
+    }
+    await this.audit.record({
+      companyId: context.companyId,
+      actorUserId: context.userId,
+      sessionId: context.sessionId,
+      eventType: result ? 'AI_REQUEST' : 'AI_PROVIDER_ERROR',
+      result: result ? 'SUCCESS' : 'FAILURE',
+      metadata: { operation: REPAIR_VOICE_OPERATION },
+    });
+    if (result) return result;
+    if (failure instanceof AiDomainError) throw failure;
+    this.logger.error(
+      `Unexpected PAMPA IA failure: ${failure instanceof Error ? failure.message : String(failure)}`,
+    );
+    throw new AiProviderError();
   }
 
   private estimateExtractionWorstCase(

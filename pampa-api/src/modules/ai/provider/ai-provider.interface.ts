@@ -53,6 +53,21 @@ export interface AiCompleteResult {
   usage: AiUsage;
 }
 
+export interface AiTranscribeRequest {
+  audio: Buffer;
+  mimeType: string;
+  /** Short description of what is being dictated, to guide the model. */
+  context?: string;
+  keywords?: string[];
+}
+
+export interface AiTranscribeResult {
+  model: string;
+  text: string;
+  /** Billed audio length; null when the provider doesn't report it. */
+  durationSeconds: number | null;
+}
+
 /**
  * The only door PAMPA has to an external AI provider's API. AiGatewayService
  * is the only caller — no controller, ERP module, or other service may
@@ -67,4 +82,5 @@ export interface AiCompleteResult {
 export interface AiProvider {
   readonly name: string;
   complete(request: AiCompleteRequest): Promise<AiCompleteResult>;
+  transcribe(request: AiTranscribeRequest): Promise<AiTranscribeResult>;
 }

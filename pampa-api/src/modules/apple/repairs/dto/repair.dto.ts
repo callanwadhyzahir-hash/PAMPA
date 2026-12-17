@@ -38,6 +38,16 @@ export type LockType = (typeof LOCK_TYPES)[number];
 export const REPAIR_PRIORITIES = ['NORMAL', 'URGENT'] as const;
 export const APPROVAL_DECISIONS = ['APPROVED', 'REJECTED'] as const;
 
+/** Sent next to the audio file (multipart, so it arrives as text). */
+export class RepairVoiceDto {
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  @Max(120)
+  durationSeconds?: number;
+}
+
 class RepairEditableFields {
   @IsOptional()
   @IsUUID()

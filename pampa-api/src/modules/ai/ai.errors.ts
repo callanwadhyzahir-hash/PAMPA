@@ -82,3 +82,14 @@ export class AiInvalidResponseError extends AiDomainError {
     );
   }
 }
+
+/** Nothing usable was understood in a dictated audio. The call was billed. */
+export class AiUnclearAudioError extends AiDomainError {
+  constructor() {
+    super(
+      'AI_UNCLEAR_AUDIO',
+      'No se entendió el audio. Probá de nuevo, más cerca del micrófono.',
+      HttpStatus.UNPROCESSABLE_ENTITY,
+    );
+  }
+}

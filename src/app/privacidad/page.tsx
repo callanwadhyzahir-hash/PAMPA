@@ -16,7 +16,7 @@ export default function PrivacyPage() {
     <LegalDocument
       eyebrow="Privacidad"
       title="Política de privacidad"
-      updated="7 de diciembre de 2026"
+      updated="17 de diciembre de 2026"
     >
       <LegalSection title="1. Responsable">
         <p>
@@ -99,7 +99,7 @@ export default function PrivacyPage() {
             "Railway: servidores y base de datos.",
             "Netlify: sitio web e imágenes de productos.",
             "Resend: envío de correos transaccionales.",
-            "OpenAI: procesamiento de las consultas a PAMPA IA y de los mensajes al asistente de WhatsApp.",
+            "OpenAI: procesamiento de las consultas a PAMPA IA, de los audios que se graban para cargar equipos (PAMPA no los guarda) y de los mensajes al asistente de WhatsApp.",
             "Meta (WhatsApp): mensajería con el asistente de PAMPA, solo si nos escribís por WhatsApp.",
             "Mercado Pago: cobros online, cuando el comercio lo habilita.",
             "Envia.com: cotización y gestión de envíos, cuando el comercio lo habilita.",

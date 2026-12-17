@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
-import { AI_PRICING_TABLE } from './ai-pricing.config';
+import { AI_AUDIO_PRICING_TABLE, AI_PRICING_TABLE } from './ai-pricing.config';
 
 export interface AiCostInput {
   provider: string;
@@ -26,6 +26,7 @@ export class AiPricingService {
       input.provider,
       input.model,
       input.at ?? new Date(),
+      AI_PRICING_TABLE,
     );
     const billableInput = Math.max(
       0,
@@ -69,9 +70,27 @@ export class AiPricingService {
     });
   }
 
-  private findEntry(provider: string, model: string, at: Date) {
+  /** Cost of transcribing `seconds` of audio. */
+  calculateAudio(input: {
+    provider: string;
+    model: string;
+    seconds: number;
+    at?: Date;
+  }): Prisma.Decimal {
+    const entry = this.findEntry(
+      input.provider,
+      input.model,
+      input.at ?? new Date(),
+      AI_AUDIO_PRICING_TABLE,
+    );
+    return new Prisma.Decimal(input.seconds).mul(entry.perMinute).div(60);
+  }
+
+  private findEntry<
+    T extends { provider: string; model: string; effectiveFrom: string },
+  >(provider: string, model: string, at: Date, table: readonly T[]): T {
     const atTime = at.getTime();
-    const candidates = AI_PRICING_TABLE.filter(
+    const candidates = table.filter(
       (entry) =>
         entry.provider === provider &&
         matchesModel(entry.model, model) &&

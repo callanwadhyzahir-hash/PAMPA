@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import OpenAI from 'openai';
+import OpenAI, { toFile } from 'openai';
 
 import { AiConfigService } from '../ai.config';
 import { AiProviderError, AiProviderNotConfiguredError } from '../ai.errors';
@@ -10,10 +10,24 @@ import type {
   AiFinishReason,
   AiMessage,
   AiProvider,
+  AiTranscribeRequest,
+  AiTranscribeResult,
 } from './ai-provider.interface';
 
 type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 type ChatTool = OpenAI.Chat.Completions.ChatCompletionTool;
+
+/** OpenAI detects the audio format from the file extension. */
+const AUDIO_EXTENSIONS: Record<string, string> = {
+  'audio/webm': 'webm',
+  'video/webm': 'webm',
+  'audio/mp4': 'mp4',
+  'video/mp4': 'mp4',
+  'audio/x-m4a': 'm4a',
+  'audio/ogg': 'ogg',
+  'audio/mpeg': 'mp3',
+  'audio/wav': 'wav',
+};
 
 /**
  * The only class in PAMPA that imports the `openai` SDK. Lazily constructs
@@ -96,6 +110,37 @@ export class OpenAiProvider implements AiProvider {
         totalTokens: usage?.total_tokens ?? 0,
       },
     };
+  }
+
+  async transcribe(request: AiTranscribeRequest): Promise<AiTranscribeResult> {
+    const client = this.getClient();
+    const model = this.config.transcriptionModel;
+    try {
+      const response = await client.audio.transcriptions.create({
+        model,
+        file: await toFile(
+          request.audio,
+          `audio.${AUDIO_EXTENSIONS[request.mimeType] ?? 'webm'}`,
+          { type: request.mimeType },
+        ),
+        response_format: 'json',
+        languages: ['es'],
+        ...(request.context ? { prompt: request.context } : {}),
+        ...(request.keywords?.length ? { keywords: request.keywords } : {}),
+      });
+      return {
+        model,
+        text: response.text.trim(),
+        durationSeconds:
+          response.usage?.type === 'duration' ? response.usage.seconds : null,
+      };
+    } catch (error) {
+      // Same rule as complete(): only the error class name is safe to log.
+      this.logger.error(
+        `OpenAI transcription failed (${error instanceof Error ? error.constructor.name : 'unknown error'})`,
+      );
+      throw new AiProviderError();
+    }
   }
 }
 

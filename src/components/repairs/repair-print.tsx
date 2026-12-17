@@ -174,7 +174,13 @@ function TermsList({ title, items, ordered = false }: { title: string; items: st
 }
 
 /** Warranty and service terms, worded to fit twice on one A4: same text on both copies. */
-function WarrantyTerms({ order, shop, vertical }: { order: RepairOrderDetail; shop: RepairShop | null; vertical: BusinessVertical | undefined }) {
+function WarrantyTerms({ order, shop, vertical, compact = false }: {
+  order: RepairOrderDetail;
+  shop: RepairShop | null;
+  vertical: BusinessVertical | undefined;
+  /** Smaller type in three columns, for the customer's copy. */
+  compact?: boolean;
+}) {
   const days = order.warranty_days;
   const serviceTerms = [
     `No respondemos por los datos del equipo: hacé una copia de seguridad antes de dejarlo. Para restaurarlo vas a necesitar tu contraseña ${vertical === 'APPLE' ? 'de iCloud' : 'de Google'}.`,
@@ -183,38 +189,42 @@ function WarrantyTerms({ order, shop, vertical }: { order: RepairOrderDetail; sh
     'Solo se entregan los accesorios declarados en esta orden.',
   ];
   return (
-    <div className="text-[9.5px] leading-[1.2] text-black">
+    <div className={`${compact ? 'text-[8.5px] leading-[1.15]' : 'text-[9.5px] leading-[1.2]'} text-black`}>
       <p className="mb-[0.8mm]">
         <span className="text-[11px] font-bold uppercase">{days > 0 ? `Garantía: ${days} días. ` : 'Reparación sin garantía. '}</span>
         {days > 0
           ? `${shop?.name ?? 'El local'} garantiza esta reparación por ${days} días corridos desde la entrega del equipo. Cubre solo la falla reparada y los repuestos colocados: si vuelve la misma falla, o si el repuesto tiene defectos de fábrica o de colocación.`
           : null}
       </p>
-      <div className="columns-2 gap-[5mm]">
+      <div className={compact ? 'columns-3 gap-[4mm]' : 'columns-2 gap-[5mm]'}>
         {days > 0 ? <TermsList title="Qué no cubre (anula la garantía)" items={WARRANTY_EXCLUSIONS} ordered /> : null}
         <TermsList title="Condiciones" items={days > 0 ? [...WARRANTY_CLAIM_TERMS, ...serviceTerms] : serviceTerms} />
         <TermsList title="Equipos no retirados" items={UNCLAIMED_DEVICE_TERMS} />
       </div>
-      <p className="font-semibold">No se limitan los derechos de la Ley 24.240 de Defensa del Consumidor. Al firmar, el cliente acepta estas condiciones.</p>
+      <p className="font-semibold">
+        No se limitan los derechos de la Ley 24.240 de Defensa del Consumidor.{' '}
+        {compact ? 'El cliente aceptó estas condiciones al firmar la copia del local.' : 'Al firmar, el cliente acepta estas condiciones.'}
+      </p>
     </div>
   );
 }
 
+/** Only the shop's copy is signed; the intake date is already printed in the header. */
 function CustomerSignature() {
   return (
     <div className="flex min-w-0 flex-1 items-end gap-[4mm] text-[10px]">
       <p className="flex flex-1 items-end gap-[2mm] whitespace-nowrap">Firma del cliente: <span className="flex-1 border-b border-gray-700" /></p>
-      <p className="whitespace-nowrap">Fecha: ___/___/_____</p>
     </div>
   );
 }
 
 /** Order data, intake condition and terms, shared by both copies. */
-function CopyBody({ order, shop, vertical, rows }: {
+function CopyBody({ order, shop, vertical, rows, compact = false }: {
   order: RepairOrderDetail;
   shop: RepairShop | null;
   vertical: BusinessVertical | undefined;
   rows: Array<[string, string]>;
+  compact?: boolean;
 }) {
   return (
     <>
@@ -222,15 +232,15 @@ function CopyBody({ order, shop, vertical, rows }: {
         <div className="min-w-0 flex-1"><OrderRows rows={rows} /></div>
         <div className="w-[92mm] shrink-0"><IntakeCondition order={order} vertical={vertical} /></div>
       </div>
-      <WarrantyTerms order={order} shop={shop} vertical={vertical} />
+      <WarrantyTerms order={order} shop={shop} vertical={vertical} compact={compact} />
     </>
   );
 }
 
 /**
- * One A4 cut straight across in three strips: the customer's copy, the shop's
- * copy and the device label. Both copies carry the warranty and the customer's
- * signature. The unlock code is only on the label.
+ * One A4 cut straight across in three strips: a compact customer's copy, the
+ * shop's copy and the device label. Both copies carry the warranty; only the
+ * shop's copy is signed by the customer. The unlock code is only on the label.
  */
 export function RepairIntakeSheet({
   order,
@@ -259,15 +269,15 @@ export function RepairIntakeSheet({
 
   return (
     <div className="repair-sheet text-gray-900">
-      <section className="flex min-h-[106mm] break-inside-avoid flex-col gap-[1.5mm]">
+      <section className="flex break-inside-avoid flex-col gap-[1.5mm]">
         <CopyHeader order={order} shop={shop} copy="Copia para el cliente" />
-        <CopyBody order={order} shop={shop} vertical={vertical} rows={rows} />
+        <CopyBody order={order} shop={shop} vertical={vertical} rows={rows} compact />
         <div className="mt-auto flex items-end gap-[5mm]">
           <div className="flex shrink-0 items-center gap-[1.5mm]">
             <QrImage value={trackingUrl(order.tracking_token)} label="QR de seguimiento" className="size-[13mm] shrink-0 [&_svg]:size-full" />
             <p className="w-[20mm] text-[9.5px] font-semibold leading-tight">Seguí tu reparación online</p>
           </div>
-          <CustomerSignature />
+          <div className="flex-1" />
           <div className="w-[42mm] shrink-0 text-center">
             <div className="flex h-[10mm] items-end justify-center pb-[0.5mm]">
               {shop?.logo_url ? (
@@ -284,10 +294,10 @@ export function RepairIntakeSheet({
 
       <CutLine />
 
-      <section className="flex min-h-[98mm] break-inside-avoid flex-col gap-[1.5mm]">
+      <section className="flex min-h-[110mm] break-inside-avoid flex-col gap-[1.5mm]">
         <CopyHeader order={order} shop={shop} copy="Copia para el local" />
         <CopyBody order={order} shop={shop} vertical={vertical} rows={rows} />
-        <div className="mt-auto flex pt-[6mm]"><CustomerSignature /></div>
+        <div className="mt-auto flex pt-[10mm]"><CustomerSignature /></div>
       </section>
 
       <CutLine />

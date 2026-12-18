@@ -571,6 +571,7 @@ model product {
 
   purchase_order_item purchase_order_item[]
   repair_part_request repair_part_request[]
+  product_barcode     product_barcode[]
 
   @@unique([company_id, code], map: "uq_product_company_code")
   @@unique([company_id, barcode], map: "uq_product_company_barcode")
@@ -579,6 +580,20 @@ model product {
   @@index([company_id], map: "idx_product_company")
   @@index([name], map: "idx_product_name")
   @@index([company_id, catalog_visible], map: "idx_product_company_catalog_visible")
+}
+
+/// Extra barcodes of one product. A barcode is unique per company across
+/// product.barcode and this table (checked in ProductsService).
+model product_barcode {
+  id         String   @id(map: "pk_product_barcode") @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  company_id String   @db.Uuid
+  product_id String   @db.Uuid
+  barcode    String   @db.VarChar(100)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  product    product  @relation(fields: [product_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_product_barcode_product_company")
+
+  @@unique([company_id, barcode], map: "uq_product_barcode_company_barcode")
+  @@index([product_id], map: "idx_product_barcode_product")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

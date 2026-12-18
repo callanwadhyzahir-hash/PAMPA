@@ -89,8 +89,13 @@ export class ProductsService {
   async create(context: SecurityContext, input: CreateProductDto) {
     const code = this.normalizeCode(input.code);
     const barcode = this.normalizeOptional(input.barcode);
+    const extraBarcodes = this.normalizeExtraBarcodes(
+      input.extraBarcodes,
+      barcode,
+    );
     await this.assertCategory(context.companyId, input.categoryId);
     await this.assertUnique(context.companyId, code, barcode);
+    await this.assertBarcodesFree(context.companyId, extraBarcodes);
 
     try {
       const product = await this.repository.create(context.companyId, {
@@ -109,6 +114,7 @@ export class ProductsService {
         catalogVisible: input.catalogVisible,
         catalogFeatured: input.catalogFeatured,
         catalogPosition: input.catalogPosition,
+        extraBarcodes,
       });
       return this.withStockSummary(product);
     } catch (error) {
@@ -117,7 +123,7 @@ export class ProductsService {
   }
 
   async update(context: SecurityContext, id: string, input: UpdateProductDto) {
-    await this.findOne(context, id);
+    const existing = await this.findOne(context, id);
     await this.assertCategory(context.companyId, input.categoryId);
     const code =
       input.code === undefined ? undefined : this.normalizeCode(input.code);
@@ -133,8 +139,35 @@ export class ProductsService {
         id,
       );
     }
+    const extraBarcodes =
+      input.extraBarcodes === undefined
+        ? undefined
+        : this.normalizeExtraBarcodes(
+            input.extraBarcodes,
+            barcode === undefined
+              ? (existing.barcode ?? undefined)
+              : (barcode ?? undefined),
+          );
+    // A new main barcode must not clash with this product's own extra codes
+    // unless they are being replaced in the same request.
+    const extrasAfter = extraBarcodes ?? existing.extra_barcodes;
+    if (barcode && extrasAfter.includes(barcode)) {
+      throw new ConflictException(
+        'Ese código ya está entre los códigos adicionales del producto.',
+      );
+    }
+    if (extraBarcodes) {
+      await this.assertBarcodesFree(context.companyId, extraBarcodes, id);
+    }
 
     try {
+      if (extraBarcodes) {
+        await this.repository.replaceExtraBarcodes(
+          context.companyId,
+          id,
+          extraBarcodes,
+        );
+      }
       const product = await this.repository.update(context.companyId, id, {
         categoryId: input.categoryId,
         code,
@@ -294,13 +327,47 @@ export class ProductsService {
       barcode,
       excludeId,
     );
-    if (!duplicate) return;
+    if (!duplicate) {
+      // The main barcode must not be an extra barcode of another product either.
+      if (barcode)
+        await this.assertBarcodesFree(companyId, [barcode], excludeId);
+      return;
+    }
     if (code && duplicate.code.toLocaleUpperCase() === code) {
       throw new ConflictException('Ya existe un producto con ese SKU.');
     }
     throw new ConflictException(
       'Ya existe un producto con ese código de barras.',
     );
+  }
+
+  /** Trims, drops blanks, duplicates and the product's own main barcode. */
+  private normalizeExtraBarcodes(values: string[] | undefined, main?: string) {
+    const result: string[] = [];
+    for (const value of values ?? []) {
+      const normalized = this.normalizeOptional(value);
+      if (normalized && normalized !== main && !result.includes(normalized)) {
+        result.push(normalized);
+      }
+    }
+    return result;
+  }
+
+  private async assertBarcodesFree(
+    companyId: string,
+    barcodes: string[],
+    excludeId?: string,
+  ) {
+    const taken = await this.repository.findTakenBarcode(
+      companyId,
+      barcodes,
+      excludeId,
+    );
+    if (taken) {
+      throw new ConflictException(
+        `El código ${taken.barcode} ya lo usa el producto ${taken.productName}.`,
+      );
+    }
   }
 
   private normalizeRequired(value: string) {
@@ -322,8 +389,9 @@ export class ProductsService {
         quantity: Prisma.Decimal;
         minimum_quantity: Prisma.Decimal;
       }>;
+      product_barcode: Array<{ barcode: string }>;
     },
-  >(product: T) {
+  >({ product_barcode, ...product }: T) {
     const totalStock = product.stock.reduce(
       (total, row) => total.plus(row.quantity),
       new Prisma.Decimal(0),
@@ -334,6 +402,7 @@ export class ProductsService {
     );
     return {
       ...product,
+      extra_barcodes: product_barcode.map((row) => row.barcode),
       total_stock: totalStock,
       minimum_stock: minimumStock,
       // Same rule as the dashboard and stock summary: "out of stock" covers

@@ -74,6 +74,7 @@ const ATTRIBUTE_KIND_DEFAULTS: Record<ProductCategoryAttributeKind, string[]> = 
 interface ProductForm {
   code: string;
   barcode: string;
+  extraBarcodes: string[];
   name: string;
   description: string;
   categoryId: string;
@@ -89,6 +90,7 @@ interface ProductForm {
 const emptyForm: ProductForm = {
   code: '',
   barcode: '',
+  extraBarcodes: [],
   name: '',
   description: '',
   categoryId: '',
@@ -191,6 +193,7 @@ export default function ProductsPage() {
     setForm({
       code: product.code,
       barcode: product.barcode ?? '',
+      extraBarcodes: product.extra_barcodes ?? [],
       name: product.name,
       description: product.description ?? '',
       categoryId: product.category_id ?? '',
@@ -242,6 +245,7 @@ export default function ProductsPage() {
     const input: ProductInput = {
       code: form.code,
       barcode: form.barcode || undefined,
+      extraBarcodes: form.extraBarcodes,
       name: form.name,
       description: form.description || undefined,
       categoryId: form.categoryId || undefined,
@@ -468,6 +472,9 @@ export default function ProductsPage() {
                         <p className="text-xs text-muted-foreground">
                           SKU {product.code}
                           {product.barcode ? ` · ${product.barcode}` : ''}
+                          {product.extra_barcodes?.length
+                            ? ` · +${product.extra_barcodes.length} ${product.extra_barcodes.length === 1 ? 'código' : 'códigos'}`
+                            : ''}
                         </p>
                         <p className="text-xs text-muted-foreground">
                           {product.product_category?.name ?? 'Sin categoría'}
@@ -786,6 +793,11 @@ function ProductDialog({
                 onDetected={(value) => field('barcode', value)}
               />
             </Field>
+            <ExtraBarcodesField
+              mainBarcode={form.barcode}
+              values={form.extraBarcodes}
+              onChange={(values) => field('extraBarcodes', values)}
+            />
             <Field label="Categoría">
               <select
                 className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
@@ -983,6 +995,103 @@ function ProductDialog({
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** Other barcodes of the same product, e.g. one per supplier or batch. */
+function ExtraBarcodesField({
+  mainBarcode,
+  values,
+  onChange,
+}: {
+  mainBarcode: string;
+  values: string[];
+  onChange: (values: string[]) => void;
+}) {
+  const [draft, setDraft] = useState('');
+  const [message, setMessage] = useState<string | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+
+  function add(raw: string) {
+    const value = raw.trim().replace(/\s+/g, ' ');
+    setDraft('');
+    if (!value) return;
+    if (value === mainBarcode.trim() || values.includes(value)) {
+      setMessage(`El código ${value} ya está cargado en este producto.`);
+      return;
+    }
+    setMessage(null);
+    onChange([...values, value]);
+  }
+
+  return (
+    <div className="space-y-1.5 text-sm sm:col-span-2">
+      <span className="block font-medium">Otros códigos de barra</span>
+      <p className="text-xs text-muted-foreground">
+        Si el mismo producto llega con códigos distintos, agregalos acá:
+        escanear cualquiera de ellos encuentra este producto.
+      </p>
+      <div className="flex gap-2">
+        <Input
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            // The scanner ends with Enter: add the code instead of saving the form.
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              add(draft);
+            }
+          }}
+          placeholder="Escanear o escribir y Enter"
+          aria-label="Agregar otro código de barras"
+        />
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Escanear otro código con cámara"
+          onClick={() => setCameraOpen(true)}
+        >
+          <Camera className="size-4" aria-hidden />
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label="Agregar código"
+          disabled={!draft.trim()}
+          onClick={() => add(draft)}
+        >
+          <Plus className="size-4" aria-hidden />
+        </Button>
+      </div>
+      {message ? <p className="text-xs text-destructive">{message}</p> : null}
+      {values.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {values.map((value) => (
+            <span
+              key={value}
+              className="inline-flex items-center gap-1 rounded-full border bg-muted/40 py-0.5 pl-2.5 pr-1 font-mono text-xs"
+            >
+              {value}
+              <button
+                type="button"
+                className="rounded-full p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label={`Quitar código ${value}`}
+                onClick={() => onChange(values.filter((item) => item !== value))}
+              >
+                <X className="size-3" aria-hidden />
+              </button>
+            </span>
+          ))}
+        </div>
+      ) : null}
+      <BarcodeCameraDialog
+        open={cameraOpen}
+        onOpenChange={setCameraOpen}
+        onDetected={(value) => add(value)}
+      />
+    </div>
   );
 }
 

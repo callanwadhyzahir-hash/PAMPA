@@ -176,6 +176,7 @@ export class SmartImportService {
       code: string;
       barcode: string | null;
       name: string;
+      product_barcode?: Array<{ barcode: string }>;
     }>,
     existingCategories: Array<{ id: string; name: string }>,
   ): SmartImportPreviewItem {
@@ -183,7 +184,13 @@ export class SmartImportService {
 
     if (
       product.barcode &&
-      duplicateCandidates.some((c) => c.barcode === product.barcode)
+      duplicateCandidates.some(
+        (c) =>
+          c.barcode === product.barcode ||
+          (c.product_barcode ?? []).some(
+            (extra) => extra.barcode === product.barcode,
+          ),
+      )
     ) {
       warnings.push('DUPLICATE_BARCODE');
     } else if (

@@ -464,7 +464,9 @@ function QuickScanDialog({
     setError(null);
     setNotice(null);
     const known = linesRef.current.find(
-      (line) => line.product.barcode === code,
+      (line) =>
+        line.product.barcode === code ||
+        (line.product.extra_barcodes ?? []).includes(code),
     );
     if (known) {
       addOne(known.product);

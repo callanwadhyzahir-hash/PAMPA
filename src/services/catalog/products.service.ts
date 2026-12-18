@@ -9,6 +9,8 @@ export interface Product {
   category_id: string | null;
   code: string;
   barcode: string | null;
+  /** Other barcodes of the same product (scans of any of them find it). */
+  extra_barcodes: string[];
   name: string;
   description: string | null;
   product_type: string;
@@ -51,6 +53,8 @@ export interface Product {
 export interface ProductInput {
   code: string;
   barcode?: string;
+  /** Replaces the whole list of extra barcodes when sent. */
+  extraBarcodes?: string[];
   name: string;
   description?: string;
   categoryId?: string;

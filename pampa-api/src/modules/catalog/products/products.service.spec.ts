@@ -56,6 +56,7 @@ const product = {
       },
     },
   ],
+  product_barcode: [] as Array<{ barcode: string }>,
 };
 
 describe('ProductsService', () => {
@@ -65,6 +66,8 @@ describe('ProductsService', () => {
     findByBarcode: jest.fn(),
     existsByBarcode: jest.fn(),
     findByCodeOrBarcode: jest.fn(),
+    findTakenBarcode: jest.fn(),
+    replaceExtraBarcodes: jest.fn(),
     findDuplicateCandidates: jest.fn(),
     findActiveCategory: jest.fn(),
     create: jest.fn(),
@@ -86,6 +89,7 @@ describe('ProductsService', () => {
     repository.update.mockResolvedValue(product);
     repository.deactivate.mockResolvedValue(product);
     repository.existsByBarcode.mockResolvedValue(false);
+    repository.findTakenBarcode.mockResolvedValue(null);
   });
 
   describe('generateBarcode', () => {
@@ -199,6 +203,63 @@ describe('ProductsService', () => {
         cost: new Prisma.Decimal(100),
         salePrice: new Prisma.Decimal(150),
       }),
+    );
+  });
+
+  it('exposes extra barcodes as a plain list', async () => {
+    repository.findById.mockResolvedValue({
+      ...product,
+      product_barcode: [{ barcode: 'EXTRA-1' }],
+    });
+    const result = await service.findOne(context, 'product-a');
+    expect(result.extra_barcodes).toEqual(['EXTRA-1']);
+    expect(result).not.toHaveProperty('product_barcode');
+  });
+
+  it('creates a product with cleaned extra barcodes', async () => {
+    await service.create(context, {
+      code: 'sku-2',
+      barcode: 'MAIN',
+      extraBarcodes: [' EXTRA-1 ', 'MAIN', 'EXTRA-1', '', 'EXTRA-2'],
+      name: 'Cable',
+      cost: 1,
+      salePrice: 2,
+    });
+    expect(repository.findTakenBarcode).toHaveBeenCalledWith(
+      'company-a',
+      ['EXTRA-1', 'EXTRA-2'],
+      undefined,
+    );
+    expect(repository.create).toHaveBeenCalledWith(
+      'company-a',
+      expect.objectContaining({ extraBarcodes: ['EXTRA-1', 'EXTRA-2'] }),
+    );
+  });
+
+  it('rejects an extra barcode used by another product', async () => {
+    repository.findTakenBarcode.mockResolvedValue({
+      barcode: 'EXTRA-1',
+      productName: 'Otro cable',
+    });
+    await expect(
+      service.update(context, 'product-a', { extraBarcodes: ['EXTRA-1'] }),
+    ).rejects.toThrow('El código EXTRA-1 ya lo usa el producto Otro cable.');
+    expect(repository.replaceExtraBarcodes).not.toHaveBeenCalled();
+  });
+
+  it('replaces extra barcodes on update', async () => {
+    await service.update(context, 'product-a', {
+      extraBarcodes: ['EXTRA-9'],
+    });
+    expect(repository.findTakenBarcode).toHaveBeenCalledWith(
+      'company-a',
+      ['EXTRA-9'],
+      'product-a',
+    );
+    expect(repository.replaceExtraBarcodes).toHaveBeenCalledWith(
+      'company-a',
+      'product-a',
+      ['EXTRA-9'],
     );
   });
 

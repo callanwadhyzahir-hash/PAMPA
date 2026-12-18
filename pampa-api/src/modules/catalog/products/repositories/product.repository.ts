@@ -49,7 +49,18 @@ const productSelect = {
     select: { id: true, label: true, sku_suffix: true, sort_order: true },
     orderBy: { sort_order: 'asc' },
   },
+  product_barcode: {
+    select: { barcode: true },
+    orderBy: { created_at: 'asc' },
+  },
 } satisfies Prisma.productSelect;
+
+/** Matches a product by its main barcode or any of its extra barcodes. */
+function barcodeWhere(barcode: string): Prisma.productWhereInput {
+  return {
+    OR: [{ barcode }, { product_barcode: { some: { barcode } } }],
+  };
+}
 
 interface ProductFilters {
   search?: string;
@@ -82,6 +93,13 @@ export class ProductRepository {
               { name: { contains: filters.search, mode: 'insensitive' } },
               { code: { contains: filters.search, mode: 'insensitive' } },
               { barcode: { contains: filters.search, mode: 'insensitive' } },
+              {
+                product_barcode: {
+                  some: {
+                    barcode: { contains: filters.search, mode: 'insensitive' },
+                  },
+                },
+              },
             ],
           }
         : {}),
@@ -108,7 +126,7 @@ export class ProductRepository {
 
   findByBarcode(companyId: string, barcode: string) {
     return this.prisma.product.findFirst({
-      where: { company_id: companyId, barcode },
+      where: { company_id: companyId, ...barcodeWhere(barcode) },
       select: productSelect,
     });
   }
@@ -116,10 +134,36 @@ export class ProductRepository {
   existsByBarcode(companyId: string, barcode: string) {
     return this.prisma.product
       .findFirst({
-        where: { company_id: companyId, barcode },
+        where: { company_id: companyId, ...barcodeWhere(barcode) },
         select: { id: true },
       })
       .then((product) => product !== null);
+  }
+
+  /** First barcode of the list already used by another product, main or extra. */
+  async findTakenBarcode(
+    companyId: string,
+    barcodes: string[],
+    excludeId?: string,
+  ): Promise<{ barcode: string; productName: string } | null> {
+    if (barcodes.length === 0) return null;
+    const exclude = excludeId ? { id: { not: excludeId } } : {};
+    const main = await this.prisma.product.findFirst({
+      where: { company_id: companyId, ...exclude, barcode: { in: barcodes } },
+      select: { barcode: true, name: true },
+    });
+    if (main?.barcode) return { barcode: main.barcode, productName: main.name };
+    const extra = await this.prisma.product_barcode.findFirst({
+      where: {
+        company_id: companyId,
+        barcode: { in: barcodes },
+        ...(excludeId ? { product_id: { not: excludeId } } : {}),
+      },
+      select: { barcode: true, product: { select: { name: true } } },
+    });
+    return extra
+      ? { barcode: extra.barcode, productName: extra.product.name }
+      : null;
   }
 
   findByCodeOrBarcode(
@@ -160,7 +204,12 @@ export class ProductRepository {
       where: {
         company_id: companyId,
         OR: [
-          ...(barcodes.length ? [{ barcode: { in: barcodes } }] : []),
+          ...(barcodes.length
+            ? [
+                { barcode: { in: barcodes } },
+                { product_barcode: { some: { barcode: { in: barcodes } } } },
+              ]
+            : []),
           ...(names.length
             ? [
                 {
@@ -172,7 +221,13 @@ export class ProductRepository {
             : []),
         ],
       },
-      select: { id: true, code: true, barcode: true, name: true },
+      select: {
+        id: true,
+        code: true,
+        barcode: true,
+        name: true,
+        product_barcode: { select: { barcode: true } },
+      },
       take: 200,
     });
   }
@@ -202,6 +257,7 @@ export class ProductRepository {
       catalogVisible?: boolean;
       catalogFeatured?: boolean;
       catalogPosition?: number;
+      extraBarcodes?: string[];
     },
   ) {
     return this.prisma.product.create({
@@ -222,9 +278,38 @@ export class ProductRepository {
         catalog_visible: data.catalogVisible ?? false,
         catalog_featured: data.catalogFeatured ?? false,
         catalog_position: data.catalogPosition ?? 0,
+        ...(data.extraBarcodes?.length
+          ? {
+              product_barcode: {
+                createMany: {
+                  data: data.extraBarcodes.map((barcode) => ({ barcode })),
+                },
+              },
+            }
+          : {}),
       },
       select: productSelect,
     });
+  }
+
+  /** Replaces the whole set of extra barcodes of a product. */
+  async replaceExtraBarcodes(
+    companyId: string,
+    productId: string,
+    barcodes: string[],
+  ) {
+    await this.prisma.$transaction([
+      this.prisma.product_barcode.deleteMany({
+        where: { company_id: companyId, product_id: productId },
+      }),
+      this.prisma.product_barcode.createMany({
+        data: barcodes.map((barcode) => ({
+          company_id: companyId,
+          product_id: productId,
+          barcode,
+        })),
+      }),
+    ]);
   }
 
   async update(

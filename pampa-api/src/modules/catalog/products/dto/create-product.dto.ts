@@ -1,5 +1,7 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsIn,
   IsInt,
@@ -22,6 +24,14 @@ export class CreateProductDto {
   @IsString()
   @MaxLength(100)
   barcode?: string;
+
+  /** Other barcodes of the same product; replaces the whole list when sent. */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  extraBarcodes?: string[];
 
   @IsString()
   @Length(1, 200)

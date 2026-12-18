@@ -32,6 +32,14 @@ const SORT_LABEL: Record<ProductSort, string> = {
 const GRID = 'grid grid-cols-2 gap-x-3 gap-y-9 sm:gap-x-5 sm:gap-y-12 md:grid-cols-3 lg:grid-cols-4';
 const APPLE_GRID = 'grid grid-cols-2 gap-3 sm:gap-5 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5';
 
+/** Products well above the usual price get a double tile in the mosaic. */
+function isHeadliner(product: StorefrontProduct, all: StorefrontProduct[]) {
+  if (!product.imageUrl || !product.price) return false;
+  const prices = all.map((item) => Number(item.price ?? 0)).filter((price) => price > 0).sort((a, b) => a - b);
+  const median = prices[Math.floor(prices.length / 2)] ?? 0;
+  return prices.length >= 6 && Number(product.price) >= median * 3;
+}
+
 function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
     <div className={GRID} aria-hidden="true">
@@ -55,8 +63,8 @@ export default function StorefrontHomePage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
-  // One in-stock product with photo per category; independent of the buyer's filters.
-  const [showcase, setShowcase] = useState<StorefrontProduct[]>([]);
+  // Top in-stock product with photo; independent of the buyer's filters.
+  const [showcase, setShowcase] = useState<StorefrontProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [devices, setDevices] = useState<StorefrontDevice[]>([]);
@@ -97,28 +105,18 @@ export default function StorefrontHomePage() {
   }, [catalog, slug, search, categoryId, sort]);
 
   useEffect(() => {
-    if (!catalog || catalog.showDevices || categories.length === 0) return;
+    if (!catalog || catalog.showDevices) return;
     let active = true;
-    void Promise.all(
-      categories.slice(0, 6).map((category) =>
-        storefrontService
-          .listProducts(slug, { categoryId: category.id, page: 1, sort: 'price_desc' })
-          .then((result) => result.items.find((product) => product.imageUrl && product.inStock))
-          .catch(() => undefined),
-      ),
-    ).then((found) => {
-      if (!active) return;
-      setShowcase(
-        found
-          .filter((product): product is StorefrontProduct => Boolean(product))
-          .sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0))
-          .slice(0, 3),
-      );
-    });
+    void storefrontService
+      .listProducts(slug, { page: 1, sort: 'price_desc' })
+      .then((result) => {
+        if (active) setShowcase(result.items.find((product) => product.imageUrl && product.inStock) ?? null);
+      })
+      .catch(() => undefined);
     return () => {
       active = false;
     };
-  }, [catalog, categories, slug]);
+  }, [catalog, slug]);
 
   async function loadMore() {
     const next = page + 1;
@@ -179,11 +177,11 @@ export default function StorefrontHomePage() {
   return (
     <div className="pb-24">
       {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
-      <StoreHero slug={slug} catalog={catalog} products={showcase} />
+      <StoreHero slug={slug} catalog={catalog} product={showcase} />
       )}
 
-      <div id={apple ? undefined : 'productos'} className={`sticky z-30 scroll-mt-20 border-b border-border bg-background/95 backdrop-blur-md ${apple ? 'top-12' : 'top-16 sm:top-[72px]'}`}>
-        <div className="flex items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
+      <div id={apple ? undefined : 'productos'} className={`sticky z-30 scroll-mt-20 border-b border-border bg-background/95 backdrop-blur-md ${apple ? 'top-12' : 'store-bleed top-16 sm:top-[72px]'}`}>
+        <div className="mx-auto flex max-w-7xl items-center gap-2 px-4 py-3 sm:gap-3 sm:px-6">
           <label className="relative min-w-0 flex-1">
             <span className="sr-only">Buscar productos</span>
             <Search
@@ -221,7 +219,7 @@ export default function StorefrontHomePage() {
         {categories.length > 0 ? (
           <nav
             aria-label="Categorías"
-            className="flex gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
+            className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 pb-3 [scrollbar-width:none] sm:px-6 [&::-webkit-scrollbar]:hidden"
           >
             {[{ id: '', name: 'Todo' }, ...categories].map((category) => {
               const active = categoryId === category.id;
@@ -233,7 +231,7 @@ export default function StorefrontHomePage() {
                   onClick={() => setCategoryId(category.id)}
                   className={`h-9 shrink-0 rounded-full border px-4 text-sm transition-colors ${
                     active
-                      ? 'border-primary bg-primary text-primary-foreground'
+                      ? 'border-foreground bg-foreground text-background'
                       : 'border-border bg-card text-foreground hover:border-foreground/40'
                   }`}
                 >
@@ -337,9 +335,15 @@ export default function StorefrontHomePage() {
           </div>
         ) : (
           <>
-            <div className={GRID}>
+            <div className={`${GRID} grid-flow-dense`}>
               {products.map((product, index) => (
-                <ProductCard key={product.id} slug={slug} product={product} priority={index < 4} />
+                <ProductCard
+                  key={product.id}
+                  slug={slug}
+                  product={product}
+                  priority={index < 4}
+                  large={!apple && isHeadliner(product, products)}
+                />
               ))}
             </div>
             {page < pages ? (

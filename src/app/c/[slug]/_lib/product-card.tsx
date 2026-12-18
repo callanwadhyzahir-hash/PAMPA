@@ -16,10 +16,13 @@ function ProductCard({
   slug,
   product,
   priority,
+  large = false,
 }: {
   slug: string;
   product: StorefrontProduct;
   priority?: boolean;
+  /** Double tile in the store mosaic. */
+  large?: boolean;
 }) {
   const { add } = useCart();
   const [added, setAdded] = useState(false);
@@ -41,16 +44,16 @@ function ProductCard({
   }
 
   return (
-    <article className="group flex flex-col">
-      <div className="store-tile relative">
-        <Link href={href} aria-label={product.name} className="block">
+    <article className={`group flex flex-col ${large ? 'col-span-2 md:row-span-2' : ''}`}>
+      <div className={`store-tile relative ${large ? 'md:min-h-[400px] md:flex-1' : ''}`}>
+        <Link href={href} aria-label={product.name} className={large ? 'block md:absolute md:inset-0' : 'block'}>
           <ProductImage
             src={product.imageUrl}
             alt={product.name}
             fill
             priority={priority}
-            sizes={IMAGE_SIZES}
-            className={`aspect-square rounded-none border-0 bg-transparent transition-transform duration-500 ease-out group-hover:scale-[1.04] ${
+            sizes={large ? '(min-width: 1024px) 50vw, 100vw' : IMAGE_SIZES}
+            className={`aspect-square rounded-none border-0 bg-transparent transition-transform duration-500 ease-out group-hover:scale-[1.04] ${large ? 'md:aspect-auto md:size-full' : ''} ${
               product.inStock ? '' : 'opacity-60 grayscale'
             }`}
           />
@@ -84,7 +87,7 @@ function ProductCard({
         ) : null}
       </div>
 
-      <div className="flex flex-1 flex-col gap-1 pt-3">
+      <div className={`flex flex-col gap-1 pt-3 ${large ? '' : 'flex-1'}`}>
         <Link
           href={href}
           className="line-clamp-2 text-sm leading-snug font-medium text-foreground sm:text-[15px] decoration-1 underline-offset-4 hover:underline"

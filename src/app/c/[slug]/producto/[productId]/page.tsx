@@ -11,6 +11,7 @@ import { storefrontService, type StorefrontProduct } from '@/services/storefront
 
 import { MAX_CART_QUANTITY, useCart } from '../../_lib/cart-context';
 import { AvailabilityBadge } from '../../_lib/availability-badge';
+import { productSpecs } from '../../_lib/product-specs';
 import { PurchaseInfo } from '../../_lib/purchase-info';
 import { formatMoney } from '@/lib/format';
 
@@ -125,6 +126,8 @@ export default function StorefrontProductPage() {
       />
     );
   }
+
+  const specs = productSpecs(product.name, product.description);
 
   const actions = outOfStock ? (
     <Button type="button" disabled className="h-12 w-full rounded-full">
@@ -261,6 +264,17 @@ export default function StorefrontProductPage() {
           ) : null}
 
           <div className="hidden md:block">{actions}</div>
+
+          {specs.length > 0 ? (
+            <dl className="flex flex-wrap gap-x-10 gap-y-5 border-y border-border py-6">
+              {specs.map((spec) => (
+                <div key={spec.label} className="flex flex-col-reverse">
+                  <dt className="text-sm text-muted-foreground">{spec.label}</dt>
+                  <dd className="font-display text-4xl font-light sm:text-5xl">{spec.value}</dd>
+                </div>
+              ))}
+            </dl>
+          ) : null}
 
           <PurchaseInfo />
 

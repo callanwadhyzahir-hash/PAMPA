@@ -255,6 +255,217 @@
   letter-spacing: -0.03em;
 }
 
+/* Night scenes of the store: header, opening and footer. */
+.store-night {
+  --background: #07130f;
+  --foreground: #f1f5ef;
+  --card: #0d1e19;
+  --secondary: #142a23;
+  --muted: #142a23;
+  --muted-foreground: #9db3a9;
+  --border: #1f3a31;
+  background: var(--background);
+  color: var(--foreground);
+}
+.store-bleed { margin-inline: calc(50% - 50vw); }
+
+/* Copper is reserved for buying. */
+.store-buy,
+.storefront:not(.storefront-apple) button.bg-primary {
+  background: #eba066;
+  color: #07130f;
+  box-shadow: none;
+  transition: background-color 0.2s;
+}
+.store-buy:hover,
+.storefront:not(.storefront-apple) button.bg-primary:hover { background: #f6b986; color: #07130f; }
+
+.valley-layer {
+  fill: rgb(22 74 60 / 13%);
+  stroke: rgb(120 178 157 / 26%);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+.valley-glow {
+  position: absolute;
+  inset: 8% 18% 0;
+  background: radial-gradient(closest-side, rgb(126 203 176 / 34%), transparent);
+}
+.valley-product {
+  position: relative;
+  width: auto;
+  object-fit: contain;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.group:hover > .valley-product { transform: rotate(-2.5deg) scale(1.03); }
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .valley-layer {
+      animation: valley-part linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 90vh;
+    }
+  }
+}
+@keyframes valley-part {
+  to { transform: translateY(calc((var(--layer) - 3) * 46px)); }
+}
+
+/* Mono stores (a brand with its own logo, see _lib/brand.ts): black and
+   white like the logo, with livelier motion. */
+.storefront.storefront-mono,
+.dark .storefront.storefront-mono {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --card: #ffffff;
+  --primary: #0a0a0a;
+  --primary-foreground: #ffffff;
+  --secondary: #f3f3f3;
+  --secondary-foreground: #0a0a0a;
+  --muted: #f3f3f3;
+  --muted-foreground: #616161;
+  --accent: #f3f3f3;
+  --accent-foreground: #0a0a0a;
+  --border: #e4e4e4;
+  --ring: #0a0a0a;
+}
+.storefront-mono ::selection { background: #0a0a0a; color: #ffffff; }
+.storefront-mono .store-night {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #0b0b0b;
+  --secondary: #151515;
+  --muted: #151515;
+  --muted-foreground: #a1a1a1;
+  --border: #262626;
+}
+.storefront-mono .store-night ::selection { background: #ffffff; color: #000000; }
+
+/* Buying stays the loudest thing: white on the night scenes, black elsewhere. */
+.storefront-mono .store-buy,
+.storefront.storefront-mono button.bg-primary {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  background: var(--foreground);
+  color: var(--background);
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s;
+}
+.storefront-mono .store-buy:hover,
+.storefront.storefront-mono button.bg-primary:hover {
+  background: var(--foreground);
+  color: var(--background);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 30px -10px color-mix(in srgb, var(--foreground) 55%, transparent);
+}
+.storefront-mono .store-buy::after,
+.storefront.storefront-mono button.bg-primary::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(105deg, transparent 35%, color-mix(in srgb, var(--background) 35%, transparent) 50%, transparent 65%);
+  transform: translateX(-120%);
+}
+.storefront-mono .store-buy:hover::after,
+.storefront.storefront-mono button.bg-primary:hover::after { transition: transform 0.7s; transform: translateX(120%); }
+
+.storefront-mono .valley-layer {
+  fill: rgb(255 255 255 / 3%);
+  stroke: rgb(255 255 255 / 16%);
+}
+.storefront-mono .valley-glow { background: radial-gradient(closest-side, rgb(255 255 255 / 22%), transparent); }
+.storefront-mono .store-tile { transition: transform 0.45s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.45s; }
+.storefront-mono article.group:hover .store-tile {
+  transform: translateY(-6px);
+  box-shadow: 0 22px 40px -22px rgb(0 0 0 / 45%);
+}
+.storefront-mono .brand-mark { transition: opacity 0.2s; }
+.storefront-mono a:hover > .brand-mark { opacity: 0.75; }
+
+/* Light that follows the pointer across the opening. */
+.brand-spot {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(520px circle at var(--spot-x, 50%) var(--spot-y, 35%), rgb(255 255 255 / 11%), transparent 65%);
+  transition: background 0.1s;
+}
+
+/* Logo: the light runs only over its own letters. */
+.brand-logo {
+  position: relative;
+  display: block;
+  filter: drop-shadow(0 0 28px rgb(255 255 255 / 18%));
+}
+.brand-shine {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 42%, rgb(255 255 255 / 95%) 50%, transparent 58%) no-repeat;
+  background-size: 250% 100%;
+  background-position: 150% 0;
+  mask: var(--logo) center / 100% 100% no-repeat;
+  -webkit-mask: var(--logo) center / 100% 100% no-repeat;
+  mix-blend-mode: normal;
+  opacity: 0;
+}
+
+.brand-ticker { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.brand-ticker-track { display: flex; width: max-content; }
+.brand-ticker-dot {
+  display: inline-block;
+  width: 0.5rem;
+  height: 0.5rem;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand-logo { animation: brand-breathe 5s ease-in-out 1.3s infinite; }
+  .brand-logo img { animation: brand-wipe 1.3s cubic-bezier(0.7, 0, 0.2, 1) both; }
+  .brand-shine { animation: brand-shine 4.5s ease-in-out 1.4s infinite; }
+  .brand-ticker-track { animation: brand-ticker 38s linear infinite; }
+  .brand-ticker:hover .brand-ticker-track { animation-play-state: paused; }
+  .brand-cta { animation: brand-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.9s both; }
+  .storefront-mono .valley-product { animation: brand-float 6s ease-in-out infinite; }
+  .storefront-mono .valley-glow { animation: brand-pulse 6s ease-in-out infinite; }
+  .storefront-mono .brand-mark { animation: brand-wipe 0.9s cubic-bezier(0.7, 0, 0.2, 1) both; }
+  @supports (animation-timeline: view()) {
+    .storefront-mono .grid > article.group {
+      animation: brand-reveal linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+@keyframes brand-wipe {
+  from { clip-path: inset(0 100% 0 0); opacity: 0.2; }
+  to { clip-path: inset(0 0 0 0); opacity: 1; }
+}
+@keyframes brand-breathe {
+  50% { filter: drop-shadow(0 0 46px rgb(255 255 255 / 34%)); }
+}
+@keyframes brand-shine {
+  0% { background-position: 150% 0; opacity: 1; }
+  45%, 100% { background-position: -60% 0; opacity: 1; }
+}
+@keyframes brand-ticker { to { transform: translateX(-50%); } }
+@keyframes brand-rise {
+  from { opacity: 0; transform: translateY(18px); }
+}
+@keyframes brand-float {
+  50% { translate: 0 -14px; }
+}
+@keyframes brand-pulse {
+  50% { opacity: 0.55; scale: 1.08; }
+}
+@keyframes brand-reveal {
+  from { opacity: 0; transform: translateY(40px) scale(0.96); }
+}
+
 /* Product tile: soft corners with one square corner, the store's signature.
    Photos are shown whole; white backdrops melt into the tile and transparent
    PNGs sit directly on it. */

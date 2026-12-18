@@ -1,4 +1,4 @@
-import { apiFetch } from "@/services/api";
+import { apiFetch } from '@/services/api';
 
 interface ApiEnvelope<T> {
   data: T;
@@ -54,7 +54,7 @@ export interface ProductInput {
   name: string;
   description?: string;
   categoryId?: string;
-  productType?: "PRODUCT" | "SERVICE";
+  productType?: 'PRODUCT' | 'SERVICE';
   unit?: string;
   cost?: number;
   salePrice: number;
@@ -101,13 +101,13 @@ export const productsService = {
     limit?: number;
   }) {
     const query = new URLSearchParams();
-    if (params?.search) query.set("search", params.search);
-    if (params?.categoryId) query.set("categoryId", params.categoryId);
+    if (params?.search) query.set('search', params.search);
+    if (params?.categoryId) query.set('categoryId', params.categoryId);
     if (params?.isActive !== undefined) {
-      query.set("isActive", String(params.isActive));
+      query.set('isActive', String(params.isActive));
     }
-    query.set("page", String(params?.page ?? 1));
-    query.set("limit", String(params?.limit ?? 20));
+    query.set('page', String(params?.page ?? 1));
+    query.set('limit', String(params?.limit ?? 20));
     return (
       await apiFetch<ApiEnvelope<ProductPage>>(`/products?${query.toString()}`)
     ).data;
@@ -122,16 +122,16 @@ export const productsService = {
   async generateBarcode() {
     return (
       await apiFetch<ApiEnvelope<{ barcode: string }>>(
-        "/products/barcode/generate",
-        { method: "POST" },
+        '/products/barcode/generate',
+        { method: 'POST' },
       )
     ).data;
   },
   async create(input: ProductInput) {
     return (
-      await apiFetch<ApiEnvelope<Product>>("/products", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      await apiFetch<ApiEnvelope<Product>>('/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       })
     ).data;
@@ -139,30 +139,30 @@ export const productsService = {
   async update(id: string, input: Partial<ProductInput>) {
     return (
       await apiFetch<ApiEnvelope<Product>>(`/products/${id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       })
     ).data;
   },
   deactivate(id: string) {
     return apiFetch<ApiEnvelope<Product>>(`/products/${id}`, {
-      method: "DELETE",
+      method: 'DELETE',
     });
   },
   deletePermanently(id: string) {
     return apiFetch<ApiEnvelope<{ id: string; deleted: true }>>(
       `/products/${id}/permanent`,
-      { method: "DELETE" },
+      { method: 'DELETE' },
     );
   },
   async uploadImage(id: string, file: File) {
     const formData = new FormData();
-    formData.append("file", file);
+    formData.append('file', file);
     return (
       await apiFetch<ApiEnvelope<{ id: string; imageUrl: string }>>(
         `/products/${id}/image`,
-        { method: "POST", body: formData },
+        { method: 'POST', body: formData },
       )
     ).data;
   },
@@ -170,7 +170,7 @@ export const productsService = {
     return (
       await apiFetch<ApiEnvelope<{ id: string; imageUrl: null }>>(
         `/products/${id}/image`,
-        { method: "DELETE" },
+        { method: 'DELETE' },
       )
     ).data;
   },
@@ -186,8 +186,8 @@ export const productsService = {
       await apiFetch<ApiEnvelope<ProductVariant>>(
         `/products/${productId}/variants`,
         {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
         },
       )
@@ -202,17 +202,17 @@ export const productsService = {
       await apiFetch<ApiEnvelope<ProductVariant>>(
         `/products/${productId}/variants/${variantId}`,
         {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(input),
         },
       )
     ).data;
   },
   removeVariant(productId: string, variantId: string) {
-    return apiFetch<ApiEnvelope<{ status: "DEACTIVATED" | "DELETED" }>>(
+    return apiFetch<ApiEnvelope<{ status: 'DEACTIVATED' | 'DELETED' }>>(
       `/products/${productId}/variants/${variantId}`,
-      { method: "DELETE" },
+      { method: 'DELETE' },
     );
   },
 };

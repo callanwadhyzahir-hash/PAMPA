@@ -1,7 +1,7 @@
-"use client";
+'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { motion } from "framer-motion";
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   Camera,
@@ -12,26 +12,26 @@ import {
   Trash2,
   Wand2,
   X,
-} from "lucide-react";
+} from 'lucide-react';
 
 import {
   BarcodeCameraDialog,
   PrintBarcodeLabelsDialog,
-} from "@/components/barcode";
+} from '@/components/barcode';
 import {
   ErrorState,
   LoadingState,
   ProductImage,
   ProductImageUpload,
-} from "@/components/pampa-ui";
-import { Button } from "@/components/ui/button";
+} from '@/components/pampa-ui';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
-} from "@/components/ui/card";
+} from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -39,23 +39,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { useAuthSession } from "@/hooks/use-auth-session";
-import { canSeeCosts } from "@/lib/permissions";
-import { useBarcodeEntry } from "@/hooks/use-barcode-entry";
-import { ApiError } from "@/services/api";
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { useAuthSession } from '@/hooks/use-auth-session';
+import { canSeeCosts } from '@/lib/permissions';
+import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
+import { ApiError } from '@/services/api';
 import {
   productCategoriesService,
   type ProductCategory,
   type ProductCategoryAttributeKind,
-} from "@/services/catalog/product-categories.service";
+} from '@/services/catalog/product-categories.service';
 import {
   productsService,
   type Product,
   type ProductInput,
-} from "@/services/catalog/products.service";
-import { formatQuantity, unitLabel } from "@/lib/format";
+} from '@/services/catalog/products.service';
+import { formatQuantity, unitLabel } from '@/lib/format';
 
 interface VariantDraftRow {
   id?: string;
@@ -63,14 +63,13 @@ interface VariantDraftRow {
   skuSuffix: string;
 }
 
-const ATTRIBUTE_KIND_DEFAULTS: Record<ProductCategoryAttributeKind, string[]> =
-  {
-    NONE: [],
-    SIZE: ["S", "M", "L", "XL"],
-    VOLUME_ML: ["250ml", "500ml", "1000ml"],
-    VOLUME_L: ["1L", "1.5L", "2L"],
-    CUSTOM: [],
-  };
+const ATTRIBUTE_KIND_DEFAULTS: Record<ProductCategoryAttributeKind, string[]> = {
+  NONE: [],
+  SIZE: ['S', 'M', 'L', 'XL'],
+  VOLUME_ML: ['250ml', '500ml', '1000ml'],
+  VOLUME_L: ['1L', '1.5L', '2L'],
+  CUSTOM: [],
+};
 
 interface ProductForm {
   code: string;
@@ -78,7 +77,7 @@ interface ProductForm {
   name: string;
   description: string;
   categoryId: string;
-  productType: "PRODUCT" | "SERVICE";
+  productType: 'PRODUCT' | 'SERVICE';
   unit: string;
   cost: string;
   salePrice: string;
@@ -88,29 +87,29 @@ interface ProductForm {
 }
 
 const emptyForm: ProductForm = {
-  code: "",
-  barcode: "",
-  name: "",
-  description: "",
-  categoryId: "",
-  productType: "PRODUCT",
-  unit: "UNIT",
-  cost: "0",
-  salePrice: "0",
-  taxRate: "21",
+  code: '',
+  barcode: '',
+  name: '',
+  description: '',
+  categoryId: '',
+  productType: 'PRODUCT',
+  unit: 'UNIT',
+  cost: '0',
+  salePrice: '0',
+  taxRate: '21',
   tracksStock: true,
   isActive: true,
 };
 
 const UNIT_OPTIONS = [
-  { value: "UNIT", label: "Unidad (u.)" },
-  { value: "KG", label: "Kilogramo (kg)" },
-  { value: "G", label: "Gramo (g)" },
-  { value: "L", label: "Litro (l)" },
-  { value: "ML", label: "Mililitro (ml)" },
-  { value: "M", label: "Metro (m)" },
-  { value: "BOX", label: "Caja" },
-  { value: "PACK", label: "Pack" },
+  { value: 'UNIT', label: 'Unidad (u.)' },
+  { value: 'KG', label: 'Kilogramo (kg)' },
+  { value: 'G', label: 'Gramo (g)' },
+  { value: 'L', label: 'Litro (l)' },
+  { value: 'ML', label: 'Mililitro (ml)' },
+  { value: 'M', label: 'Metro (m)' },
+  { value: 'BOX', label: 'Caja' },
+  { value: 'PACK', label: 'Pack' },
 ];
 
 export default function ProductsPage() {
@@ -120,8 +119,8 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [categoryId, setCategoryId] = useState("");
+  const [search, setSearch] = useState('');
+  const [categoryId, setCategoryId] = useState('');
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -133,16 +132,16 @@ export default function ProductsPage() {
   const [stagedImageFile, setStagedImageFile] = useState<File | null>(null);
   const [variantDraft, setVariantDraft] = useState<VariantDraftRow[]>([]);
   const [originalVariants, setOriginalVariants] = useState<
-    Product["product_variant"]
+    Product['product_variant']
   >([]);
   // Bumped on every dialog open so ProductImageUpload (keyed by it) remounts
   // with a clean slate — otherwise a cancelled "new product" would leak its
   // staged preview/error into the next one.
   const [dialogSession, setDialogSession] = useState(0);
 
-  const canCreate = user?.permissions.includes("products.create") ?? false;
-  const canUpdate = user?.permissions.includes("products.update") ?? false;
-  const canDelete = user?.permissions.includes("products.delete") ?? false;
+  const canCreate = user?.permissions.includes('products.create') ?? false;
+  const canUpdate = user?.permissions.includes('products.update') ?? false;
+  const canDelete = user?.permissions.includes('products.delete') ?? false;
   const showCosts = canSeeCosts(user);
 
   async function load(nextPage = page) {
@@ -191,13 +190,14 @@ export default function ProductsPage() {
     setEditing(product);
     setForm({
       code: product.code,
-      barcode: product.barcode ?? "",
+      barcode: product.barcode ?? '',
       name: product.name,
-      description: product.description ?? "",
-      categoryId: product.category_id ?? "",
-      productType: product.product_type === "SERVICE" ? "SERVICE" : "PRODUCT",
+      description: product.description ?? '',
+      categoryId: product.category_id ?? '',
+      productType:
+        product.product_type === 'SERVICE' ? 'SERVICE' : 'PRODUCT',
       unit: product.unit,
-      cost: product.cost ?? "0",
+      cost: product.cost ?? '0',
       salePrice: product.sale_price,
       taxRate: product.tax_rate,
       tracksStock: product.tracks_stock,
@@ -208,7 +208,7 @@ export default function ProductsPage() {
       product.product_variant.map((variant) => ({
         id: variant.id,
         label: variant.label,
-        skuSuffix: variant.sku_suffix ?? "",
+        skuSuffix: variant.sku_suffix ?? '',
       })),
     );
     setOriginalVariants(product.product_variant);
@@ -251,7 +251,7 @@ export default function ProductsPage() {
       cost: showCosts ? Number(form.cost) : editing ? undefined : 0,
       salePrice: Number(form.salePrice),
       taxRate: Number(form.taxRate),
-      tracksStock: form.productType === "PRODUCT" && form.tracksStock,
+      tracksStock: form.productType === 'PRODUCT' && form.tracksStock,
       isActive: form.isActive,
     };
     try {
@@ -284,7 +284,7 @@ export default function ProductsPage() {
       setOriginalVariants([]);
       await load(1);
       if (imageError || variantError) {
-        setError([imageError, variantError].filter(Boolean).join(" "));
+        setError([imageError, variantError].filter(Boolean).join(' '));
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -323,8 +323,8 @@ export default function ProductsPage() {
   }
 
   function money(product: Product, amount: string) {
-    return new Intl.NumberFormat("es-AR", {
-      style: "currency",
+    return new Intl.NumberFormat('es-AR', {
+      style: 'currency',
       currency: product.company.currency.code,
     }).format(Number(amount));
   }
@@ -422,7 +422,7 @@ export default function ProductsPage() {
                       visible: { opacity: 1, y: 0 },
                     }}
                     whileHover={{ y: -3 }}
-                    transition={{ duration: 0.18, ease: "easeOut" }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
                     className="flex flex-col overflow-hidden rounded-xl border border-border bg-card shadow-sm transition-shadow hover:shadow-md"
                   >
                     <button
@@ -443,26 +443,22 @@ export default function ProductsPage() {
                             Inactivo
                           </span>
                         ) : null}
-                        {product.tracks_stock &&
-                        product.is_active &&
-                        product.out_of_stock ? (
+                        {product.tracks_stock && product.is_active && product.out_of_stock ? (
                           <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-medium text-red-700 shadow-sm">
                             <AlertTriangle className="size-3" aria-hidden />
                             Sin stock
                           </span>
                         ) : null}
-                        {product.tracks_stock &&
-                        product.is_active &&
-                        product.low_stock ? (
+                        {product.tracks_stock && product.is_active && product.low_stock ? (
                           <span className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-700 shadow-sm">
                             <AlertTriangle className="size-3" aria-hidden />
                             Stock bajo
                           </span>
                         ) : null}
                         <span className="absolute bottom-2 right-2 rounded-full bg-background/90 px-2 py-0.5 text-[11px] font-medium text-foreground shadow-sm">
-                          {product.product_type === "SERVICE"
-                            ? "Servicio"
-                            : "Producto"}
+                          {product.product_type === 'SERVICE'
+                            ? 'Servicio'
+                            : 'Producto'}
                         </span>
                       </div>
                       <div className="flex flex-1 flex-col gap-1 p-3">
@@ -471,10 +467,10 @@ export default function ProductsPage() {
                         </h3>
                         <p className="text-xs text-muted-foreground">
                           SKU {product.code}
-                          {product.barcode ? ` · ${product.barcode}` : ""}
+                          {product.barcode ? ` · ${product.barcode}` : ''}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                          {product.product_category?.name ?? "Sin categoría"}
+                          {product.product_category?.name ?? 'Sin categoría'}
                         </p>
                         <div className="mt-auto flex items-end justify-between pt-2">
                           <span className="text-base font-semibold">
@@ -482,10 +478,7 @@ export default function ProductsPage() {
                           </span>
                           {product.tracks_stock ? (
                             <span className="text-xs text-muted-foreground">
-                              {formatQuantity(
-                                product.total_stock,
-                                product.unit,
-                              )}
+                              {formatQuantity(product.total_stock, product.unit)}
                             </span>
                           ) : null}
                         </div>
@@ -518,7 +511,7 @@ export default function ProductsPage() {
                           variant="ghost"
                           onClick={() => void toggleActive(product)}
                         >
-                          {product.is_active ? "Desactivar" : "Activar"}
+                          {product.is_active ? 'Desactivar' : 'Activar'}
                         </Button>
                       ) : null}
                       {canDelete ? (
@@ -605,16 +598,14 @@ export default function ProductsPage() {
                 />
               </div>
               <Detail label="Precio" value={money(detail, detail.sale_price)} />
-              {showCosts && detail.cost !== undefined ? (
-                <Detail label="Costo" value={money(detail, detail.cost)} />
-              ) : null}
+              {showCosts && detail.cost !== undefined ? <Detail label="Costo" value={money(detail, detail.cost)} /> : null}
               <Detail label="Impuesto" value={`${detail.tax_rate}%`} />
               <Detail label="Unidad" value={unitLabel(detail.unit)} />
               <Detail label="Stock total" value={detail.total_stock} />
               <Detail label="Stock mínimo" value={detail.minimum_stock} />
               <div className="col-span-2">
                 <dt className="text-muted-foreground">Descripción</dt>
-                <dd>{detail.description ?? "Sin descripción"}</dd>
+                <dd>{detail.description ?? 'Sin descripción'}</dd>
               </div>
             </dl>
           ) : null}
@@ -625,7 +616,7 @@ export default function ProductsPage() {
         <PrintBarcodeLabelsDialog
           open={Boolean(printing)}
           onOpenChange={(next) => !next && setPrinting(null)}
-          barcode={printing.barcode ?? ""}
+          barcode={printing.barcode ?? ''}
           productName={printing.name}
           sku={printing.code}
           price={money(printing, printing.sale_price)}
@@ -681,27 +672,25 @@ function ProductDialog({
     (category) => category.id === form.categoryId,
   );
   const showVariants =
-    (selectedCategory && selectedCategory.attribute_kind !== "NONE") ||
+    (selectedCategory && selectedCategory.attribute_kind !== 'NONE') ||
     variantDraft.length > 0;
 
   function changeCategory(categoryId: string) {
-    field("categoryId", categoryId);
+    field('categoryId', categoryId);
     const category = categories.find((item) => item.id === categoryId);
-    if (!category || category.attribute_kind === "NONE") return;
+    if (!category || category.attribute_kind === 'NONE') return;
     setVariantDraft((current) => {
       if (current.length > 0) return current;
       const options = category.product_category_attribute_option.length
-        ? category.product_category_attribute_option.map(
-            (option) => option.label,
-          )
+        ? category.product_category_attribute_option.map((option) => option.label)
         : ATTRIBUTE_KIND_DEFAULTS[category.attribute_kind];
-      return options.map((label) => ({ label, skuSuffix: "" }));
+      return options.map((label) => ({ label, skuSuffix: '' }));
     });
   }
 
   const barcodeEntry = useBarcodeEntry({
     value: form.barcode,
-    onScan: (barcode) => field("barcode", barcode),
+    onScan: (barcode) => field('barcode', barcode),
     inputRef: barcodeInputRef,
   });
 
@@ -710,7 +699,7 @@ function ProductDialog({
     setBarcodeError(null);
     try {
       const { barcode } = await productsService.generateBarcode();
-      field("barcode", barcode);
+      field('barcode', barcode);
     } catch (reason) {
       setBarcodeError(errorMessage(reason));
     } finally {
@@ -724,7 +713,7 @@ function ProductDialog({
         <form onSubmit={onSubmit}>
           <DialogHeader>
             <DialogTitle>
-              {editing ? "Editar producto" : "Nuevo producto"}
+              {editing ? 'Editar producto' : 'Nuevo producto'}
             </DialogTitle>
             <DialogDescription>
               Precios expresados en la moneda base de la empresa.
@@ -739,7 +728,7 @@ function ProductDialog({
                 key={dialogSession}
                 productId={editing?.id}
                 value={editing?.image_url}
-                productName={form.name || "Producto"}
+                productName={form.name || 'Producto'}
                 onFileStaged={onFileStaged}
                 onUploaded={onImageUploaded}
                 onRemoved={onImageRemoved}
@@ -749,14 +738,14 @@ function ProductDialog({
               <Input
                 required
                 value={form.name}
-                onChange={(event) => field("name", event.target.value)}
+                onChange={(event) => field('name', event.target.value)}
               />
             </Field>
             <Field label="SKU">
               <Input
                 required
                 value={form.code}
-                onChange={(event) => field("code", event.target.value)}
+                onChange={(event) => field('code', event.target.value)}
               />
             </Field>
             <Field label="Código de barras">
@@ -764,7 +753,7 @@ function ProductDialog({
                 <Input
                   ref={barcodeInputRef}
                   value={form.barcode}
-                  onChange={(event) => field("barcode", event.target.value)}
+                  onChange={(event) => field('barcode', event.target.value)}
                   onKeyDown={barcodeEntry.onKeyDown}
                   placeholder="Escanear o generar"
                 />
@@ -794,7 +783,7 @@ function ProductDialog({
               <BarcodeCameraDialog
                 open={cameraOpen}
                 onOpenChange={setCameraOpen}
-                onDetected={(value) => field("barcode", value)}
+                onDetected={(value) => field('barcode', value)}
               />
             </Field>
             <Field label="Categoría">
@@ -817,8 +806,8 @@ function ProductDialog({
                 value={form.productType}
                 onChange={(event) =>
                   field(
-                    "productType",
-                    event.target.value as ProductForm["productType"],
+                    'productType',
+                    event.target.value as ProductForm['productType'],
                   )
                 }
               >
@@ -831,16 +820,14 @@ function ProductDialog({
                 required
                 className="h-10 w-full rounded-sm border border-border bg-card px-3 text-sm text-foreground"
                 value={form.unit}
-                onChange={(event) => field("unit", event.target.value)}
+                onChange={(event) => field('unit', event.target.value)}
               >
                 {UNIT_OPTIONS.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-                {UNIT_OPTIONS.some(
-                  (option) => option.value === form.unit,
-                ) ? null : (
+                {UNIT_OPTIONS.some((option) => option.value === form.unit) ? null : (
                   <option value={form.unit}>{unitLabel(form.unit)}</option>
                 )}
               </select>
@@ -853,7 +840,7 @@ function ProductDialog({
                   min="0"
                   step="0.01"
                   value={form.cost}
-                  onChange={(event) => field("cost", event.target.value)}
+                  onChange={(event) => field('cost', event.target.value)}
                 />
               </Field>
             ) : null}
@@ -864,7 +851,7 @@ function ProductDialog({
                 min="0.01"
                 step="0.01"
                 value={form.salePrice}
-                onChange={(event) => field("salePrice", event.target.value)}
+                onChange={(event) => field('salePrice', event.target.value)}
               />
               <p className="text-xs text-muted-foreground">
                 Debe ser mayor que cero para evitar ventas sin importe.
@@ -878,13 +865,13 @@ function ProductDialog({
                 max="100"
                 step="0.01"
                 value={form.taxRate}
-                onChange={(event) => field("taxRate", event.target.value)}
+                onChange={(event) => field('taxRate', event.target.value)}
               />
             </Field>
             <Field label="Descripción">
               <Input
                 value={form.description}
-                onChange={(event) => field("description", event.target.value)}
+                onChange={(event) => field('description', event.target.value)}
               />
             </Field>
             {showVariants ? (
@@ -894,10 +881,9 @@ function ProductDialog({
               >
                 <span>Variantes</span>
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {selectedCategory &&
-                  selectedCategory.attribute_kind !== "NONE"
+                  {selectedCategory && selectedCategory.attribute_kind !== 'NONE'
                     ? `Talles, ml o litros según la categoría "${selectedCategory.name}". El comprador va a ver cuál está disponible.`
-                    : "El comprador va a ver cuál variante está disponible."}
+                    : 'El comprador va a ver cuál variante está disponible.'}
                 </span>
                 <div className="space-y-2">
                   {variantDraft.map((row, index) => (
@@ -937,9 +923,7 @@ function ProductDialog({
                         aria-label="Quitar variante"
                         onClick={() =>
                           setVariantDraft((current) =>
-                            current.filter(
-                              (_, valueIndex) => valueIndex !== index,
-                            ),
+                            current.filter((_, valueIndex) => valueIndex !== index),
                           )
                         }
                       >
@@ -955,7 +939,7 @@ function ProductDialog({
                   onClick={() =>
                     setVariantDraft((current) => [
                       ...current,
-                      { label: "", skuSuffix: "" },
+                      { label: '', skuSuffix: '' },
                     ])
                   }
                 >
@@ -968,8 +952,10 @@ function ProductDialog({
               <input
                 type="checkbox"
                 checked={form.tracksStock}
-                disabled={form.productType === "SERVICE"}
-                onChange={(event) => field("tracksStock", event.target.checked)}
+                disabled={form.productType === 'SERVICE'}
+                onChange={(event) =>
+                  field('tracksStock', event.target.checked)
+                }
               />
               Controla stock
             </label>
@@ -978,7 +964,9 @@ function ProductDialog({
                 <input
                   type="checkbox"
                   checked={form.isActive}
-                  onChange={(event) => field("isActive", event.target.checked)}
+                  onChange={(event) =>
+                    field('isActive', event.target.checked)
+                  }
                 />
                 Producto activo
               </label>
@@ -989,7 +977,7 @@ function ProductDialog({
               Cancelar
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Guardando" : "Guardar"}
+              {saving ? 'Guardando' : 'Guardar'}
             </Button>
           </DialogFooter>
         </form>
@@ -1024,12 +1012,10 @@ function Detail({ label, value }: { label: string; value: string }) {
 
 async function saveVariants(
   productId: string,
-  original: Product["product_variant"],
+  original: Product['product_variant'],
   draft: VariantDraftRow[],
 ) {
-  const originalById = new Map(
-    original.map((variant) => [variant.id, variant]),
-  );
+  const originalById = new Map(original.map((variant) => [variant.id, variant]));
   const draftIds = new Set(
     draft.map((row) => row.id).filter((id): id is string => Boolean(id)),
   );
@@ -1072,5 +1058,5 @@ function errorMessage(reason: unknown) {
     ? reason.message
     : reason instanceof Error
       ? reason.message
-      : "No se pudo completar la operación.";
+      : 'No se pudo completar la operación.';
 }

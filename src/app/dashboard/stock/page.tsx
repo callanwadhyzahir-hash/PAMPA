@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { ArrowLeftRight, Boxes, Camera, ScanLine, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Camera, ScanLine, SlidersHorizontal, X } from 'lucide-react';
 
 import { BarcodeCameraDialog } from '@/components/barcode';
 import { ErrorState, LoadingState, ProductImage } from '@/components/pampa-ui';
@@ -166,7 +166,7 @@ export default function StockPage() {
           {canReceive ? (
             <Button variant="outline" onClick={() => setScanOpen(true)}>
               <ScanLine className="size-4" aria-hidden />
-              Escanear producto
+              Cargar con escáner
             </Button>
           ) : null}
           {canReceive ? (
@@ -396,6 +396,11 @@ export default function StockPage() {
   );
 }
 
+interface ScannedLine {
+  product: Product;
+  quantity: string;
+}
+
 function QuickScanDialog({
   open,
   onOpenChange,
@@ -411,71 +416,139 @@ function QuickScanDialog({
   onAdjusted: () => Promise<void>;
 }) {
   const [barcode, setBarcode] = useState('');
-  const [product, setProduct] = useState<Product | null>(null);
+  const [lines, setLines] = useState<ScannedLine[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [cameraOpen, setCameraOpen] = useState(false);
   const [warehouseId, setWarehouseId] = useState('');
   const [movementType, setMovementType] =
     useState<'ADJUSTMENT_IN' | 'ADJUSTMENT_OUT'>('ADJUSTMENT_IN');
-  const [quantity, setQuantity] = useState('');
-  const [reason, setReason] = useState('Ajuste por escaneo');
+  const [reason, setReason] = useState('Carga por escaneo');
   const [saving, setSaving] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Lines live in a ref too so fast consecutive scans never read stale state.
+  const linesRef = useRef<ScannedLine[]>([]);
 
-  function resetForm() {
-    setProduct(null);
-    setQuantity('');
-    setWarehouseId('');
+  function updateLines(next: ScannedLine[]) {
+    linesRef.current = next;
+    setLines(next);
+  }
+
+  function resetAll() {
+    updateLines([]);
+    setBarcode('');
+    setError(null);
+    setNotice(null);
     setMovementType('ADJUSTMENT_IN');
-    setReason('Ajuste por escaneo');
+    setReason('Carga por escaneo');
+  }
+
+  function addOne(product: Product) {
+    const current = linesRef.current;
+    const index = current.findIndex((line) => line.product.id === product.id);
+    if (index >= 0) {
+      const next = [...current];
+      const quantity = (Number(next[index].quantity) || 0) + 1;
+      next[index] = { ...next[index], quantity: String(quantity) };
+      // Move the last scanned product to the top so it is always visible.
+      next.unshift(...next.splice(index, 1));
+      updateLines(next);
+    } else {
+      updateLines([{ product, quantity: '1' }, ...current]);
+    }
   }
 
   async function resolveBarcode(value: string) {
+    const code = value.trim();
+    if (!code) return;
     setError(null);
+    setNotice(null);
+    const known = linesRef.current.find(
+      (line) => line.product.barcode === code,
+    );
+    if (known) {
+      addOne(known.product);
+      return;
+    }
     try {
       // Exact tenant-scoped backend lookup, same contract as Ventas.
-      const found = await productsService.findByBarcode(value);
+      const found = await productsService.findByBarcode(code);
       if (!found.tracks_stock) {
         setError(`${found.name} no controla stock.`);
         return;
       }
-      resetForm();
-      setProduct(found);
+      addOne(found);
     } catch {
-      setError('No se encontró un producto con este código de barras.');
+      setError(`No se encontró un producto con el código ${code}.`);
     }
   }
 
   const barcodeEntry = useBarcodeEntry({
     value: barcode,
     onScan: async (value) => {
-      await resolveBarcode(value);
       setBarcode('');
+      await resolveBarcode(value);
     },
     inputRef,
     disabled: saving,
   });
 
+  function setLineQuantity(productId: string, quantity: string) {
+    updateLines(
+      linesRef.current.map((line) =>
+        line.product.id === productId ? { ...line, quantity } : line,
+      ),
+    );
+  }
+
+  function removeLine(productId: string) {
+    updateLines(
+      linesRef.current.filter((line) => line.product.id !== productId),
+    );
+  }
+
+  const totalUnits = lines.reduce(
+    (sum, line) => sum + (Number(line.quantity) || 0),
+    0,
+  );
+  const invalid = lines.some((line) => !(Number(line.quantity) > 0));
+
   async function confirm(event: FormEvent) {
     event.preventDefault();
-    if (!product) return;
+    if (lines.length === 0 || invalid) return;
     setSaving(true);
     setError(null);
+    setNotice(null);
+    const pending = [...linesRef.current];
+    let applied = 0;
     try {
-      await stockService.adjust({
-        productId: product.id,
-        warehouseId,
-        movementType,
-        quantity: Number(quantity),
-        reason,
-      });
-      await onAdjusted();
-      resetForm();
-      inputRef.current?.focus();
+      for (const line of pending) {
+        await stockService.adjust({
+          productId: line.product.id,
+          warehouseId,
+          movementType,
+          quantity: Number(line.quantity),
+          reason,
+        });
+        applied += 1;
+        // Drop each applied line right away so a failure never double-loads it.
+        updateLines(
+          linesRef.current.filter(
+            (current) => current.product.id !== line.product.id,
+          ),
+        );
+      }
+      setNotice(
+        `Listo: ${applied} ${applied === 1 ? 'producto actualizado' : 'productos actualizados'}.`,
+      );
     } catch (reasonValue) {
-      setError(errorMessage(reasonValue));
+      setError(
+        `${errorMessage(reasonValue)}${applied > 0 ? ` Se aplicaron ${applied}; los que quedan en la lista no se cargaron.` : ''}`,
+      );
     } finally {
+      if (applied > 0) await onAdjusted();
       setSaving(false);
+      inputRef.current?.focus();
     }
   }
 
@@ -483,24 +556,52 @@ function QuickScanDialog({
     <Dialog
       open={open}
       onOpenChange={(next) => {
-        onOpenChange(next);
-        if (!next) {
-          resetForm();
-          setBarcode('');
-          setError(null);
+        if (!next && linesRef.current.length > 0 && !saving) {
+          const discard = window.confirm(
+            'Hay productos escaneados sin confirmar. ¿Cerrar y descartarlos?',
+          );
+          if (!discard) return;
         }
+        onOpenChange(next);
+        if (!next) resetAll();
       }}
     >
-      <DialogContent>
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Escanear producto</DialogTitle>
+          <DialogTitle>Cargar stock escaneando</DialogTitle>
           <DialogDescription>
-            Escaneá con el lector USB o la cámara para ajustar stock sin
-            buscar el producto manualmente. La cantidad siempre se confirma
-            antes de aplicar el ajuste.
+            Elegí el depósito y escaneá con la pistola o la cámara. Cada código
+            distinto agrega un producto; si repetís el mismo, suma uno. Podés
+            corregir las cantidades antes de confirmar.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-4 py-2">
+        <form onSubmit={confirm} className="space-y-4 py-2">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <SelectField
+              label="Depósito"
+              value={warehouseId}
+              onChange={setWarehouseId}
+              options={warehouses.map((warehouse) => ({
+                value: warehouse.id,
+                label: `${warehouse.name} · ${warehouse.branch.name}`,
+              }))}
+            />
+            <label className="space-y-1.5 text-sm font-medium">
+              <span>Tipo</span>
+              <select
+                className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
+                value={movementType}
+                onChange={(event) =>
+                  setMovementType(event.target.value as typeof movementType)
+                }
+              >
+                <option value="ADJUSTMENT_IN">Ingreso (suma stock)</option>
+                {entryOnly ? null : (
+                  <option value="ADJUSTMENT_OUT">Egreso (resta stock)</option>
+                )}
+              </select>
+            </label>
+          </div>
           <div className="flex gap-2">
             <Input
               ref={inputRef}
@@ -522,53 +623,68 @@ function QuickScanDialog({
             </Button>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
-          {product ? (
-            <form onSubmit={confirm} className="space-y-3 rounded-xl border p-3">
-              <div className="flex items-center gap-3">
-                <ProductImage src={product.image_url} alt={product.name} size="lg" />
-                <div>
-                  <p className="font-medium">Producto encontrado</p>
-                  <p className="text-sm">{product.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {product.code} · Stock actual{' '}
-                    {formatQuantity(product.total_stock, product.unit)}
-                  </p>
-                </div>
-              </div>
-              <SelectField
-                label="Depósito"
-                value={warehouseId}
-                onChange={setWarehouseId}
-                options={warehouses.map((warehouse) => ({
-                  value: warehouse.id,
-                  label: `${warehouse.name} · ${warehouse.branch.name}`,
-                }))}
-              />
-              <label className="space-y-1.5 text-sm font-medium">
-                <span>Tipo</span>
-                <select
-                  className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
-                  value={movementType}
-                  onChange={(event) =>
-                    setMovementType(event.target.value as typeof movementType)
-                  }
+          {notice ? <p className="text-sm text-emerald-700">{notice}</p> : null}
+          {lines.length > 0 ? (
+            <div className="max-h-80 space-y-2 overflow-y-auto">
+              {lines.map((line) => (
+                <div
+                  key={line.product.id}
+                  className="flex items-center gap-3 rounded-xl border p-2"
                 >
-                  <option value="ADJUSTMENT_IN">Ingreso</option>
-                  {entryOnly ? null : <option value="ADJUSTMENT_OUT">Egreso</option>}
-                </select>
-              </label>
-              <label className="space-y-1.5 text-sm font-medium">
-                <span>Cantidad</span>
-                <Input
-                  required
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  value={quantity}
-                  onChange={(event) => setQuantity(event.target.value)}
-                />
-              </label>
-              <label className="space-y-1.5 text-sm font-medium">
+                  <ProductImage
+                    src={line.product.image_url}
+                    alt={line.product.name}
+                    size="sm"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">
+                      {line.product.name}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {line.product.barcode ?? line.product.code} · Stock actual{' '}
+                      {formatQuantity(line.product.total_stock, line.product.unit)}
+                    </p>
+                  </div>
+                  <Input
+                    aria-label={`Cantidad de ${line.product.name}`}
+                    className="w-20 text-right"
+                    type="number"
+                    min="0.001"
+                    step="0.001"
+                    value={line.quantity}
+                    onChange={(event) =>
+                      setLineQuantity(line.product.id, event.target.value)
+                    }
+                    onKeyDown={(event) => {
+                      // Enter in a quantity box returns to the scanner instead of submitting.
+                      if (event.key === 'Enter') {
+                        event.preventDefault();
+                        inputRef.current?.focus();
+                      }
+                    }}
+                    disabled={saving}
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    aria-label={`Quitar ${line.product.name}`}
+                    onClick={() => removeLine(line.product.id)}
+                    disabled={saving}
+                  >
+                    <X className="size-4" aria-hidden />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
+              Todavía no escaneaste productos.
+            </p>
+          )}
+          {lines.length > 0 ? (
+            <>
+              <label className="block space-y-1.5 text-sm font-medium">
                 <span>Motivo</span>
                 <Input
                   required
@@ -577,22 +693,47 @@ function QuickScanDialog({
                   onChange={(event) => setReason(event.target.value)}
                 />
               </label>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={resetForm}>
-                  Cancelar
-                </Button>
-                <Button type="submit" disabled={saving}>
-                  {saving ? 'Guardando' : 'Confirmar ajuste'}
-                </Button>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">
+                  {lines.length} {lines.length === 1 ? 'producto' : 'productos'}{' '}
+                  · {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'}
+                </p>
+                <div className="flex gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => updateLines([])}
+                    disabled={saving}
+                  >
+                    Vaciar
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={saving || invalid || !warehouseId}
+                  >
+                    {saving ? 'Guardando' : 'Confirmar carga'}
+                  </Button>
+                </div>
               </div>
-            </form>
+            </>
           ) : null}
-        </div>
+        </form>
         <DialogFooter>
           <Button
             type="button"
             variant="outline"
-            onClick={() => onOpenChange(false)}
+            onClick={() => {
+              if (
+                linesRef.current.length > 0 &&
+                !window.confirm(
+                  'Hay productos escaneados sin confirmar. ¿Cerrar y descartarlos?',
+                )
+              ) {
+                return;
+              }
+              onOpenChange(false);
+              resetAll();
+            }}
           >
             Cerrar
           </Button>

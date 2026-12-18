@@ -415,6 +415,9 @@
 
 .brand-ticker { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
 .brand-ticker-track { display: flex; width: max-content; }
+.store-marquee { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 5%, #000 95%, transparent); }
+.store-marquee-track { display: flex; width: max-content; }
+@media (prefers-reduced-motion: reduce) { .store-marquee { overflow-x: auto; } .store-marquee-track > ul + ul { display: none; } }
 .brand-ticker-dot {
   display: inline-block;
   width: 0.5rem;
@@ -429,6 +432,10 @@
   .brand-shine { animation: brand-shine 4.5s ease-in-out 1.4s infinite; }
   .brand-ticker-track { animation: brand-ticker 38s linear infinite; }
   .brand-ticker:hover .brand-ticker-track { animation-play-state: paused; }
+  .store-marquee-track { animation: brand-ticker 60s linear infinite; }
+  .store-marquee:hover .store-marquee-track,
+  .store-marquee:active .store-marquee-track,
+  .store-marquee:focus-within .store-marquee-track { animation-play-state: paused; }
   .brand-cta { animation: brand-rise 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) 0.9s both; }
   .storefront-mono .valley-product { animation: brand-float 6s ease-in-out infinite; }
   .storefront-mono .valley-glow { animation: brand-pulse 6s ease-in-out infinite; }

@@ -243,14 +243,14 @@ export const storefrontService = {
   },
   listProducts(
     slug: string,
-    params?: { search?: string; categoryId?: string; page?: number; sort?: ProductSort },
+    params?: { search?: string; categoryId?: string; page?: number; sort?: ProductSort; limit?: number },
   ) {
     const query = new URLSearchParams();
     if (params?.sort && params.sort !== 'relevance') query.set('sort', params.sort);
     if (params?.search) query.set('search', params.search);
     if (params?.categoryId) query.set('categoryId', params.categoryId);
     query.set('page', String(params?.page ?? 1));
-    query.set('limit', '24');
+    query.set('limit', String(params?.limit ?? 24));
     return storefrontFetch<StorefrontProductPage>(
       `/${encodeURIComponent(slug)}/products?${query.toString()}`,
     );

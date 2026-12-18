@@ -18,6 +18,7 @@ import { useCatalog } from './_lib/catalog-context';
 import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
 import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory } from './_lib/apple-home';
+import { ProductMarquee } from './_lib/product-marquee';
 import { StoreHero } from './_lib/store-hero';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
@@ -65,6 +66,7 @@ export default function StorefrontHomePage() {
   const [total, setTotal] = useState(0);
   // Top in-stock product with photo; independent of the buyer's filters.
   const [showcase, setShowcase] = useState<StorefrontProduct | null>(null);
+  const [marquee, setMarquee] = useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [devices, setDevices] = useState<StorefrontDevice[]>([]);
@@ -108,9 +110,12 @@ export default function StorefrontHomePage() {
     if (!catalog || catalog.showDevices) return;
     let active = true;
     void storefrontService
-      .listProducts(slug, { page: 1, sort: 'price_desc' })
+      .listProducts(slug, { page: 1, sort: 'price_desc', limit: 60 })
       .then((result) => {
-        if (active) setShowcase(result.items.find((product) => product.imageUrl && product.inStock) ?? null);
+        if (!active) return;
+        const ready = result.items.filter((product) => product.imageUrl && product.inStock);
+        setShowcase(ready[0] ?? null);
+        setMarquee(ready);
       })
       .catch(() => undefined);
     return () => {
@@ -177,7 +182,10 @@ export default function StorefrontHomePage() {
   return (
     <div className="pb-24">
       {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
-      <StoreHero slug={slug} catalog={catalog} product={showcase} />
+      <>
+        <StoreHero slug={slug} catalog={catalog} product={showcase} />
+        <ProductMarquee slug={slug} products={marquee} />
+      </>
       )}
 
       <div id={apple ? undefined : 'productos'} className={`sticky z-30 scroll-mt-20 border-b border-border bg-background/95 backdrop-blur-md ${apple ? 'top-12' : 'store-bleed top-16 sm:top-[72px]'}`}>

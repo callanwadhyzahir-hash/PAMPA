@@ -1,4 +1,4 @@
-import { BadgePercent, CreditCard, Store, Truck, type LucideIcon } from 'lucide-react';
+import { BadgePercent, CreditCard, Truck, type LucideIcon } from 'lucide-react';
 
 import { formatMoney } from '@/lib/format';
 import type { StorefrontCheckoutConfig } from '@/services/storefront/storefront.service';
@@ -47,14 +47,6 @@ export function buildPerks(checkout: StorefrontCheckoutConfig | null | undefined
       icon: Truck,
       title: delivery.nationwide ? 'Envíos a todo el país' : 'Envío a domicilio',
       detail: delivery.localDelivery?.area ?? 'Seguimiento de tu pedido online',
-    });
-  }
-
-  if (delivery.pickup) {
-    perks.push({
-      icon: Store,
-      title: 'Retiro sin cargo',
-      detail: delivery.pickup.address ?? 'Coordinamos el retiro en el local',
     });
   }
 

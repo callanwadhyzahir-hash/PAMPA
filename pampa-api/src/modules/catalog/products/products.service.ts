@@ -182,6 +182,28 @@ export class ProductsService {
     return this.withStockSummary(product);
   }
 
+  /** Returns the image pathname so the caller can clean up the stored blob. */
+  async deletePermanently(context: SecurityContext, id: string) {
+    const result = await this.repository.deletePermanently(
+      context.companyId,
+      id,
+    );
+    if (result.status === 'not_found') {
+      throw new NotFoundException('Producto no encontrado.');
+    }
+    if (result.status === 'internal') {
+      throw new ConflictException(
+        'Este producto es interno del sistema y no se puede eliminar.',
+      );
+    }
+    if (result.status === 'in_use') {
+      throw new ConflictException(
+        `No se puede eliminar: el producto ya figura en ${result.usage.join(', ')}. Desactivalo para ocultarlo.`,
+      );
+    }
+    return { imagePathname: result.imagePathname };
+  }
+
   async setCatalogVisibility(
     context: SecurityContext,
     productIds: string[],

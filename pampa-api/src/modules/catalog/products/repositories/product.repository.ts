@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 
 import { INTERNAL_PRODUCTS } from '../../../apple/shared/internal-products';
 import { PrismaService } from '../../../../database/prisma.service';
@@ -273,6 +273,91 @@ export class ProductRepository {
 
   deactivate(companyId: string, id: string) {
     return this.update(companyId, id, { isActive: false });
+  }
+
+  /**
+   * Permanently removes a product with its stock, stock movements, variants,
+   * marketplace links and intake lines. Purchase-order lines and part requests
+   * keep their free-text name and lose only the link. Products already used in
+   * sales, online orders or repairs are refused so those records stay intact.
+   */
+  async deletePermanently(
+    companyId: string,
+    id: string,
+  ): Promise<
+    | { status: 'not_found' }
+    | { status: 'internal' }
+    | { status: 'in_use'; usage: string[] }
+    | { status: 'deleted'; imagePathname: string | null }
+  > {
+    return this.prisma.$transaction(async (tx) => {
+      const product = await tx.product.findFirst({
+        where: { id, company_id: companyId },
+        select: { code: true, image_pathname: true },
+      });
+      if (!product) return { status: 'not_found' as const };
+      if (
+        (INTERNAL_PRODUCT_CODES as readonly string[]).includes(product.code)
+      ) {
+        return { status: 'internal' as const };
+      }
+
+      const scope = { product_id: id, company_id: companyId };
+      const [sales, catalogOrders, repairs] = await Promise.all([
+        tx.sale_item.count({ where: scope }),
+        tx.catalog_order_item.count({ where: scope }),
+        tx.repair_order_part.count({ where: scope }),
+      ]);
+      const usage = [
+        sales > 0 ? 'ventas' : null,
+        catalogOrders > 0 ? 'pedidos de la tienda' : null,
+        repairs > 0 ? 'reparaciones' : null,
+      ].filter((item): item is string => item !== null);
+      if (usage.length > 0) return { status: 'in_use' as const, usage };
+
+      const receiptItems = await tx.stock_receipt_item.findMany({
+        where: scope,
+        select: { stock_receipt_id: true },
+      });
+      const receiptIds = [
+        ...new Set(receiptItems.map((item) => item.stock_receipt_id)),
+      ];
+
+      await tx.stock_receipt_item.deleteMany({ where: scope });
+      for (const receiptId of receiptIds) {
+        const remaining = await tx.stock_receipt_item.findMany({
+          where: { stock_receipt_id: receiptId, company_id: companyId },
+          select: { quantity: true, unit_cost: true },
+        });
+        const totalCost = remaining.reduce(
+          (sum, item) => sum.add(item.quantity.mul(item.unit_cost ?? 0)),
+          new Prisma.Decimal(0),
+        );
+        await tx.stock_receipt.updateMany({
+          where: { id: receiptId, company_id: companyId },
+          data: { total_cost: totalCost.toDecimalPlaces(2) },
+        });
+      }
+
+      await tx.purchase_order_item.updateMany({
+        where: scope,
+        data: { product_id: null, variant_id: null },
+      });
+      await tx.repair_part_request.updateMany({
+        where: scope,
+        data: { product_id: null },
+      });
+      await tx.mercadolibre_product_link.deleteMany({ where: scope });
+      await tx.stock_movement.deleteMany({ where: scope });
+      await tx.stock.deleteMany({ where: scope });
+      await tx.product_variant.deleteMany({ where: scope });
+      await tx.product.deleteMany({ where: { id, company_id: companyId } });
+
+      return {
+        status: 'deleted' as const,
+        imagePathname: product.image_pathname,
+      };
+    });
   }
 
   async setCatalogVisibility(

@@ -26,6 +26,7 @@ import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { SetCatalogVisibilityDto } from './dto/set-catalog-visibility.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import { ProductImageStorageService } from './images/product-image-storage.service';
 import { PRODUCT_PERMISSIONS } from './product.permissions';
 import { ProductsService } from './products.service';
 import { CATALOG_PERMISSIONS } from '../storefront/catalog.permissions';
@@ -40,6 +41,7 @@ export class ProductsController {
   constructor(
     private readonly service: ProductsService,
     @Optional() private readonly audit?: SecurityAuditService,
+    @Optional() private readonly imageStorage?: ProductImageStorageService,
   ) {}
 
   @Get()
@@ -133,6 +135,18 @@ export class ProductsController {
     const product = await this.service.update(context, id, input);
     await this.record(context, 'PRODUCT_UPDATED', id);
     return product;
+  }
+
+  @Delete(':id/permanent')
+  @RequirePermissions(PRODUCT_PERMISSIONS.delete)
+  async deletePermanently(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const { imagePathname } = await this.service.deletePermanently(context, id);
+    if (imagePathname) await this.imageStorage?.delete(imagePathname);
+    await this.record(context, 'PRODUCT_DELETED', id);
+    return { id, deleted: true };
   }
 
   @Delete(':id')

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Camera,
   Pencil,
+  Power,
   Printer,
   Plus,
   Search,
@@ -102,6 +103,9 @@ const emptyForm: ProductForm = {
   tracksStock: true,
   isActive: true,
 };
+
+const SELECT_CLASS =
+  'h-10 w-full rounded-xl border border-input bg-card px-3 text-base text-foreground md:h-9 md:text-sm';
 
 const UNIT_OPTIONS = [
   { value: 'UNIT', label: 'Unidad (u.)' },
@@ -386,7 +390,7 @@ export default function ProductsPage() {
               />
             </label>
             <select
-              className="h-8 rounded-lg border bg-background px-3 text-sm"
+              className="h-10 rounded-xl border border-input bg-card px-3 text-base md:h-9 md:text-sm"
               value={categoryId}
               onChange={(event) => setCategoryId(event.target.value)}
             >
@@ -491,15 +495,16 @@ export default function ProductsPage() {
                         </div>
                       </div>
                     </button>
-                    <div className="flex items-center justify-end gap-1.5 border-t border-border p-2">
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 border-t border-border p-2">
                       {canUpdate ? (
                         <Button
-                          size="icon"
+                          size="sm"
                           variant="outline"
-                          aria-label="Editar"
+                          className="h-9 basis-full"
                           onClick={() => openEdit(product)}
                         >
                           <Pencil className="size-3.5" aria-hidden />
+                          Editar
                         </Button>
                       ) : null}
                       {product.barcode ? (
@@ -507,6 +512,7 @@ export default function ProductsPage() {
                           size="icon"
                           variant="outline"
                           aria-label="Imprimir etiqueta"
+                          title="Imprimir etiqueta"
                           onClick={() => setPrinting(product)}
                         >
                           <Printer className="size-3.5" aria-hidden />
@@ -514,11 +520,14 @@ export default function ProductsPage() {
                       ) : null}
                       {canDelete || canUpdate ? (
                         <Button
-                          size="sm"
-                          variant="ghost"
+                          size="icon"
+                          variant="outline"
+                          aria-label={product.is_active ? 'Desactivar' : 'Activar'}
+                          title={product.is_active ? 'Desactivar' : 'Activar'}
+                          className={product.is_active ? undefined : 'text-emerald-700'}
                           onClick={() => void toggleActive(product)}
                         >
-                          {product.is_active ? 'Desactivar' : 'Activar'}
+                          <Power className="size-3.5" aria-hidden />
                         </Button>
                       ) : null}
                       {canDelete ? (
@@ -587,7 +596,7 @@ export default function ProductsPage() {
       />
 
       <Dialog open={Boolean(detail)} onOpenChange={() => setDetail(null)}>
-        <DialogContent>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{detail?.name}</DialogTitle>
             <DialogDescription>
@@ -615,6 +624,21 @@ export default function ProductsPage() {
                 <dd>{detail.description ?? 'Sin descripción'}</dd>
               </div>
             </dl>
+          ) : null}
+          {detail && canUpdate ? (
+            <DialogFooter>
+              <Button
+                className="h-11 sm:h-9"
+                onClick={() => {
+                  const product = detail;
+                  setDetail(null);
+                  openEdit(product);
+                }}
+              >
+                <Pencil className="size-3.5" aria-hidden />
+                Editar producto
+              </Button>
+            </DialogFooter>
           ) : null}
         </DialogContent>
       </Dialog>
@@ -716,9 +740,9 @@ function ProductDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-3xl">
-        <form onSubmit={onSubmit}>
-          <DialogHeader>
+      <DialogContent className="flex h-[100dvh] max-h-[100dvh] max-w-none flex-col gap-0 rounded-none p-0 sm:h-auto sm:max-h-[90dvh] sm:max-w-3xl sm:rounded-3xl">
+        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          <DialogHeader className="border-b border-border/70 px-4 pb-3 pr-12 pt-4 sm:px-5 sm:pt-5">
             <DialogTitle>
               {editing ? 'Editar producto' : 'Nuevo producto'}
             </DialogTitle>
@@ -726,7 +750,7 @@ function ProductDialog({
               Precios expresados en la moneda base de la empresa.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid max-h-[65vh] gap-4 overflow-y-auto py-4 sm:grid-cols-2">
+          <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto overscroll-contain px-4 py-4 sm:grid-cols-2 sm:px-5">
             <div className="sm:col-span-2">
               <span className="mb-1.5 block text-sm font-medium">
                 Imagen del producto
@@ -800,7 +824,7 @@ function ProductDialog({
             />
             <Field label="Categoría">
               <select
-                className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
+                className={SELECT_CLASS}
                 value={form.categoryId}
                 onChange={(event) => changeCategory(event.target.value)}
               >
@@ -814,7 +838,7 @@ function ProductDialog({
             </Field>
             <Field label="Tipo">
               <select
-                className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
+                className={SELECT_CLASS}
                 value={form.productType}
                 onChange={(event) =>
                   field(
@@ -830,7 +854,7 @@ function ProductDialog({
             <Field label="Unidad">
               <select
                 required
-                className="h-10 w-full rounded-sm border border-border bg-card px-3 text-sm text-foreground"
+                className={SELECT_CLASS}
                 value={form.unit}
                 onChange={(event) => field('unit', event.target.value)}
               >
@@ -849,6 +873,7 @@ function ProductDialog({
                 <Input
                   required
                   type="number"
+                  inputMode="decimal"
                   min="0"
                   step="0.01"
                   value={form.cost}
@@ -860,6 +885,7 @@ function ProductDialog({
               <Input
                 required
                 type="number"
+                inputMode="decimal"
                 min="0.01"
                 step="0.01"
                 value={form.salePrice}
@@ -873,6 +899,7 @@ function ProductDialog({
               <Input
                 required
                 type="number"
+                inputMode="decimal"
                 min="0"
                 max="100"
                 step="0.01"
@@ -899,7 +926,10 @@ function ProductDialog({
                 </span>
                 <div className="space-y-2">
                   {variantDraft.map((row, index) => (
-                    <div key={index} className="flex items-center gap-2">
+                    <div
+                      key={index}
+                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
+                    >
                       <Input
                         placeholder="Etiqueta (ej. M, 500ml)"
                         maxLength={50}
@@ -963,6 +993,7 @@ function ProductDialog({
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
                 type="checkbox"
+                className="size-5 sm:size-4"
                 checked={form.tracksStock}
                 disabled={form.productType === 'SERVICE'}
                 onChange={(event) =>
@@ -975,6 +1006,7 @@ function ProductDialog({
               <label className="flex items-center gap-2 text-sm font-medium">
                 <input
                   type="checkbox"
+                  className="size-5 sm:size-4"
                   checked={form.isActive}
                   onChange={(event) =>
                     field('isActive', event.target.checked)
@@ -984,11 +1016,20 @@ function ProductDialog({
               </label>
             ) : null}
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>
+          <DialogFooter className="m-0 flex-row rounded-none pb-[max(1rem,env(safe-area-inset-bottom))] sm:rounded-b-3xl">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 flex-1 sm:h-9 sm:flex-none"
+              onClick={onClose}
+            >
               Cancelar
             </Button>
-            <Button type="submit" disabled={saving}>
+            <Button
+              type="submit"
+              className="h-11 flex-1 sm:h-9 sm:flex-none"
+              disabled={saving}
+            >
               {saving ? 'Guardando' : 'Guardar'}
             </Button>
           </DialogFooter>

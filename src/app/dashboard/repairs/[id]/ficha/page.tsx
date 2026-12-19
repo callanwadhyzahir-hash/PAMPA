@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { DeviceThumb } from '@/components/repairs/device-thumb';
 import { REPAIR_STATUS_LABELS, REPAIR_STATUS_VARIANT, formatDate, orderNumber } from '@/lib/apple';
 import {
   APPROVAL_LABELS,
@@ -166,7 +167,10 @@ export default function RepairBenchPage() {
           {order.priority === 'URGENT' ? <Badge variant="danger"><Flame className="size-3" /> Urgente</Badge> : null}
           {order.is_warranty ? <Badge variant="success">Garantía</Badge> : null}
         </div>
-        <p className="mt-1 text-base font-medium">{deviceLabel(order)}{order.device_color ? ` · ${order.device_color}` : ''}</p>
+        <div className="mt-2 flex items-center gap-3">
+          <DeviceThumb brand={order.device_brand} model={order.device_model} color={order.device_color} className="size-20 border border-border" />
+          <p className="text-base font-medium">{deviceLabel(order)}{order.device_color ? ` · ${order.device_color}` : ''}</p>
+        </div>
         <p className="text-sm text-muted-foreground">
           {order.customer_name}{order.imei ? <span className="ml-1 font-mono">· IMEI {order.imei}</span> : null}
         </p>

@@ -9,6 +9,7 @@ import { Field, Notice, errorMessage, selectClass } from '@/components/apple/fie
 import { SectionTitle } from '@/components/dashboard/section-title';
 import { PageContainer } from '@/components/layout/page-container';
 import { LoadingState } from '@/components/pampa-ui';
+import { DevicePicker } from '@/components/repairs/device-picker';
 import { PatternInput } from '@/components/repairs/pattern-lock';
 import { VoiceIntake } from '@/components/repairs/voice-intake';
 import { Button } from '@/components/ui/button';
@@ -405,13 +406,11 @@ function NewRepairPage() {
         </section>
 
         <section className="space-y-4 rounded-sm border border-border bg-card p-4" aria-label="Equipo">
-          <datalist id="repair-devices">{devices.map((device) => <option key={device} value={device} />)}</datalist>
           <Field label="Equipo">
-            <Input
-              list="repair-devices"
-              autoComplete="off"
+            <DevicePicker
               value={form.device}
-              onChange={(e) => set('device', e.target.value)}
+              onChange={(value) => set('device', value)}
+              options={devices}
               placeholder={isApple ? 'iPhone 13' : 'Samsung Galaxy A54, Moto G54, iPhone 13…'}
             />
           </Field>

@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { DeviceThumb } from '@/components/repairs/device-thumb';
 import { REPAIR_STATUS_FLOW, REPAIR_STATUS_LABELS, REPAIR_STATUS_VARIANT, ars, daysSince, formatDate, orderNumber } from '@/lib/apple';
 import { APPROVAL_LABELS, PICKUP_WARNING_DAYS, deviceLabel } from '@/lib/repairs';
 import { repairsService, type RepairOrder } from '@/services/apple/apple.service';
@@ -170,11 +171,16 @@ export default function RepairsPage() {
                       <span className="block text-xs text-muted-foreground">{order.customer_phone ?? ''}</span>
                     </TableCell>
                     <TableCell className="max-w-xs">
-                      <span className="flex items-center gap-1">
-                        {deviceLabel(order)}
-                        {order.is_warranty ? <ShieldCheck className="size-3.5 text-success" aria-label="Garantía" /> : null}
+                      <span className="flex items-center gap-2.5">
+                        <DeviceThumb brand={order.device_brand} model={order.device_model}className="size-10" />
+                        <span className="min-w-0">
+                          <span className="flex items-center gap-1">
+                            {deviceLabel(order)}
+                            {order.is_warranty ? <ShieldCheck className="size-3.5 text-success" aria-label="Garantía" /> : null}
+                          </span>
+                          <span className="block truncate text-xs text-muted-foreground">{order.reported_issue}</span>
+                        </span>
                       </span>
-                      <span className="block truncate text-xs text-muted-foreground">{order.reported_issue}</span>
                     </TableCell>
                     <TableCell>
                       <Badge variant={REPAIR_STATUS_VARIANT[order.status]}>{REPAIR_STATUS_LABELS[order.status]}</Badge>

@@ -57,6 +57,7 @@ import {
   readCheck,
   type CheckResult,
 } from '@/lib/repairs';
+import { DeviceThumb } from '@/components/repairs/device-thumb';
 import { cn } from '@/lib/utils';
 import { repairsService, type RepairOrderDetail, type RepairStatus } from '@/services/apple/apple.service';
 import { productsService, type Product } from '@/services/catalog/products.service';
@@ -317,7 +318,9 @@ function RepairDetailPage() {
   return (
     <PageContainer className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row">
-        <div>
+        <div className="flex items-start gap-4">
+          <DeviceThumb brand={order.device_brand} model={order.device_model} color={order.device_color} className="size-24 border border-border sm:size-28" />
+          <div>
           <Link href="/dashboard/repairs" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
             <ArrowLeft className="size-4" /> Servicio técnico
           </Link>
@@ -336,6 +339,7 @@ function RepairDetailPage() {
             {order.customer_name}{order.customer_phone ? ` · ${order.customer_phone}` : ''} · ingresó {formatDate(order.received_at, true)}
           </p>
           <p className="text-sm">{device}{order.device_color ? ` · ${order.device_color}` : ''}{order.imei ? <span className="ml-1 font-mono text-muted-foreground">IMEI {order.imei}</span> : null}</p>
+          </div>
         </div>
         <div className="flex flex-wrap items-start gap-2">
           {wa ? (

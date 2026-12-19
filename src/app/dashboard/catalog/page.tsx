@@ -29,6 +29,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { branchesService } from '@/services/administration/branches.service';
 import type { BranchDetail } from '@/services/administration/types';
+import { storePublicUrl } from '@/lib/store-domains';
 import { ApiError } from '@/services/api';
 import { catalogService, type CatalogStatus } from '@/services/catalog/catalog.service';
 import { productsService, type Product } from '@/services/catalog/products.service';
@@ -106,7 +107,7 @@ export default function CatalogSettingsPage() {
 
   const publicUrl = useMemo(() => {
     if (typeof window === 'undefined' || !form.slug) return '';
-    return `${window.location.origin}/c/${form.slug}`;
+    return storePublicUrl(form.slug, window.location.origin);
   }, [form.slug]);
 
   const branchWarehouses = useMemo(

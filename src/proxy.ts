@@ -1,18 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 
-/**
- * Custom domains that serve one store at their root.
- * Keys are bare hostnames (no "www."), values are store slugs.
- */
-const STORE_DOMAINS: Record<string, string> = {
-  'valletech.tech': 'valletech',
-};
+import { storeSlugForHost } from '@/lib/store-domains';
 
-function storeSlugForHost(host: string | null): string | null {
-  if (!host) return null;
-  const bare = host.split(':')[0].toLowerCase().replace(/^www\./, '');
-  return STORE_DOMAINS[bare] ?? null;
-}
+// Generated metadata files (favicon, share image) are served at their own path:
+// link previews may not follow a redirect.
+const METADATA_ROUTE = /\/(icon|apple-icon|opengraph-image|twitter-image)(\/|$)/;
 
 export function proxy(request: NextRequest) {
   const slug = storeSlugForHost(request.headers.get('host'));
@@ -23,6 +15,7 @@ export function proxy(request: NextRequest) {
 
   // Links inside the store still point to /c/<slug>/...: send them to the clean URL.
   if (pathname === prefix || pathname.startsWith(`${prefix}/`)) {
+    if (METADATA_ROUTE.test(pathname)) return NextResponse.next();
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(prefix.length) || '/';
     return NextResponse.redirect(url);

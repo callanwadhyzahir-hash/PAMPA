@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { appleModelImage, catalogModelsFor } from '@/lib/apple-catalog';
+import { storePublicUrl } from '@/lib/store-domains';
 import { ApiError } from '@/services/api';
 import { catalogService, tradeInSettingsService, type TradeInSettings } from '@/services/catalog/catalog.service';
 
@@ -158,7 +159,7 @@ export default function TradeInSettingsPage() {
           equipo publicado o venderlo. Te llega como pedido para revisar el equipo en el local.
         </p>
         {slug && settings.enabled ? (
-          <a href={`/c/${slug}/plan-canje`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
+          <a href={storePublicUrl(slug, window.location.origin, '/plan-canje')} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-primary hover:underline">
             Ver el cotizador en la tienda <ExternalLink className="size-3.5" />
           </a>
         ) : null}

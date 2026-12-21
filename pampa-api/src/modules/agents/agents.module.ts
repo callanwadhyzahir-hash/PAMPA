@@ -5,6 +5,7 @@ import { AiModule } from '../ai/ai.module';
 import { SecurityAuditModule } from '../auth/audit/security-audit.module';
 import { StorefrontModule } from '../storefront/storefront.module';
 import { AgentCatalogService } from './agent-catalog.service';
+import { AgentOrderService } from './agent-order.service';
 import { AgentEngineService } from './agent-engine.service';
 import { AgentRetentionService } from './agent-retention.service';
 import { AgentsAdminController } from './agents-admin.controller';
@@ -37,6 +38,7 @@ import { WhatsappConfigService } from './whatsapp/whatsapp.config';
   providers: [
     AgentsRepository,
     AgentCatalogService,
+    AgentOrderService,
     AgentEngineService,
     AgentsInboxService,
     AgentSecretCipher,

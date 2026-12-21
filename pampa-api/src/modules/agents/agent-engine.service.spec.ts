@@ -5,6 +5,7 @@ import type {
   AiGatewayService,
 } from '../ai/gateway/ai-gateway.service';
 import type { AgentCatalogService } from './agent-catalog.service';
+import type { AgentOrderService } from './agent-order.service';
 import { AgentEngineService } from './agent-engine.service';
 import type { AgentsRepository } from './agents.repository';
 
@@ -56,6 +57,7 @@ function setup(
     repository as unknown as AgentsRepository,
     gateway as unknown as AiGatewayService,
     catalog as unknown as AgentCatalogService,
+    { create: jest.fn() } as unknown as AgentOrderService,
   );
   return { engine, repository, gateway, catalog, input: () => captured! };
 }
@@ -225,6 +227,7 @@ describe('AgentEngineService', () => {
       'request_human',
       'search_catalog',
       'quote_trade_in',
+      'create_order',
     ]);
     expect(sent.systemPrompt).toContain('search_catalog');
     await sent.executeTool('search_catalog', { query: 'iphone 15' });

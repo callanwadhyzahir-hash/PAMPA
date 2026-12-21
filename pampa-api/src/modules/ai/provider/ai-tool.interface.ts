@@ -7,11 +7,16 @@
  * AiToolRegistry, or any tool handler.
  */
 
-/** A JSON-Schema-subset description of a tool's arguments — deliberately small (string/number/integer/boolean/enum) since every tool argument in this sprint is a simple filter, never a nested structure. */
+/** A JSON-Schema-subset description of a tool's arguments: scalars and enums, plus arrays of objects for list arguments (e.g. the lines of an order). */
 export interface AiToolPropertySchema {
-  type: 'string' | 'number' | 'integer' | 'boolean';
+  type: 'string' | 'number' | 'integer' | 'boolean' | 'array' | 'object';
   description?: string;
   enum?: readonly string[];
+  /** For type 'array'. */
+  items?: AiToolPropertySchema;
+  /** For type 'object'. */
+  properties?: Record<string, AiToolPropertySchema>;
+  required?: readonly string[];
 }
 
 export interface AiToolInputSchema {

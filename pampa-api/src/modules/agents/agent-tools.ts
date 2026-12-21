@@ -4,6 +4,7 @@ import {
   TRADE_IN_CONDITIONS as TRADE_IN_CONDITIONS_FOR_TOOL,
 } from '../storefront/trade-in/trade-in-settings';
 import type { AgentCatalogService } from './agent-catalog.service';
+import type { AgentOrderService } from './agent-order.service';
 import type { AgentsRepository, LeadFields } from './agents.repository';
 
 /**
@@ -72,6 +73,79 @@ export function buildCatalogTool(catalog: AgentCatalogService): AgentTool {
         context.ownerCompanyId,
         typeof args.query === 'string' ? args.query : '',
       ),
+  };
+}
+
+/** Turns the chat into a PENDING store order, for STORE agents. */
+export function buildOrderTool(orders: AgentOrderService): AgentTool {
+  return {
+    definition: {
+      name: 'create_order',
+      description:
+        'Registra el pedido del cliente en la tienda (queda pendiente hasta que el equipo lo confirme). Usala SOLO después de que el cliente confirmó el resumen: productos, cantidades, total, retiro o entrega y medio de pago.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          customerName: {
+            type: 'string',
+            description: 'Nombre y apellido del cliente',
+          },
+          phone: {
+            type: 'string',
+            description:
+              'Teléfono de contacto, solo si el cliente dio otro distinto al de este chat',
+          },
+          items: {
+            type: 'array',
+            description: 'Productos del pedido',
+            items: {
+              type: 'object',
+              properties: {
+                productId: {
+                  type: 'string',
+                  description: 'productId que devolvió search_catalog',
+                },
+                variantId: {
+                  type: 'string',
+                  description:
+                    'variantId que devolvió search_catalog, si el producto tiene variantes',
+                },
+                quantity: { type: 'number', description: 'Cantidad' },
+              },
+              required: ['productId', 'quantity'],
+            },
+          },
+          delivery: {
+            type: 'string',
+            enum: ['PICKUP', 'DELIVERY'],
+            description:
+              'PICKUP = retira en el local; DELIVERY = entrega a domicilio a coordinar con el equipo',
+          },
+          address: {
+            type: 'string',
+            description:
+              'Dirección de entrega (calle, número, barrio, localidad). Obligatoria con DELIVERY',
+          },
+          deliveryWhen: {
+            type: 'string',
+            description:
+              'Día y franja horaria que prefiere para retirar o recibir (ej: "mañana a la tarde")',
+          },
+          paymentMethod: {
+            type: 'string',
+            enum: ['MERCADOPAGO', 'TRANSFER', 'CASH', 'TO_AGREE'],
+            description:
+              'Medio de pago elegido, solo entre los que acepta la tienda. Si no sabe, TO_AGREE',
+          },
+          notes: {
+            type: 'string',
+            description: 'Otra aclaración del cliente, en una frase',
+          },
+        },
+        required: ['customerName', 'items', 'delivery'],
+      },
+    },
+    handler: (args, context) => orders.create(context, args),
   };
 }
 

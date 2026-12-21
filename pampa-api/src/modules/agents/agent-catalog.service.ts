@@ -24,6 +24,9 @@ const AVAILABILITY_LABEL: Record<string, string> = {
 
 export interface AgentCatalogItem {
   type: 'producto' | 'equipo';
+  /** For create_order (products only; devices are sold by a person). */
+  productId?: string;
+  variants?: Array<{ variantId: string; label: string }>;
   name: string;
   price: string | null;
   availability: string | null;
@@ -92,6 +95,12 @@ export class AgentCatalogService {
 
     const productItems: AgentCatalogItem[] = products.items.map((product) => ({
       type: 'producto',
+      productId: product.id,
+      variants: product.variants?.length
+        ? product.variants
+            .filter((variant) => variant.inStock)
+            .map((variant) => ({ variantId: variant.id, label: variant.label }))
+        : undefined,
       name: product.variants?.length
         ? `${product.name} (${product.variants
             .filter((variant) => variant.inStock)

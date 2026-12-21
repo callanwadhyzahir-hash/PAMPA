@@ -3,9 +3,11 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { AiGatewayService } from '../ai/gateway/ai-gateway.service';
 import { buildAgentSystemPrompt } from './agent-system-prompt';
 import { AgentCatalogService } from './agent-catalog.service';
+import { AgentOrderService } from './agent-order.service';
 import {
   buildAgentTools,
   buildCatalogTool,
+  buildOrderTool,
   buildTradeInTool,
   type AgentTool,
   type AgentToolContext,
@@ -58,12 +60,14 @@ export class AgentEngineService {
     private readonly repository: AgentsRepository,
     private readonly gateway: AiGatewayService,
     catalog: AgentCatalogService,
+    orders: AgentOrderService,
   ) {
     this.salesTools = buildAgentTools(repository);
     this.storeTools = [
       ...this.salesTools,
       buildCatalogTool(catalog),
       buildTradeInTool(catalog),
+      buildOrderTool(orders),
     ];
   }
 

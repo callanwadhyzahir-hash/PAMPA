@@ -94,6 +94,7 @@ describe('AgentCatalogService', () => {
           type: 'producto',
           name: 'Cargador USB-C 20W',
           price: 'ARS 45000.00',
+          productId: 'p1',
           availability: 'últimas unidades',
           url: 'https://pampa-erp.com/c/nova-icenter/producto/p1',
         },

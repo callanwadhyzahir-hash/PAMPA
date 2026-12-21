@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { CircleHelp, LoaderCircle, LogOut, Menu, ShieldCheck, Sparkles } from "lucide-react";
+import { CircleHelp, LoaderCircle, LogOut, Menu, ShieldCheck, ShoppingCart, Sparkles } from "lucide-react";
 
 import { Sidebar } from "@/components/layout/sidebar";
 import { Topbar } from "@/components/layout/topbar";
@@ -95,6 +95,35 @@ function MobileNavBridge({ setMobileNavOpen }: { setMobileNavOpen: (open: boolea
   return null;
 }
 
+const NEW_SALE_HREF = "/dashboard/sales/new";
+
+/** Always-visible "Vender" shortcut (and F2) for anyone allowed to sell. */
+function QuickSellButton({ user }: { user: AuthUser }) {
+  const router = useRouter();
+  const canSell = user.permissions.includes("sales.create");
+  useEffect(() => {
+    if (!canSell) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "F2") return;
+      event.preventDefault();
+      router.push(NEW_SALE_HREF);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [canSell, router]);
+  if (!canSell) return null;
+  return (
+    <Link
+      href={NEW_SALE_HREF}
+      title="Nueva venta (F2)"
+      className={buttonVariants({ size: "sm" })}
+    >
+      <ShoppingCart className="size-4" aria-hidden />
+      Vender
+    </Link>
+  );
+}
+
 export function AuthenticatedShell({ children, navigation }: AuthenticatedShellProps) {
   const router = useRouter();
   const { user, loading } = useAuthSession();
@@ -166,6 +195,7 @@ export function AuthenticatedShell({ children, navigation }: AuthenticatedShellP
           }
           right={
             <>
+              <QuickSellButton user={user} />
               <CompanyBranchContext user={user} />
               <div className="hidden text-right sm:block" data-tour="topbar-user">
                 <p className="text-body-sm font-medium text-foreground">

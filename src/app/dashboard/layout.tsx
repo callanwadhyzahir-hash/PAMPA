@@ -46,6 +46,13 @@ const navigation: NavigationItem[] = [
     section: "General",
   },
   {
+    label: "Nueva venta",
+    href: "/dashboard/sales/new",
+    icon: ShoppingCart,
+    permission: "sales.create",
+    section: "General",
+  },
+  {
     label: "Órdenes de servicio",
     href: "/dashboard/repairs",
     icon: Wrench,

@@ -1,14 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Camera, Plus, Trash2 } from 'lucide-react';
+import { Banknote, Camera, CheckCircle2, Minus, Plus, Trash2 } from 'lucide-react';
 
 import { BarcodeCameraDialog } from '@/components/barcode';
 import { LoadingState, ProductImage, ProductPickerRow } from '@/components/pampa-ui';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { useAuthSession } from '@/hooks/use-auth-session';
 import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
 import { formatQuantity } from '@/lib/format';
 import { addProductToDraft, type DraftItem } from '@/lib/sales/draft-items';
@@ -19,7 +21,7 @@ import {
   clientsService,
   type Client,
 } from '@/services/commercial/clients.service';
-import { salesService } from '@/services/commercial/sales.service';
+import { paymentsService, salesService } from '@/services/commercial/sales.service';
 import {
   productsService,
   type Product,
@@ -47,6 +49,16 @@ export default function NewSalePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [done, setDone] = useState<{
+    id: string;
+    number: string;
+    total: string;
+    paid: boolean;
+    failed?: boolean;
+  } | null>(null);
+  const { user } = useAuthSession();
+  const canCollect = user?.permissions.includes('payments.create') ?? false;
 
   useEffect(() => {
     let active = true;
@@ -124,55 +136,73 @@ export default function NewSalePage() {
     setProductSearch('');
   }
 
-  async function resolveBarcode(barcode: string) {
-    // Barcode always resolves via the backend exact-match lookup, never via
-    // the local `products` filter: that list is capped to the first 100
-    // active products and matches by substring, so it can miss or mismatch
-    // products in larger catalogs.
-    const product = await productsService.findByBarcode(barcode);
-    setProducts((current) =>
-      current.some((row) => row.id === product.id) ? current : [...current, product],
-    );
-    addProduct(product);
+  async function resolveBarcode(term: string) {
+    // Barcode always resolves via the backend exact-match lookup first: the
+    // local `products` list is capped to the first 100 active products and
+    // matches by substring, so it can miss or mismatch in larger catalogs.
+    try {
+      const product = await productsService.findByBarcode(term);
+      setProducts((current) =>
+        current.some((row) => row.id === product.id) ? current : [...current, product],
+      );
+      addProduct(product);
+    } catch (reason) {
+      // Typed a name/SKU and pressed Enter: take the first visible match.
+      const [first] = matchingProducts;
+      if (!first) throw reason;
+      addProduct(first);
+    }
   }
 
   const barcodeEntry = useBarcodeEntry({
     value: productSearch,
     onScan: resolveBarcode,
     onError: () =>
-      setBarcodeError('No se encontró un producto con este código de barras.'),
+      setBarcodeError('No se encontró un producto con ese código o nombre.'),
     inputRef: productSearchRef,
   });
 
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (items.length === 0) {
-      setError('Agregá al menos un producto.');
-      return;
-    }
+  function validate(): string | null {
+    if (items.length === 0) return 'Agregá al menos un producto.';
     const missingVariant = items.find((item) => {
       const product = products.find((row) => row.id === item.productId);
       return product && product.product_variant.length > 0 && !item.variantId;
     });
-    if (missingVariant) {
-      setError('Elegí una variante para cada producto que la tenga.');
-      return;
-    }
+    if (missingVariant) return 'Elegí una variante para cada producto que la tenga.';
+    if (!branchId || !warehouseId) return 'Elegí sucursal y depósito.';
+    return null;
+  }
+
+  function createSale() {
+    return salesService.create({
+      branchId,
+      warehouseId,
+      clientId: clientId || undefined,
+      notes: notes || undefined,
+      items: items.map((item) => ({
+        productId: item.productId,
+        variantId: item.variantId,
+        quantity: Number(item.quantity),
+        discountPercent: Number(item.discountPercent),
+      })),
+    });
+  }
+
+  function resetForNextSale() {
+    setItems([]);
+    setNotes('');
+    setClientId('');
+    setProductSearch('');
+    productSearchRef.current?.focus();
+  }
+
+  async function saveDraft() {
+    const problem = validate();
+    if (problem) return setError(problem);
     setSaving(true);
     setError(null);
     try {
-      const sale = await salesService.create({
-        branchId,
-        warehouseId,
-        clientId: clientId || undefined,
-        notes: notes || undefined,
-        items: items.map((item) => ({
-          productId: item.productId,
-          variantId: item.variantId,
-          quantity: Number(item.quantity),
-          discountPercent: Number(item.discountPercent),
-        })),
-      });
+      const sale = await createSale();
       router.push(`/dashboard/sales/${sale.id}`);
     } catch (reason) {
       setError(message(reason));
@@ -181,72 +211,108 @@ export default function NewSalePage() {
     }
   }
 
+  /** One click: create, confirm and (when allowed) collect the full total. */
+  async function charge(event?: FormEvent) {
+    event?.preventDefault();
+    const problem = validate();
+    if (problem) return setError(problem);
+    setSaving(true);
+    setError(null);
+    setDone(null);
+    let saleId: string | null = null;
+    let saleNumber = '';
+    try {
+      const draft = await createSale();
+      saleId = draft.id;
+      saleNumber = draft.sale_number;
+      const confirmed = await salesService.confirm(draft.id);
+      if (canCollect) {
+        await paymentsService.create(draft.id, {
+          items: [{ method: paymentMethod, amount: Number(confirmed.total) }],
+        });
+      }
+      setDone({
+        id: draft.id,
+        number: saleNumber,
+        total: confirmed.total,
+        paid: canCollect,
+      });
+      resetForNextSale();
+    } catch (reason) {
+      if (saleId) {
+        // The sale exists already: don't let the cashier create it twice.
+        resetForNextSale();
+        setError(
+          `La venta ${saleLabel(saleNumber)} quedó guardada pero no se pudo terminar el cobro (${message(reason)}). Terminala desde el detalle.`,
+        );
+        setDone({ id: saleId, number: saleNumber, total: '0', paid: false, failed: true });
+      } else {
+        setError(message(reason));
+      }
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (loading) return <LoadingState label="Preparando venta" />;
 
+  const needsContextChoice =
+    branches.length > 1 || availableWarehouses.length > 1 || !warehouseId;
+  const branchName = branches.find((row) => row.id === branchId)?.name;
+  const warehouseName = warehouses.find((row) => row.id === warehouseId)?.name;
+
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-6 p-5 sm:p-8">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Nueva venta</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Buscá o escaneá productos, revisá el total y guardá la venta para confirmarla y cobrarla.
-        </p>
+    <main className="mx-auto w-full max-w-5xl space-y-5 p-5 pb-32 sm:p-8 sm:pb-32">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Nueva venta</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Escaneá o buscá productos y cobrá en un clic.
+          </p>
+        </div>
+        {!needsContextChoice ? (
+          <p className="text-xs text-muted-foreground">
+            {branchName} · {warehouseName}
+          </p>
+        ) : null}
       </div>
+      {done && !done.failed ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/30 bg-success-bg p-3 text-sm">
+          <span className="flex items-center gap-2 font-medium">
+            <CheckCircle2 className="size-4 text-success" aria-hidden />
+            Venta {saleLabel(done.number)}{' '}
+            {done.paid ? `cobrada por ${currency(done.total)}` : 'confirmada, falta registrar el pago'}
+          </span>
+          <Link
+            href={`/dashboard/sales/${done.id}`}
+            className="font-medium text-primary hover:underline"
+          >
+            Ver / imprimir
+          </Link>
+        </div>
+      ) : null}
       {error ? (
         <div className="rounded-xl border border-destructive/30 bg-red-50 p-3 text-sm text-destructive">
           {error}
+          {done?.failed ? (
+            <>
+              {' '}
+              <Link href={`/dashboard/sales/${done.id}`} className="font-medium underline">
+                Abrir venta
+              </Link>
+            </>
+          ) : null}
         </div>
       ) : null}
-      <form className="space-y-6" onSubmit={submit}>
+      <form className="space-y-5" onSubmit={charge}>
         <Card>
-          <CardHeader>
-            <CardTitle>Contexto operativo</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 sm:grid-cols-3">
-            <Select
-              label="Sucursal"
-              value={branchId}
-              onChange={(value) => {
-                setBranchId(value);
-                setWarehouseId('');
-              }}
-              options={branches.map((row) => ({
-                value: row.id,
-                label: row.name,
-              }))}
-            />
-            <Select
-              label="Depósito"
-              value={warehouseId}
-              onChange={setWarehouseId}
-              options={availableWarehouses.map((row) => ({
-                value: row.id,
-                label: row.name,
-              }))}
-            />
-            <Select
-              label="Cliente"
-              value={clientId}
-              onChange={setClientId}
-              required={false}
-              placeholder="Consumidor final"
-              options={clients.map((row) => ({
-                value: row.id,
-                label:
-                  row.business_name ??
-                  [row.first_name, row.last_name].filter(Boolean).join(' '),
-              }))}
-            />
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle>Productos</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent className="space-y-4 pt-5">
             <div className="flex gap-2">
               <Input
                 ref={productSearchRef}
-                placeholder="Buscar por nombre, SKU o escanear código"
+                autoFocus
+                className="h-11 text-base"
+                placeholder="Escaneá el código o escribí nombre / SKU y Enter"
                 value={productSearch}
                 onChange={(event) => {
                   setProductSearch(event.target.value);
@@ -261,6 +327,7 @@ export default function NewSalePage() {
                 type="button"
                 variant="outline"
                 size="icon"
+                className="size-11"
                 aria-label="Escanear con cámara"
                 onClick={() => setCameraOpen(true)}
               >
@@ -283,7 +350,12 @@ export default function NewSalePage() {
               }}
             />
             {productSearch ? (
-              <div className="max-h-52 overflow-y-auto rounded-lg border">
+              <div className="max-h-60 overflow-y-auto rounded-lg border">
+                {matchingProducts.length === 0 ? (
+                  <p className="px-3 py-2 text-sm text-muted-foreground">
+                    Sin coincidencias.
+                  </p>
+                ) : null}
                 {matchingProducts.map((product) => (
                   <button
                     type="button"
@@ -306,15 +378,25 @@ export default function NewSalePage() {
                 ))}
               </div>
             ) : null}
+            {items.length === 0 && !productSearch ? (
+              <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
+                Todavía no agregaste productos.
+              </p>
+            ) : null}
             <div className="space-y-2">
               {items.map((item) => {
                 const product = products.find(
                   (row) => row.id === item.productId,
                 )!;
+                const update = (patch: Partial<DraftItem>) =>
+                  setItems((current) =>
+                    current.map((row) => (row === item ? { ...row, ...patch } : row)),
+                  );
+                const quantity = Number(item.quantity) || 0;
                 return (
                   <div
                     key={`${item.productId}:${item.variantId ?? ''}`}
-                    className="grid items-end gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_140px_120px_120px_auto]"
+                    className="grid items-end gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_100px_auto]"
                   >
                     <div className="flex items-center gap-2">
                       <ProductImage
@@ -322,74 +404,70 @@ export default function NewSalePage() {
                         alt={product.name}
                         size="xs"
                       />
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{product.name}</p>
                         <p className="text-xs text-muted-foreground">
                           {product.code} · {currency(product.sale_price)}
                         </p>
+                        {product.product_variant.length > 0 ? (
+                          <select
+                            required
+                            aria-label="Variante"
+                            className="mt-1 h-8 w-full max-w-xs rounded-lg border bg-background px-2.5 text-sm"
+                            value={item.variantId ?? ''}
+                            onChange={(event) =>
+                              update({ variantId: event.target.value || undefined })
+                            }
+                          >
+                            <option value="">Elegir variante</option>
+                            {product.product_variant.map((variant) => (
+                              <option key={variant.id} value={variant.id}>
+                                {variant.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
                       </div>
                     </div>
-                    {product.product_variant.length > 0 ? (
-                      <Field label="Variante">
-                        <select
-                          required
-                          className="h-8 w-full rounded-lg border bg-background px-2.5 text-sm"
-                          value={item.variantId ?? ''}
-                          onChange={(event) =>
-                            setItems((current) =>
-                              current.map((row) =>
-                                row === item
-                                  ? { ...row, variantId: event.target.value || undefined }
-                                  : row,
-                              ),
-                            )
-                          }
-                        >
-                          <option value="">Elegir</option>
-                          {product.product_variant.map((variant) => (
-                            <option key={variant.id} value={variant.id}>
-                              {variant.label}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                    ) : null}
                     <Field label="Cantidad">
-                      <Input
-                        type="number"
-                        min="0.001"
-                        step="0.001"
-                        value={item.quantity}
-                        onChange={(event) =>
-                          setItems((current) =>
-                            current.map((row) =>
-                              row === item
-                                ? { ...row, quantity: event.target.value }
-                                : row,
-                            ),
-                          )
-                        }
-                      />
+                      <div className="flex items-center gap-1">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Restar uno"
+                          disabled={quantity <= 1}
+                          onClick={() => update({ quantity: String(Math.max(1, quantity - 1)) })}
+                        >
+                          <Minus className="size-4" />
+                        </Button>
+                        <Input
+                          type="number"
+                          min="0.001"
+                          step="0.001"
+                          className="w-16 text-center"
+                          value={item.quantity}
+                          onChange={(event) => update({ quantity: event.target.value })}
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="icon"
+                          aria-label="Sumar uno"
+                          onClick={() => update({ quantity: String(quantity + 1) })}
+                        >
+                          <Plus className="size-4" />
+                        </Button>
+                      </div>
                     </Field>
-                    <Field label="Descuento %">
+                    <Field label="Desc. %">
                       <Input
                         type="number"
                         min="0"
                         max="100"
                         step="0.01"
                         value={item.discountPercent}
-                        onChange={(event) =>
-                          setItems((current) =>
-                            current.map((row) =>
-                              row === item
-                                ? {
-                                    ...row,
-                                    discountPercent: event.target.value,
-                                  }
-                                : row,
-                            ),
-                          )
-                        }
+                        onChange={(event) => update({ discountPercent: event.target.value })}
                       />
                     </Field>
                     <Button
@@ -409,44 +487,124 @@ export default function NewSalePage() {
                 );
               })}
             </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="grid gap-4 pt-5 sm:grid-cols-2">
+            <Select
+              label="Cliente"
+              value={clientId}
+              onChange={setClientId}
+              required={false}
+              placeholder="Consumidor final"
+              options={clients.map((row) => ({
+                value: row.id,
+                label:
+                  row.business_name ??
+                  [row.first_name, row.last_name].filter(Boolean).join(' '),
+              }))}
+            />
             <Field label="Observaciones">
               <Input
                 value={notes}
                 onChange={(event) => setNotes(event.target.value)}
               />
             </Field>
+            {needsContextChoice ? (
+              <>
+                <Select
+                  label="Sucursal"
+                  value={branchId}
+                  onChange={(value) => {
+                    setBranchId(value);
+                    setWarehouseId('');
+                  }}
+                  options={branches.map((row) => ({
+                    value: row.id,
+                    label: row.name,
+                  }))}
+                />
+                <Select
+                  label="Depósito"
+                  value={warehouseId}
+                  onChange={setWarehouseId}
+                  options={availableWarehouses.map((row) => ({
+                    value: row.id,
+                    label: row.name,
+                  }))}
+                />
+              </>
+            ) : null}
           </CardContent>
         </Card>
-        {items.length > 0 ? (
-          <Card>
-            <CardContent className="space-y-1.5 pt-5 text-sm">
-              <div className="flex justify-between text-muted-foreground">
-                <span>Subtotal</span>
-                <span>{currency(String(totals.net))}</span>
-              </div>
-              <div className="flex justify-between text-muted-foreground">
-                <span>Impuestos (IVA)</span>
-                <span>{currency(String(totals.tax))}</span>
-              </div>
-              <div className="flex justify-between border-t border-border pt-2 text-base font-semibold">
-                <span>Total</span>
-                <span>{currency(String(totals.total))}</span>
-              </div>
-            </CardContent>
-          </Card>
-        ) : null}
-        <div className="flex justify-end">
-          <Button
-            type="submit"
-            disabled={saving || !branchId || !warehouseId}
-          >
-            <Plus className="size-4" />
-            {saving ? 'Guardando' : 'Guardar borrador'}
-          </Button>
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur lg:left-64">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+            <div className="flex items-baseline gap-3">
+              <span className="text-sm text-muted-foreground">Total</span>
+              <span className="text-2xl font-semibold tabular-nums">
+                {currency(String(totals.total))}
+              </span>
+              {totals.tax > 0 ? (
+                <span className="text-xs text-muted-foreground">
+                  IVA {currency(String(totals.tax))}
+                </span>
+              ) : null}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {canCollect ? (
+                <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Medio de pago">
+                  {PAYMENT_METHODS.map((option) => (
+                    <button
+                      type="button"
+                      key={option.value}
+                      role="radio"
+                      aria-checked={paymentMethod === option.value}
+                      onClick={() => setPaymentMethod(option.value)}
+                      className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        paymentMethod === option.value
+                          ? 'border-primary bg-primary text-primary-foreground'
+                          : 'hover:bg-muted'
+                      }`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={saving || items.length === 0}
+                onClick={() => void saveDraft()}
+              >
+                Borrador
+              </Button>
+              <Button
+                type="submit"
+                size="lg"
+                disabled={saving || items.length === 0 || !branchId || !warehouseId}
+              >
+                <Banknote className="size-4" />
+                {saving ? 'Procesando' : canCollect ? 'Cobrar' : 'Confirmar venta'}
+              </Button>
+            </div>
+          </div>
         </div>
       </form>
     </main>
   );
+}
+
+const PAYMENT_METHODS = [
+  { value: 'CASH', label: 'Efectivo' },
+  { value: 'BANK_TRANSFER', label: 'Transferencia' },
+  { value: 'DEBIT_CARD', label: 'Débito' },
+  { value: 'CREDIT_CARD', label: 'Crédito' },
+];
+
+function saleLabel(number: string) {
+  return `VTA-${String(number).padStart(8, '0')}`;
 }
 
 function Select({

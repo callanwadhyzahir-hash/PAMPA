@@ -140,7 +140,56 @@ export default function RepairsPage() {
       ) : !visible.length ? (
         <EmptyState icon={<Wrench className="size-5" />} title="No hay órdenes con este filtro" description={canManage ? 'Registrá el ingreso de un equipo con “Nueva orden”.' : undefined} />
       ) : (
-        <div className="overflow-x-auto rounded-sm border border-border bg-card">
+        <>
+        <ul className="space-y-2 md:hidden">
+          {visible.map((order) => {
+            const overdue = isOverdue(order);
+            const pickup = waitsPickup(order);
+            const amount = order.final_amount ?? order.estimate_amount;
+            return (
+              <li key={order.id}>
+                <Link href={`/dashboard/repairs/${order.id}`} className="block rounded-sm border border-border bg-card p-3 transition-colors active:bg-muted/50">
+                  <div className="flex items-start gap-3">
+                    <DeviceThumb brand={order.device_brand} model={order.device_model} className="size-12 shrink-0" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="flex min-w-0 items-center gap-1 font-medium leading-tight">
+                          <span className="break-words">{deviceLabel(order)}</span>
+                          {order.is_warranty ? <ShieldCheck className="size-3.5 shrink-0 text-success" aria-label="Garantía" /> : null}
+                        </span>
+                        <Badge variant={REPAIR_STATUS_VARIANT[order.status]} className="shrink-0">{REPAIR_STATUS_LABELS[order.status]}</Badge>
+                      </div>
+                      {order.reported_issue ? <p className="mt-0.5 break-words text-sm text-muted-foreground">{order.reported_issue}</p> : null}
+                    </div>
+                  </div>
+                  <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-border pt-2.5 text-sm">
+                    <span className="min-w-0">
+                      <span className="block truncate">{order.customer_name}</span>
+                      {order.customer_phone ? <span className="block text-xs text-muted-foreground">{order.customer_phone}</span> : null}
+                    </span>
+                    <span className="shrink-0 text-right">
+                      <span className="block font-medium">{order.is_warranty && !amount ? 'Garantía' : ars(amount)}</span>
+                      {order.deposit_amount ? <span className="block text-xs text-muted-foreground">seña {ars(order.deposit_amount)}</span> : null}
+                    </span>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
+                    <span className="flex items-center gap-1 font-medium text-foreground">
+                      {orderNumber(order.order_number)}
+                      {order.priority === 'URGENT' ? <Flame className="size-3.5 text-destructive" aria-label="Urgente" /> : null}
+                    </span>
+                    <span>Ingresó {formatDate(order.received_at)} · {daysSince(order.received_at)} d</span>
+                    <span className={overdue ? 'text-destructive' : undefined}>
+                      Promesa {order.promised_at ? formatDate(order.promised_at) : '—'}{overdue ? ' · Atrasada' : ''}
+                    </span>
+                    {order.approval_status === 'REJECTED' && OPEN_STATUSES.includes(order.status) ? <span className="text-destructive">{APPROVAL_LABELS.REJECTED}</span> : null}
+                    {pickup ? <span className="text-warning">Sin retirar hace {daysSince(order.ready_at!)} d</span> : null}
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto rounded-sm border border-border bg-card md:block">
           <Table>
             <TableHeader>
               <TableRow>
@@ -172,7 +221,7 @@ export default function RepairsPage() {
                     </TableCell>
                     <TableCell className="max-w-xs">
                       <span className="flex items-center gap-2.5">
-                        <DeviceThumb brand={order.device_brand} model={order.device_model}className="size-10" />
+                        <DeviceThumb brand={order.device_brand} model={order.device_model} className="size-10" />
                         <span className="min-w-0">
                           <span className="flex items-center gap-1">
                             {deviceLabel(order)}
@@ -201,6 +250,7 @@ export default function RepairsPage() {
             </TableBody>
           </Table>
         </div>
+        </>
       )}
     </PageContainer>
   );

@@ -1,7 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-
 const MAX_SIDE = 900;
 
 /**
@@ -12,7 +10,7 @@ const MAX_SIDE = 900;
  * Returns null when the photo has no white backdrop or the product itself is
  * mostly white, so the caller can show the photo on a light panel instead.
  */
-function cutOut(image: HTMLImageElement): string | null {
+function cutOut(image: HTMLImageElement, strict = false): string | null {
   const scale = Math.min(1, MAX_SIDE / Math.max(image.naturalWidth, image.naturalHeight));
   const width = Math.round(image.naturalWidth * scale);
   const height = Math.round(image.naturalHeight * scale);
@@ -56,7 +54,8 @@ function cutOut(image: HTMLImageElement): string | null {
     visitEdge(y * width);
     visitEdge(y * width + width - 1);
   }
-  if (whiteEdge / edge < 0.9) return null;
+  // Strict (hero): the whole border must be studio white, or the cut leaves fragments.
+  if (whiteEdge / edge < (strict ? 0.98 : 0.9)) return null;
 
   while (stack.length > 0) {
     const index = stack.pop()!;
@@ -100,6 +99,45 @@ function cutOut(image: HTMLImageElement): string | null {
     right = Math.max(right, x);
   }
   if (kept < seen.length * 0.03 || light / kept > 0.45) return null;
+  if (strict) {
+    // The product must fill a fair part of the photo (not a tiny item on a big canvas).
+    if ((right - left + 1) * (bottom - top + 1) < seen.length * 0.12) return null;
+    // A lifestyle photo inside a white frame (or a flat box): almost no
+    // backdrop came off, or one side of what is left is a straight line.
+    if (kept > seen.length * 0.8) return null;
+    const boxWidth = right - left + 1;
+    const boxHeight = bottom - top + 1;
+    const coverage = (start: number, step: number, count: number) => {
+      let filled = 0;
+      for (let i = 0; i < count; i += 1) if (!seen[start + i * step]) filled += 1;
+      return filled / count;
+    };
+    const straightSide =
+      coverage(top * width + left, 1, boxWidth) > 0.9 ||
+      coverage(bottom * width + left, 1, boxWidth) > 0.9 ||
+      coverage(top * width + left, width, boxHeight) > 0.9 ||
+      coverage(top * width + right, width, boxHeight) > 0.9;
+    if (straightSide) return null;
+    // A clean cut borders the removed backdrop with product edges. Bright
+    // pixels along that border are leftover backdrop blotches (noisy or
+    // off-white backgrounds), which look broken on the dark scene.
+    let border = 0;
+    let brightBorder = 0;
+    for (let index = 0; index < seen.length; index += 1) {
+      if (seen[index]) continue;
+      const x = index % width;
+      const touchesBackdrop =
+        (x > 0 && seen[index - 1]) ||
+        (x < width - 1 && seen[index + 1]) ||
+        (index >= width && seen[index - width]) ||
+        (index + width < seen.length && seen[index + width]);
+      if (!touchesBackdrop) continue;
+      border += 1;
+      const at = index * 4;
+      if (Math.min(data[at], data[at + 1], data[at + 2]) > 200) brightBorder += 1;
+    }
+    if (border === 0 || brightBorder / border > 0.15) return null;
+  }
 
   context.putImageData(frame, 0, 0);
   const trimmed = document.createElement('canvas');
@@ -109,33 +147,35 @@ function cutOut(image: HTMLImageElement): string | null {
   return trimmed.toDataURL('image/png');
 }
 
-type Cutout = { src: string; status: 'ready' | 'unavailable'; url: string | null };
+/** Shortest side a hero photo needs so it still looks sharp at full size. */
+const MIN_HERO_SIDE = 700;
 
-export function useCutout(src: string | null) {
-  const [result, setResult] = useState<Cutout | null>(null);
+export interface HeroCutout {
+  url: string;
+  width: number;
+  height: number;
+}
 
-  useEffect(() => {
-    if (!src) return;
-    let active = true;
+/**
+ * Loads a product photo and returns it without its white backdrop, but only
+ * when it is good enough to stand alone in the store opening: large enough,
+ * on a clean white backdrop, and cut out cleanly. Null otherwise.
+ */
+export function prepareHeroCutout(src: string): Promise<HeroCutout | null> {
+  return new Promise((resolve) => {
     const image = new window.Image();
     image.onload = () => {
-      let url: string | null = null;
       try {
-        url = cutOut(image);
+        const side = Math.min(image.naturalWidth, image.naturalHeight);
+        const url = side >= MIN_HERO_SIDE ? cutOut(image, true) : null;
+        resolve(url ? { url, width: image.naturalWidth, height: image.naturalHeight } : null);
       } catch {
-        // Canvas not readable: the caller falls back to the plain photo.
+        // Canvas not readable.
+        resolve(null);
       }
-      if (active) setResult({ src, status: url ? 'ready' : 'unavailable', url });
     };
-    image.onerror = () => {
-      if (active) setResult({ src, status: 'unavailable', url: null });
-    };
+    image.onerror = () => resolve(null);
     // Through Next's optimizer, so the pixels are same-origin and readable.
-    image.src = `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=75`;
-    return () => {
-      active = false;
-    };
-  }, [src]);
-
-  return result && result.src === src ? result : null;
+    image.src = `/_next/image?url=${encodeURIComponent(src)}&w=1080&q=90`;
+  });
 }

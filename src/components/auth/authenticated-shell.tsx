@@ -116,10 +116,11 @@ function QuickSellButton({ user }: { user: AuthUser }) {
     <Link
       href={NEW_SALE_HREF}
       title="Nueva venta (F2)"
-      className={buttonVariants({ size: "sm" })}
+      aria-label="Nueva venta"
+      className={`${buttonVariants({ size: "sm" })} max-sm:size-8 max-sm:px-0`}
     >
       <ShoppingCart className="size-4" aria-hidden />
-      Vender
+      <span className="hidden sm:inline">Vender</span>
     </Link>
   );
 }

@@ -19,7 +19,8 @@ import { CartBar } from './_lib/cart-bar';
 import { DeviceCard } from './_lib/device-card';
 import { ACCESSORIES_ANCHOR, AppleStoreHome, categoryAnchor, groupByCategory } from './_lib/apple-home';
 import { ProductMarquee } from './_lib/product-marquee';
-import { StoreHero } from './_lib/store-hero';
+import { StoreHero, type HeroSlide } from './_lib/store-hero';
+import { prepareHeroCutout } from './_lib/use-cutout';
 import { ProductCard, ProductCardSkeleton } from './_lib/product-card';
 
 const SORT_LABEL: Record<ProductSort, string> = {
@@ -51,6 +52,10 @@ function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   );
 }
 
+/** Photos tried per category before leaving it out of the opening. */
+const HERO_CANDIDATES_PER_CATEGORY = 5;
+const HERO_MAX_SLIDES = 8;
+
 export default function StorefrontHomePage() {
   const params = useParams<{ slug: string }>();
   const slug = params.slug;
@@ -64,8 +69,8 @@ export default function StorefrontHomePage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
-  // Best in-stock product with photo of each category; independent of the buyer's filters.
-  const [showcase, setShowcase] = useState<StorefrontProduct[]>([]);
+  // One product per category with a studio-quality photo; independent of the buyer's filters.
+  const [showcase, setShowcase] = useState<HeroSlide[]>([]);
   const [marquee, setMarquee] = useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -114,7 +119,6 @@ export default function StorefrontHomePage() {
       .then((result) => {
         if (!active) return;
         const ready = result.items.filter((product) => product.imageUrl && product.inStock);
-        setShowcase((current) => (current.length ? current : ready.slice(0, 1)));
         setMarquee(ready);
       })
       .catch(() => undefined);
@@ -126,23 +130,38 @@ export default function StorefrontHomePage() {
   useEffect(() => {
     if (!catalog || catalog.showDevices || !categories.length) return;
     let active = true;
-    // The priciest showable product stands for each category in the opening.
+    // Each category is represented by its priciest in-stock product whose
+    // photo is sharp and on a clean white backdrop (so it cuts out well).
     void Promise.all(
-      categories.map((category) =>
-        storefrontService
-          .listProducts(slug, { categoryId: category.id, page: 1, sort: 'price_desc', limit: 12 })
-          .then((result) => result.items.find((product) => product.imageUrl && product.inStock) ?? null)
-          .catch(() => null),
-      ),
+      categories.map(async (category): Promise<HeroSlide | null> => {
+        try {
+          const result = await storefrontService.listProducts(slug, {
+            categoryId: category.id,
+            page: 1,
+            sort: 'price_desc',
+            limit: 12,
+          });
+          const candidates = result.items
+            .filter((product) => product.imageUrl && product.inStock)
+            .slice(0, HERO_CANDIDATES_PER_CATEGORY);
+          for (const product of candidates) {
+            const cutout = await prepareHeroCutout(product.imageUrl!);
+            if (cutout) return { product, cutout };
+          }
+        } catch {
+          // A category that fails just stays out of the opening.
+        }
+        return null;
+      }),
     ).then((picks) => {
       if (!active) return;
       const seen = new Set<string>();
-      const slides = picks.filter((product): product is StorefrontProduct => {
-        if (!product || seen.has(product.id)) return false;
-        seen.add(product.id);
+      const slides = picks.filter((slide): slide is HeroSlide => {
+        if (!slide || seen.has(slide.product.id)) return false;
+        seen.add(slide.product.id);
         return true;
       });
-      if (slides.length) setShowcase(slides);
+      setShowcase(slides.slice(0, HERO_MAX_SLIDES));
     });
     return () => {
       active = false;
@@ -209,7 +228,7 @@ export default function StorefrontHomePage() {
     <div className="pb-24">
       {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
       <>
-        <StoreHero slug={slug} catalog={catalog} products={showcase} />
+        <StoreHero slug={slug} catalog={catalog} slides={showcase} />
         <ProductMarquee slug={slug} products={marquee} />
       </>
       )}

@@ -9,7 +9,7 @@ import type { StorefrontCatalog, StorefrontProduct } from '@/services/storefront
 
 import { storeBrand, type StoreBrand } from './brand';
 import { buildPerks } from './perks';
-import { useCutout } from './use-cutout';
+import type { HeroCutout } from './use-cutout';
 import { Wordmark } from './wordmark';
 
 const LAYERS = 9;
@@ -77,20 +77,22 @@ function BrandTicker({ words }: { words: string[] }) {
 
 const SLIDE_MS = 5000;
 
-/** One product standing in the valley; its photo loses the white backdrop when it can. */
-function ValleySlide({ product, state }: { product: StorefrontProduct; state: 'active' | 'before' | 'after' }) {
-  const cutout = useCutout(product.imageUrl ?? null);
+export interface HeroSlide {
+  product: StorefrontProduct;
+  /** Photo already cut out of its white backdrop (see prepareHeroCutout). */
+  cutout: HeroCutout;
+}
+
+/** One product standing in the valley, in full color and without backdrop. */
+function ValleySlide({ slide, state }: { slide: HeroSlide; state: 'active' | 'before' | 'after' }) {
   return (
     <span className="valley-slide" data-state={state} aria-hidden={state !== 'active'}>
-      {cutout?.status === 'ready' && cutout.url ? (
-        // eslint-disable-next-line @next/next/no-img-element -- generated in the browser
-        <img src={cutout.url} alt={product.name} className="valley-product max-h-[300px] sm:max-h-[400px] lg:max-h-[500px]" />
-      ) : cutout && product.imageUrl ? (
-        <span className="store-tile valley-product block size-[280px] sm:size-[380px]">
-          {/* eslint-disable-next-line @next/next/no-img-element -- photo kept on a light panel */}
-          <img src={product.imageUrl} alt={product.name} className="size-full" />
-        </span>
-      ) : null}
+      {/* eslint-disable-next-line @next/next/no-img-element -- generated in the browser */}
+      <img
+        src={slide.cutout.url}
+        alt={slide.product.name}
+        className="valley-product max-h-[260px] max-w-[85vw] sm:max-h-[380px] lg:max-h-[460px]"
+      />
     </span>
   );
 }
@@ -99,18 +101,18 @@ function ValleySlide({ product, state }: { product: StorefrontProduct; state: 'a
 export function StoreHero({
   slug,
   catalog,
-  products,
+  slides,
 }: {
   slug: string;
   catalog: StorefrontCatalog;
-  products: StorefrontProduct[];
+  slides: HeroSlide[];
 }) {
   const perks = buildPerks(catalog.checkout);
   const [current, setCurrent] = useState(0);
   const [paused, setPaused] = useState(false);
-  const count = products.length;
+  const count = slides.length;
   const index = count ? current % count : 0;
-  const product = products[index] ?? null;
+  const product = slides[index]?.product ?? null;
   useEffect(() => {
     if (count < 2 || paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const timer = window.setTimeout(() => setCurrent((value) => (value + 1) % count), SLIDE_MS);
@@ -156,10 +158,10 @@ export function StoreHero({
             className={`group relative grid min-h-[300px] flex-1 items-end justify-items-center overflow-hidden ${brand ? 'mt-10 sm:mt-14' : '-mt-2 sm:-mt-8 lg:-mt-14'}`}
           >
             <span className="valley-glow" aria-hidden="true" />
-            {products.map((item, position) => (
+            {slides.map((slide, position) => (
               <ValleySlide
-                key={item.id}
-                product={item}
+                key={slide.product.id}
+                slide={slide}
                 state={position === index ? 'active' : position === (index + 1) % count ? 'after' : 'before'}
               />
             ))}
@@ -181,7 +183,7 @@ export function StoreHero({
             </Link>
             {count > 1 ? (
               <div className="mt-3 flex gap-1.5" role="tablist" aria-label="Productos destacados">
-                {products.map((item, position) => (
+                {slides.map(({ product: item }, position) => (
                   <button
                     key={item.id}
                     type="button"

@@ -21,7 +21,7 @@ const items: ChecklistItem[] = [
   { key: "warehouses", label: "Crear depósito", href: "/dashboard/warehouses" },
   { key: "categories", label: "Crear categorías", href: "/dashboard/product-categories" },
   { key: "products", label: "Crear primer producto", href: "/dashboard/products" },
-  { key: "stock", label: "Cargar stock", href: "/dashboard/stock" },
+  { key: "stock", label: "Cargar stock", href: "/dashboard/products" },
   { key: "clients", label: "Registrar primer cliente", href: "/dashboard/clients" },
   { key: "sales", label: "Registrar primera venta", href: "/dashboard/sales/new" },
   {

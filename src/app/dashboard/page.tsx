@@ -191,7 +191,7 @@ export default function DashboardPage() {
                 <Button variant="default" render={<Link href="/dashboard/clients" />}>
                   Nuevo cliente
                 </Button>
-                <Button variant="outline" render={<Link href="/dashboard/stock" />}>
+                <Button variant="outline" render={<Link href="/dashboard/products" />}>
                   Revisar inventario
                   {metrics.lowStock > 0 ? (
                     <span className="text-warning">({metrics.lowStock})</span>

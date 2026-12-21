@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   ArrowLeftRight,
   Banknote,
-  Boxes,
   Building2,
   ChartNoAxesCombined,
   Contact,
@@ -171,13 +170,6 @@ const navigation: NavigationItem[] = [
     href: "/dashboard/warehouses",
     icon: Warehouse,
     permission: "warehouses.read",
-    section: "Inventario",
-  },
-  {
-    label: "Stock",
-    href: "/dashboard/stock",
-    icon: Boxes,
-    permission: "stock.read",
     section: "Inventario",
   },
   {

@@ -58,6 +58,7 @@ import {
 } from '@/services/catalog/products.service';
 import {
   stockService,
+  type StockRow,
 } from '@/services/inventory/stock.service';
 import {
   warehousesService,
@@ -69,8 +70,29 @@ interface VariantDraftRow {
   id?: string;
   label: string;
   skuSuffix: string;
-  /** Initial stock for a variant created in this dialog. */
+  /** Desired stock of the variant in the selected warehouse. */
   stock: string;
+}
+
+/** Current quantities in one warehouse, keyed by variant id ('' = product level). */
+type StockBaseline = Record<string, number>;
+
+function buildBaseline(rows: StockRow[], warehouseId: string): StockBaseline {
+  const baseline: StockBaseline = {};
+  for (const row of rows) {
+    if (row.warehouse_id !== warehouseId) continue;
+    const key = row.variant_id ?? '';
+    baseline[key] = (baseline[key] ?? 0) + Number(row.quantity);
+  }
+  return baseline;
+}
+
+/**
+ * Variants carry their own stock unless the product already keeps a
+ * product-level balance in that warehouse (simple loads made before variants).
+ */
+function usesVariantStock(variantCount: number, baseline: StockBaseline) {
+  return variantCount > 0 && !((baseline[''] ?? 0) > 0);
 }
 
 /** Phone cases are loaded one row per model/color, each with its own stock. */
@@ -100,7 +122,7 @@ interface ProductForm {
   taxRate: string;
   tracksStock: boolean;
   isActive: boolean;
-  initialStock: string;
+  stockQuantity: string;
   warehouseId: string;
 }
 
@@ -118,7 +140,7 @@ const emptyForm: ProductForm = {
   taxRate: '21',
   tracksStock: true,
   isActive: true,
-  initialStock: '',
+  stockQuantity: '',
   warehouseId: '',
 };
 
@@ -141,6 +163,10 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
+  const [stockRows, setStockRows] = useState<StockRow[]>([]);
+  // In edit mode stock fields only show once the current balances are known,
+  // otherwise a save would compute adjustments against a wrong baseline.
+  const [stockReady, setStockReady] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -172,6 +198,26 @@ export default function ProductsPage() {
     (user?.permissions.includes('stock.adjust') ||
       user?.permissions.includes('stock.receive')) ??
     false;
+
+  const stockBaseline = buildBaseline(stockRows, form.warehouseId);
+
+  function defaultWarehouseId() {
+    return (warehouses.find((row) => row.is_main) ?? warehouses[0])?.id ?? '';
+  }
+
+  function prefillStock(rows: StockRow[], warehouseId: string) {
+    const baseline = buildBaseline(rows, warehouseId);
+    setForm((current) => ({
+      ...current,
+      warehouseId,
+      stockQuantity: String(baseline[''] ?? 0),
+    }));
+    setVariantDraft((current) =>
+      current.map((row) =>
+        row.id ? { ...row, stock: String(baseline[row.id] ?? 0) } : row,
+      ),
+    );
+  }
 
   async function load(nextPage = page) {
     setLoading(true);
@@ -214,11 +260,9 @@ export default function ProductsPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm({
-      ...emptyForm,
-      warehouseId:
-        (warehouses.find((row) => row.is_main) ?? warehouses[0])?.id ?? '',
-    });
+    setForm({ ...emptyForm, warehouseId: defaultWarehouseId() });
+    setStockRows([]);
+    setStockReady(true);
     setStagedImageFile(null);
     setVariantDraft([]);
     setOriginalVariants([]);
@@ -244,10 +288,22 @@ export default function ProductsPage() {
       taxRate: product.tax_rate,
       tracksStock: product.tracks_stock,
       isActive: product.is_active,
-      initialStock: '',
-      warehouseId:
-        (warehouses.find((row) => row.is_main) ?? warehouses[0])?.id ?? '',
+      stockQuantity: '',
+      warehouseId: defaultWarehouseId(),
     });
+    setStockRows([]);
+    setStockReady(false);
+    if (product.tracks_stock && canLoadStock) {
+      const warehouseId = defaultWarehouseId();
+      stockService
+        .list({ productId: product.id })
+        .then((rows) => {
+          setStockRows(rows);
+          prefillStock(rows, warehouseId);
+          setStockReady(true);
+        })
+        .catch(() => setStockReady(false));
+    }
     setStagedImageFile(null);
     setVariantDraft(
       product.product_variant.map((variant) => ({
@@ -330,16 +386,20 @@ export default function ProductsPage() {
       }
 
       let stockError: string | null = null;
-      if (input.tracksStock && canLoadStock && form.warehouseId) {
+      if (input.tracksStock && canLoadStock && stockReady && form.warehouseId) {
         try {
-          await loadInitialStock({
+          await syncStock({
             productId: product.id,
             warehouseId: form.warehouseId,
+            isNew: !editing,
+            baseline: stockBaseline,
+            perVariant: usesVariantStock(variantDraft.length, stockBaseline),
+            productQuantity: form.stockQuantity,
+            variantRows: variantDraft,
             createdVariants,
-            productLevelQuantity: editing ? 0 : Number(form.initialStock) || 0,
           });
         } catch (reason) {
-          stockError = `Producto guardado, pero no se pudo cargar el stock: ${errorMessage(reason)}`;
+          stockError = `Producto guardado, pero no se pudo actualizar el stock: ${errorMessage(reason)}`;
         }
       }
 
@@ -638,7 +698,13 @@ export default function ProductsPage() {
         showCosts={showCosts}
         form={form}
         categories={categories}
-        warehouses={canLoadStock ? warehouses : []}
+        warehouses={canLoadStock && stockReady ? warehouses : []}
+        stockBaseline={stockBaseline}
+        onWarehouseChange={(warehouseId) =>
+          editing
+            ? prefillStock(stockRows, warehouseId)
+            : setForm((current) => ({ ...current, warehouseId }))
+        }
         saving={saving}
         setForm={setForm}
         variantDraft={variantDraft}
@@ -725,6 +791,8 @@ function ProductDialog({
   form,
   categories,
   warehouses,
+  stockBaseline,
+  onWarehouseChange,
   saving,
   setForm,
   variantDraft,
@@ -742,6 +810,8 @@ function ProductDialog({
   form: ProductForm;
   categories: ProductCategory[];
   warehouses: Warehouse[];
+  stockBaseline: StockBaseline;
+  onWarehouseChange: (warehouseId: string) => void;
   saving: boolean;
   setForm: React.Dispatch<React.SetStateAction<ProductForm>>;
   variantDraft: VariantDraftRow[];
@@ -772,13 +842,10 @@ function ProductDialog({
     variantDraft.length > 0;
   const stockEnabled =
     form.productType === 'PRODUCT' && form.tracksStock && warehouses.length > 0;
-  const newVariantRows = variantDraft.filter(
-    (row) => !row.id && row.label.trim(),
-  );
-  // With variants the stock goes per variant; otherwise one product-level field.
-  const stockPerVariant = stockEnabled && showVariants;
-  const variantStockTotal = newVariantRows.reduce(
-    (sum, row) => sum + (Number(row.stock) || 0),
+  const stockPerVariant =
+    stockEnabled && usesVariantStock(variantDraft.length, stockBaseline);
+  const variantStockTotal = variantDraft.reduce(
+    (sum, row) => sum + (row.label.trim() ? Number(row.stock) || 0 : 0),
     0,
   );
 
@@ -1053,30 +1120,24 @@ function ProductDialog({
                         }
                       />
                       {stockPerVariant ? (
-                        row.id ? (
-                          <span className="text-center text-xs font-normal text-muted-foreground">
-                            —
-                          </span>
-                        ) : (
-                          <Input
-                            type="number"
-                            inputMode="numeric"
-                            min="0"
-                            step="1"
-                            placeholder="Stock"
-                            aria-label={`Stock de ${row.label || 'la variante'}`}
-                            value={row.stock}
-                            onChange={(event) =>
-                              setVariantDraft((current) =>
-                                current.map((value, valueIndex) =>
-                                  valueIndex === index
-                                    ? { ...value, stock: event.target.value }
-                                    : value,
-                                ),
-                              )
-                            }
-                          />
-                        )
+                        <Input
+                          type="number"
+                          inputMode="numeric"
+                          min="0"
+                          step="1"
+                          placeholder="Stock"
+                          aria-label={`Stock de ${row.label || 'la variante'}`}
+                          value={row.stock}
+                          onChange={(event) =>
+                            setVariantDraft((current) =>
+                              current.map((value, valueIndex) =>
+                                valueIndex === index
+                                  ? { ...value, stock: event.target.value }
+                                  : value,
+                              ),
+                            )
+                          }
+                        />
                       ) : null}
                       <Button
                         type="button"
@@ -1108,34 +1169,37 @@ function ProductDialog({
                   <Plus className="size-3.5" aria-hidden />
                   {caseCategory ? 'Agregar modelo' : 'Agregar variante'}
                 </Button>
-                {stockPerVariant && newVariantRows.length > 0 ? (
+                {stockPerVariant && variantDraft.length > 0 ? (
                   <p className="text-xs font-normal text-muted-foreground">
-                    Total a ingresar: {variantStockTotal} u.
+                    Stock total: {variantStockTotal} u.
                   </p>
                 ) : null}
               </div>
             ) : null}
-            {stockEnabled && !showVariants && !editing ? (
-              <Field label="Stock inicial">
+            {stockEnabled && !stockPerVariant ? (
+              <Field label={editing ? 'Stock' : 'Stock inicial'}>
                 <Input
                   type="number"
                   inputMode="decimal"
                   min="0"
                   step="any"
                   placeholder="0"
-                  value={form.initialStock}
-                  onChange={(event) => field('initialStock', event.target.value)}
+                  value={form.stockQuantity}
+                  onChange={(event) => field('stockQuantity', event.target.value)}
                 />
+                {editing && variantDraft.length > 0 ? (
+                  <p className="text-xs font-normal text-muted-foreground">
+                    Este producto lleva el stock sin separar por variante.
+                  </p>
+                ) : null}
               </Field>
             ) : null}
-            {stockEnabled &&
-            warehouses.length > 1 &&
-            (stockPerVariant ? newVariantRows.length > 0 : !editing) ? (
+            {stockEnabled && warehouses.length > 1 ? (
               <Field label="Depósito del stock">
                 <select
                   className={SELECT_CLASS}
                   value={form.warehouseId}
-                  onChange={(event) => field('warehouseId', event.target.value)}
+                  onChange={(event) => onWarehouseChange(event.target.value)}
                 >
                   {warehouses.map((warehouse) => (
                     <option key={warehouse.id} value={warehouse.id}>
@@ -1362,40 +1426,57 @@ async function saveVariants(
   return created;
 }
 
-/** Records the stock entered in the product dialog as INITIAL movements. */
-async function loadInitialStock({
+/**
+ * Turns the quantities typed in the product dialog into stock movements:
+ * only the difference against the balance seen when the dialog opened is
+ * recorded, so sales made in between are not overwritten.
+ */
+async function syncStock({
   productId,
   warehouseId,
+  isNew,
+  baseline,
+  perVariant,
+  productQuantity,
+  variantRows,
   createdVariants,
-  productLevelQuantity,
 }: {
   productId: string;
   warehouseId: string;
+  isNew: boolean;
+  baseline: StockBaseline;
+  perVariant: boolean;
+  productQuantity: string;
+  variantRows: VariantDraftRow[];
   createdVariants: Array<{ row: VariantDraftRow; id: string }>;
-  productLevelQuantity: number;
 }) {
-  const reason = 'Stock inicial al cargar el producto';
-  const variantLoads = createdVariants.filter(
-    ({ row }) => (Number(row.stock) || 0) > 0,
-  );
+  const createdIds = new Map(createdVariants.map(({ row, id }) => [row, id]));
+  const targets: Array<{ variantId?: string; desired: string }> = perVariant
+    ? variantRows
+        .filter((row) => row.label.trim())
+        .map((row) => ({
+          variantId: row.id ?? createdIds.get(row),
+          desired: row.stock,
+        }))
+        .filter((target) => Boolean(target.variantId))
+    : [{ desired: productQuantity }];
+
   // Sequential: each movement locks the same product stock rows.
-  for (const { row, id } of variantLoads) {
+  for (const target of targets) {
+    if (target.desired.trim() === '') continue;
+    const delta =
+      Number(target.desired) - (baseline[target.variantId ?? ''] ?? 0);
+    if (!Number.isFinite(delta) || delta === 0) continue;
     await stockService.adjust({
       productId,
-      variantId: id,
+      variantId: target.variantId,
       warehouseId,
-      movementType: 'INITIAL',
-      quantity: Number(row.stock),
-      reason,
-    });
-  }
-  if (variantLoads.length === 0 && productLevelQuantity > 0) {
-    await stockService.adjust({
-      productId,
-      warehouseId,
-      movementType: 'INITIAL',
-      quantity: productLevelQuantity,
-      reason,
+      movementType:
+        delta < 0 ? 'ADJUSTMENT_OUT' : isNew ? 'INITIAL' : 'ADJUSTMENT_IN',
+      quantity: Math.abs(delta),
+      reason: isNew
+        ? 'Stock inicial al cargar el producto'
+        : 'Ajuste desde la ficha del producto',
     });
   }
 }

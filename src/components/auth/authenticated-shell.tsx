@@ -60,11 +60,11 @@ function UsdChip({ user }: { user: AuthUser }) {
   const usd = useUsdRate(user.permissions.includes("apple.devices.read"));
   if (!usd?.blue) return null;
   const className =
-    "ring-gradient flex items-center gap-2 rounded-full px-3 py-1 transition hover:scale-[1.03]";
+    "ring-gradient flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 transition hover:scale-[1.03] sm:gap-2 sm:px-3";
   const content = (
     <>
       <span className="size-1.5 animate-pulse rounded-full bg-[#16a34a]" aria-hidden />
-      <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
+      <span className="hidden font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground sm:inline">
         Blue
       </span>
       <span className="font-mono text-[13px] font-bold tabular-nums text-foreground">

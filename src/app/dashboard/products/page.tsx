@@ -56,12 +56,26 @@ import {
   type Product,
   type ProductInput,
 } from '@/services/catalog/products.service';
+import {
+  stockService,
+} from '@/services/inventory/stock.service';
+import {
+  warehousesService,
+  type Warehouse,
+} from '@/services/inventory/warehouses.service';
 import { formatQuantity, unitLabel } from '@/lib/format';
 
 interface VariantDraftRow {
   id?: string;
   label: string;
   skuSuffix: string;
+  /** Initial stock for a variant created in this dialog. */
+  stock: string;
+}
+
+/** Phone cases are loaded one row per model/color, each with its own stock. */
+function isCaseCategory(category: ProductCategory | undefined) {
+  return Boolean(category && /funda/i.test(category.name));
 }
 
 const ATTRIBUTE_KIND_DEFAULTS: Record<ProductCategoryAttributeKind, string[]> = {
@@ -86,6 +100,8 @@ interface ProductForm {
   taxRate: string;
   tracksStock: boolean;
   isActive: boolean;
+  initialStock: string;
+  warehouseId: string;
 }
 
 const emptyForm: ProductForm = {
@@ -102,6 +118,8 @@ const emptyForm: ProductForm = {
   taxRate: '21',
   tracksStock: true,
   isActive: true,
+  initialStock: '',
+  warehouseId: '',
 };
 
 const SELECT_CLASS =
@@ -122,6 +140,7 @@ export default function ProductsPage() {
   const { user } = useAuthSession();
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<ProductCategory[]>([]);
+  const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -149,6 +168,10 @@ export default function ProductsPage() {
   const canUpdate = user?.permissions.includes('products.update') ?? false;
   const canDelete = user?.permissions.includes('products.delete') ?? false;
   const showCosts = canSeeCosts(user);
+  const canLoadStock =
+    (user?.permissions.includes('stock.adjust') ||
+      user?.permissions.includes('stock.receive')) ??
+    false;
 
   async function load(nextPage = page) {
     setLoading(true);
@@ -175,6 +198,14 @@ export default function ProductsPage() {
   }
 
   useEffect(() => {
+    // Warehouses only feed the initial-stock field; without access it hides.
+    warehousesService
+      .list()
+      .then((rows) => setWarehouses(rows.filter((row) => row.is_active)))
+      .catch(() => setWarehouses([]));
+  }, []);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => void load(1), 0);
     return () => window.clearTimeout(timer);
     // Filters are submitted explicitly to support barcode scanners.
@@ -183,7 +214,11 @@ export default function ProductsPage() {
 
   function openCreate() {
     setEditing(null);
-    setForm(emptyForm);
+    setForm({
+      ...emptyForm,
+      warehouseId:
+        (warehouses.find((row) => row.is_main) ?? warehouses[0])?.id ?? '',
+    });
     setStagedImageFile(null);
     setVariantDraft([]);
     setOriginalVariants([]);
@@ -209,6 +244,9 @@ export default function ProductsPage() {
       taxRate: product.tax_rate,
       tracksStock: product.tracks_stock,
       isActive: product.is_active,
+      initialStock: '',
+      warehouseId:
+        (warehouses.find((row) => row.is_main) ?? warehouses[0])?.id ?? '',
     });
     setStagedImageFile(null);
     setVariantDraft(
@@ -216,6 +254,7 @@ export default function ProductsPage() {
         id: variant.id,
         label: variant.label,
         skuSuffix: variant.sku_suffix ?? '',
+        stock: '',
       })),
     );
     setOriginalVariants(product.product_variant);
@@ -279,10 +318,29 @@ export default function ProductsPage() {
       }
 
       let variantError: string | null = null;
+      let createdVariants: Array<{ row: VariantDraftRow; id: string }> = [];
       try {
-        await saveVariants(product.id, originalVariants, variantDraft);
+        createdVariants = await saveVariants(
+          product.id,
+          originalVariants,
+          variantDraft,
+        );
       } catch (reason) {
         variantError = `Producto guardado, pero no se pudieron guardar las variantes: ${errorMessage(reason)}`;
+      }
+
+      let stockError: string | null = null;
+      if (input.tracksStock && canLoadStock && form.warehouseId) {
+        try {
+          await loadInitialStock({
+            productId: product.id,
+            warehouseId: form.warehouseId,
+            createdVariants,
+            productLevelQuantity: editing ? 0 : Number(form.initialStock) || 0,
+          });
+        } catch (reason) {
+          stockError = `Producto guardado, pero no se pudo cargar el stock: ${errorMessage(reason)}`;
+        }
       }
 
       setOpen(false);
@@ -291,8 +349,10 @@ export default function ProductsPage() {
       setVariantDraft([]);
       setOriginalVariants([]);
       await load(1);
-      if (imageError || variantError) {
-        setError([imageError, variantError].filter(Boolean).join(' '));
+      if (imageError || variantError || stockError) {
+        setError(
+          [imageError, variantError, stockError].filter(Boolean).join(' '),
+        );
       }
     } catch (reason) {
       setError(errorMessage(reason));
@@ -578,6 +638,7 @@ export default function ProductsPage() {
         showCosts={showCosts}
         form={form}
         categories={categories}
+        warehouses={canLoadStock ? warehouses : []}
         saving={saving}
         setForm={setForm}
         variantDraft={variantDraft}
@@ -663,6 +724,7 @@ function ProductDialog({
   showCosts,
   form,
   categories,
+  warehouses,
   saving,
   setForm,
   variantDraft,
@@ -679,6 +741,7 @@ function ProductDialog({
   showCosts: boolean;
   form: ProductForm;
   categories: ProductCategory[];
+  warehouses: Warehouse[];
   saving: boolean;
   setForm: React.Dispatch<React.SetStateAction<ProductForm>>;
   variantDraft: VariantDraftRow[];
@@ -702,20 +765,41 @@ function ProductDialog({
   const selectedCategory = categories.find(
     (category) => category.id === form.categoryId,
   );
+  const caseCategory = isCaseCategory(selectedCategory);
   const showVariants =
     (selectedCategory && selectedCategory.attribute_kind !== 'NONE') ||
+    caseCategory ||
     variantDraft.length > 0;
+  const stockEnabled =
+    form.productType === 'PRODUCT' && form.tracksStock && warehouses.length > 0;
+  const newVariantRows = variantDraft.filter(
+    (row) => !row.id && row.label.trim(),
+  );
+  // With variants the stock goes per variant; otherwise one product-level field.
+  const stockPerVariant = stockEnabled && showVariants;
+  const variantStockTotal = newVariantRows.reduce(
+    (sum, row) => sum + (Number(row.stock) || 0),
+    0,
+  );
 
   function changeCategory(categoryId: string) {
     field('categoryId', categoryId);
     const category = categories.find((item) => item.id === categoryId);
-    if (!category || category.attribute_kind === 'NONE') return;
+    if (!category) return;
+    if (category.attribute_kind === 'NONE') {
+      if (isCaseCategory(category)) {
+        setVariantDraft((current) =>
+          current.length > 0 ? current : [{ label: '', skuSuffix: '', stock: '' }],
+        );
+      }
+      return;
+    }
     setVariantDraft((current) => {
       if (current.length > 0) return current;
       const options = category.product_category_attribute_option.length
         ? category.product_category_attribute_option.map((option) => option.label)
         : ATTRIBUTE_KIND_DEFAULTS[category.attribute_kind];
-      return options.map((label) => ({ label, skuSuffix: '' }));
+      return options.map((label) => ({ label, skuSuffix: '', stock: '' }));
     });
   }
 
@@ -918,20 +1002,30 @@ function ProductDialog({
                 className="space-y-1.5 text-sm font-medium sm:col-span-2"
                 data-tour="product-variant-editor"
               >
-                <span>Variantes</span>
+                <span>{caseCategory ? 'Modelos y stock' : 'Variantes'}</span>
                 <span className="block text-xs font-normal text-muted-foreground">
-                  {selectedCategory && selectedCategory.attribute_kind !== 'NONE'
-                    ? `Talles, ml o litros según la categoría "${selectedCategory.name}". El comprador va a ver cuál está disponible.`
-                    : 'El comprador va a ver cuál variante está disponible.'}
+                  {caseCategory
+                    ? 'Una fila por modelo o color de funda, con las unidades que entran de cada una.'
+                    : selectedCategory && selectedCategory.attribute_kind !== 'NONE'
+                      ? `Talles, ml o litros según la categoría "${selectedCategory.name}". El comprador va a ver cuál está disponible.`
+                      : 'El comprador va a ver cuál variante está disponible.'}
                 </span>
                 <div className="space-y-2">
                   {variantDraft.map((row, index) => (
                     <div
                       key={index}
-                      className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2"
+                      className={
+                        stockPerVariant
+                          ? 'grid grid-cols-[minmax(0,1fr)_minmax(0,0.7fr)_5rem_auto] items-center gap-2'
+                          : 'grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-2'
+                      }
                     >
                       <Input
-                        placeholder="Etiqueta (ej. M, 500ml)"
+                        placeholder={
+                          caseCategory
+                            ? 'Modelo / color (ej. iPhone 15 negra)'
+                            : 'Etiqueta (ej. M, 500ml)'
+                        }
                         maxLength={50}
                         value={row.label}
                         onChange={(event) =>
@@ -958,6 +1052,32 @@ function ProductDialog({
                           )
                         }
                       />
+                      {stockPerVariant ? (
+                        row.id ? (
+                          <span className="text-center text-xs font-normal text-muted-foreground">
+                            —
+                          </span>
+                        ) : (
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min="0"
+                            step="1"
+                            placeholder="Stock"
+                            aria-label={`Stock de ${row.label || 'la variante'}`}
+                            value={row.stock}
+                            onChange={(event) =>
+                              setVariantDraft((current) =>
+                                current.map((value, valueIndex) =>
+                                  valueIndex === index
+                                    ? { ...value, stock: event.target.value }
+                                    : value,
+                                ),
+                              )
+                            }
+                          />
+                        )
+                      ) : null}
                       <Button
                         type="button"
                         size="icon"
@@ -981,14 +1101,49 @@ function ProductDialog({
                   onClick={() =>
                     setVariantDraft((current) => [
                       ...current,
-                      { label: '', skuSuffix: '' },
+                      { label: '', skuSuffix: '', stock: '' },
                     ])
                   }
                 >
                   <Plus className="size-3.5" aria-hidden />
-                  Agregar variante
+                  {caseCategory ? 'Agregar modelo' : 'Agregar variante'}
                 </Button>
+                {stockPerVariant && newVariantRows.length > 0 ? (
+                  <p className="text-xs font-normal text-muted-foreground">
+                    Total a ingresar: {variantStockTotal} u.
+                  </p>
+                ) : null}
               </div>
+            ) : null}
+            {stockEnabled && !showVariants && !editing ? (
+              <Field label="Stock inicial">
+                <Input
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  placeholder="0"
+                  value={form.initialStock}
+                  onChange={(event) => field('initialStock', event.target.value)}
+                />
+              </Field>
+            ) : null}
+            {stockEnabled &&
+            warehouses.length > 1 &&
+            (stockPerVariant ? newVariantRows.length > 0 : !editing) ? (
+              <Field label="Depósito del stock">
+                <select
+                  className={SELECT_CLASS}
+                  value={form.warehouseId}
+                  onChange={(event) => field('warehouseId', event.target.value)}
+                >
+                  {warehouses.map((warehouse) => (
+                    <option key={warehouse.id} value={warehouse.id}>
+                      {warehouse.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
             ) : null}
             <label className="flex items-center gap-2 text-sm font-medium">
               <input
@@ -1184,11 +1339,14 @@ async function saveVariants(
     );
   });
 
-  await Promise.all([
-    ...toCreate.map((row) =>
-      productsService.createVariant(productId, {
-        label: row.label.trim(),
-        skuSuffix: row.skuSuffix.trim() || undefined,
+  const [created] = await Promise.all([
+    Promise.all(
+      toCreate.map(async (row) => {
+        const variant = await productsService.createVariant(productId, {
+          label: row.label.trim(),
+          skuSuffix: row.skuSuffix.trim() || undefined,
+        });
+        return { row, id: variant.id };
       }),
     ),
     ...toUpdate.map((row) =>
@@ -1201,6 +1359,45 @@ async function saveVariants(
       productsService.removeVariant(productId, variant.id),
     ),
   ]);
+  return created;
+}
+
+/** Records the stock entered in the product dialog as INITIAL movements. */
+async function loadInitialStock({
+  productId,
+  warehouseId,
+  createdVariants,
+  productLevelQuantity,
+}: {
+  productId: string;
+  warehouseId: string;
+  createdVariants: Array<{ row: VariantDraftRow; id: string }>;
+  productLevelQuantity: number;
+}) {
+  const reason = 'Stock inicial al cargar el producto';
+  const variantLoads = createdVariants.filter(
+    ({ row }) => (Number(row.stock) || 0) > 0,
+  );
+  // Sequential: each movement locks the same product stock rows.
+  for (const { row, id } of variantLoads) {
+    await stockService.adjust({
+      productId,
+      variantId: id,
+      warehouseId,
+      movementType: 'INITIAL',
+      quantity: Number(row.stock),
+      reason,
+    });
+  }
+  if (variantLoads.length === 0 && productLevelQuantity > 0) {
+    await stockService.adjust({
+      productId,
+      warehouseId,
+      movementType: 'INITIAL',
+      quantity: productLevelQuantity,
+      reason,
+    });
+  }
 }
 
 function errorMessage(reason: unknown) {

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, type CSSProperties, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import Link from 'next/link';
 import { ArrowDown, ArrowRight } from 'lucide-react';
 
@@ -75,18 +75,47 @@ function BrandTicker({ words }: { words: string[] }) {
   );
 }
 
-/** Store opening: the name at full width and one real product standing in the valley. */
+const SLIDE_MS = 5000;
+
+/** One product standing in the valley; its photo loses the white backdrop when it can. */
+function ValleySlide({ product, state }: { product: StorefrontProduct; state: 'active' | 'before' | 'after' }) {
+  const cutout = useCutout(product.imageUrl ?? null);
+  return (
+    <span className="valley-slide" data-state={state} aria-hidden={state !== 'active'}>
+      {cutout?.status === 'ready' && cutout.url ? (
+        // eslint-disable-next-line @next/next/no-img-element -- generated in the browser
+        <img src={cutout.url} alt={product.name} className="valley-product max-h-[300px] sm:max-h-[400px] lg:max-h-[500px]" />
+      ) : cutout && product.imageUrl ? (
+        <span className="store-tile valley-product block size-[280px] sm:size-[380px]">
+          {/* eslint-disable-next-line @next/next/no-img-element -- photo kept on a light panel */}
+          <img src={product.imageUrl} alt={product.name} className="size-full" />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+/** Store opening: the name at full width and the best product of each category taking turns in the valley. */
 export function StoreHero({
   slug,
   catalog,
-  product,
+  products,
 }: {
   slug: string;
   catalog: StorefrontCatalog;
-  product: StorefrontProduct | null;
+  products: StorefrontProduct[];
 }) {
   const perks = buildPerks(catalog.checkout);
-  const cutout = useCutout(product?.imageUrl ?? null);
+  const [current, setCurrent] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const count = products.length;
+  const index = count ? current % count : 0;
+  const product = products[index] ?? null;
+  useEffect(() => {
+    if (count < 2 || paused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const timer = window.setTimeout(() => setCurrent((value) => (value + 1) % count), SLIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [count, current, paused]);
   const brand = storeBrand(slug);
   const sceneRef = useRef<HTMLElement>(null);
   const followPointer = (event: PointerEvent<HTMLElement>) => {
@@ -122,18 +151,18 @@ export function StoreHero({
           <Link
             href={`/c/${slug}/producto/${product.id}`}
             aria-label={product.name}
-            className={`group relative flex min-h-[300px] flex-1 items-end justify-center ${brand ? 'mt-10 sm:mt-14' : '-mt-2 sm:-mt-8 lg:-mt-14'}`}
+            onPointerEnter={() => setPaused(true)}
+            onPointerLeave={() => setPaused(false)}
+            className={`group relative grid min-h-[300px] flex-1 items-end justify-items-center overflow-hidden ${brand ? 'mt-10 sm:mt-14' : '-mt-2 sm:-mt-8 lg:-mt-14'}`}
           >
             <span className="valley-glow" aria-hidden="true" />
-            {cutout?.status === 'ready' && cutout.url ? (
-              // eslint-disable-next-line @next/next/no-img-element -- generated in the browser
-              <img src={cutout.url} alt={product.name} className="valley-product max-h-[300px] sm:max-h-[400px] lg:max-h-[500px]" />
-            ) : cutout && product.imageUrl ? (
-              <span className="store-tile valley-product block size-[280px] sm:size-[380px]">
-                {/* eslint-disable-next-line @next/next/no-img-element -- photo kept on a light panel */}
-                <img src={product.imageUrl} alt={product.name} className="size-full" />
-              </span>
-            ) : null}
+            {products.map((item, position) => (
+              <ValleySlide
+                key={item.id}
+                product={item}
+                state={position === index ? 'active' : position === (index + 1) % count ? 'after' : 'before'}
+              />
+            ))}
           </Link>
         ) : (
           <div className="flex-1" />
@@ -141,13 +170,31 @@ export function StoreHero({
 
         <div className="mt-6 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
           {product ? (
-            <Link href={`/c/${slug}/producto/${product.id}`} className="group max-w-sm">
+            <div className="max-w-sm">
+            <Link key={product.id} href={`/c/${slug}/producto/${product.id}`} className="valley-caption group block">
+              {product.category ? <span className="block text-xs tracking-[0.18em] text-muted-foreground uppercase">{product.category.name}</span> : null}
               <span className="block text-lg leading-snug font-medium">{product.name}</span>
               <span className="mt-1 inline-flex items-center gap-2 text-muted-foreground tabular-nums">
                 {product.price ? formatMoney(product.price) : 'Ver producto'}
                 <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
               </span>
             </Link>
+            {count > 1 ? (
+              <div className="mt-3 flex gap-1.5" role="tablist" aria-label="Productos destacados">
+                {products.map((item, position) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={position === index}
+                    aria-label={item.category?.name ?? item.name}
+                    onClick={() => setCurrent(position)}
+                    className={`h-1.5 rounded-full bg-current transition-all ${position === index ? 'w-6 opacity-90' : 'w-1.5 opacity-30 hover:opacity-60'}`}
+                  />
+                ))}
+              </div>
+            ) : null}
+            </div>
           ) : (
             <span />
           )}

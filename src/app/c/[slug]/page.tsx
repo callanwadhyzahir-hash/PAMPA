@@ -64,8 +64,8 @@ export default function StorefrontHomePage() {
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
-  // Top in-stock product with photo; independent of the buyer's filters.
-  const [showcase, setShowcase] = useState<StorefrontProduct | null>(null);
+  // Best in-stock product with photo of each category; independent of the buyer's filters.
+  const [showcase, setShowcase] = useState<StorefrontProduct[]>([]);
   const [marquee, setMarquee] = useState<StorefrontProduct[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -114,7 +114,7 @@ export default function StorefrontHomePage() {
       .then((result) => {
         if (!active) return;
         const ready = result.items.filter((product) => product.imageUrl && product.inStock);
-        setShowcase(ready[0] ?? null);
+        setShowcase((current) => (current.length ? current : ready.slice(0, 1)));
         setMarquee(ready);
       })
       .catch(() => undefined);
@@ -122,6 +122,32 @@ export default function StorefrontHomePage() {
       active = false;
     };
   }, [catalog, slug]);
+
+  useEffect(() => {
+    if (!catalog || catalog.showDevices || !categories.length) return;
+    let active = true;
+    // The priciest showable product stands for each category in the opening.
+    void Promise.all(
+      categories.map((category) =>
+        storefrontService
+          .listProducts(slug, { categoryId: category.id, page: 1, sort: 'price_desc', limit: 12 })
+          .then((result) => result.items.find((product) => product.imageUrl && product.inStock) ?? null)
+          .catch(() => null),
+      ),
+    ).then((picks) => {
+      if (!active) return;
+      const seen = new Set<string>();
+      const slides = picks.filter((product): product is StorefrontProduct => {
+        if (!product || seen.has(product.id)) return false;
+        seen.add(product.id);
+        return true;
+      });
+      if (slides.length) setShowcase(slides);
+    });
+    return () => {
+      active = false;
+    };
+  }, [catalog, categories, slug]);
 
   async function loadMore() {
     const next = page + 1;
@@ -183,7 +209,7 @@ export default function StorefrontHomePage() {
     <div className="pb-24">
       {apple ? <AppleStoreHome slug={slug} catalog={catalog} devices={devices} hasAccessories={total > 0} /> : (
       <>
-        <StoreHero slug={slug} catalog={catalog} product={showcase} />
+        <StoreHero slug={slug} catalog={catalog} products={showcase} />
         <ProductMarquee slug={slug} products={marquee} />
       </>
       )}

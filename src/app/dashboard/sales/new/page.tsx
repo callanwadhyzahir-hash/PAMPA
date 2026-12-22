@@ -7,13 +7,22 @@ import { Banknote, Camera, CheckCircle2, Minus, Plus, Trash2 } from 'lucide-reac
 
 import { BarcodeCameraDialog } from '@/components/barcode';
 import { LoadingState, ProductImage, ProductPickerRow } from '@/components/pampa-ui';
+import { RecentSales } from '@/components/sales/recent-sales';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
 import { formatQuantity } from '@/lib/format';
-import { addProductToDraft, type DraftItem } from '@/lib/sales/draft-items';
+import {
+  addProductToDraft,
+  draftTotals,
+  draftUnitPrice,
+  priceDifferencePercent,
+  withDiscount,
+  withUnitPrice,
+  type DraftItem,
+} from '@/lib/sales/draft-items';
 import { ApiError } from '@/services/api';
 import { branchesService } from '@/services/administration/branches.service';
 import type { BranchDetail } from '@/services/administration/types';
@@ -21,7 +30,11 @@ import {
   clientsService,
   type Client,
 } from '@/services/commercial/clients.service';
-import { paymentsService, salesService } from '@/services/commercial/sales.service';
+import {
+  paymentsService,
+  salesService,
+  type Sale,
+} from '@/services/commercial/sales.service';
 import {
   productsService,
   type Product,
@@ -50,6 +63,9 @@ export default function NewSalePage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [paymentMethod, setPaymentMethod] = useState('CASH');
+  const [creditSurcharge, setCreditSurcharge] = useState(DEFAULT_CREDIT_SURCHARGE);
+  // Bumped after each sale so the recent sales list reloads.
+  const [salesVersion, setSalesVersion] = useState(0);
   const [done, setDone] = useState<{
     id: string;
     number: string;
@@ -59,6 +75,15 @@ export default function NewSalePage() {
   } | null>(null);
   const { user } = useAuthSession();
   const canCollect = user?.permissions.includes('payments.create') ?? false;
+
+  useEffect(() => {
+    // The percentage last used on this device is kept for the next sales.
+    const timer = window.setTimeout(() => {
+      const saved = window.localStorage.getItem(CREDIT_SURCHARGE_KEY);
+      if (saved !== null) setCreditSurcharge(saved);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -116,20 +141,29 @@ export default function NewSalePage() {
       .slice(0, 20);
   }, [productSearch, products]);
 
-  const totals = useMemo(() => {
-    let net = 0;
-    let tax = 0;
-    for (const item of items) {
-      const product = products.find((row) => row.id === item.productId);
-      if (!product) continue;
-      const quantity = Number(item.quantity) || 0;
-      const discount = Math.min(Math.max(Number(item.discountPercent) || 0, 0), 100);
-      const lineNet = Number(product.sale_price) * quantity * (1 - discount / 100);
-      net += lineNet;
-      tax += lineNet * (Number(product.tax_rate) / 100);
-    }
-    return { net, tax, total: net + tax };
-  }, [items, products]);
+  const surchargePercent =
+    canCollect && paymentMethod === 'CREDIT_CARD'
+      ? Math.min(Math.max(Number(creditSurcharge) || 0, 0), 100)
+      : 0;
+  const totals = useMemo(
+    () =>
+      draftTotals(
+        items.flatMap((item) => {
+          const product = products.find((row) => row.id === item.productId);
+          return product
+            ? [
+                {
+                  item,
+                  listPrice: Number(product.sale_price),
+                  taxRate: Number(product.tax_rate),
+                },
+              ]
+            : [];
+        }),
+        surchargePercent,
+      ),
+    [items, products, surchargePercent],
+  );
 
   function addProduct(product: Product) {
     setItems((current) => addProductToDraft(current, product.id));
@@ -169,6 +203,13 @@ export default function NewSalePage() {
       return product && product.product_variant.length > 0 && !item.variantId;
     });
     if (missingVariant) return 'Elegí una variante para cada producto que la tenga.';
+    if (
+      items.some(
+        (item) => item.unitPrice !== undefined && !(Number(item.unitPrice) > 0),
+      )
+    ) {
+      return 'El precio de cada producto tiene que ser mayor que cero.';
+    }
     if (!branchId || !warehouseId) return 'Elegí sucursal y depósito.';
     return null;
   }
@@ -179,13 +220,57 @@ export default function NewSalePage() {
       warehouseId,
       clientId: clientId || undefined,
       notes: notes || undefined,
+      ...(surchargePercent > 0 ? { surchargePercent } : {}),
       items: items.map((item) => ({
         productId: item.productId,
         variantId: item.variantId,
         quantity: Number(item.quantity),
-        discountPercent: Number(item.discountPercent),
+        ...(item.unitPrice !== undefined
+          ? { unitPrice: Number(item.unitPrice) }
+          : { discountPercent: Number(item.discountPercent) }),
       })),
     });
+  }
+
+  /** Fetches the products of a sale being undone, to ring it up again. */
+  async function prepareCorrection(sale: Sale) {
+    const lines = sale.sale_item.filter(
+      (item) => !item.product_code.startsWith('PAMPA-'),
+    );
+    const missing = [...new Set(lines.map((item) => item.product_id))].filter(
+      (id) => !products.some((product) => product.id === id),
+    );
+    const fetched = await Promise.all(
+      missing.map((id) => productsService.get(id)),
+    );
+    return () => {
+      setProducts((current) => [
+        ...current,
+        ...fetched.filter((product) => !current.some((row) => row.id === product.id)),
+      ]);
+      setItems(
+        lines.map((item) => ({
+          productId: item.product_id,
+          ...(item.variant_id ? { variantId: item.variant_id } : {}),
+          quantity: String(Number(item.quantity)),
+          discountPercent: String(Number(item.discount_percent)),
+          ...(item.manual_price
+            ? {
+                unitPrice: String(
+                  Number(
+                    (Number(item.subtotal) / Number(item.quantity)).toFixed(2),
+                  ),
+                ),
+              }
+            : {}),
+        })),
+      );
+      setBranchId(sale.branch_id);
+      setWarehouseId(sale.warehouse_id);
+      setClientId(sale.client_id ?? '');
+      setDone(null);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
   }
 
   function resetForNextSale() {
@@ -193,6 +278,8 @@ export default function NewSalePage() {
     setNotes('');
     setClientId('');
     setProductSearch('');
+    // Back to cash: the next customer must not inherit the card surcharge.
+    setPaymentMethod('CASH');
     productSearchRef.current?.focus();
   }
 
@@ -251,6 +338,7 @@ export default function NewSalePage() {
       }
     } finally {
       setSaving(false);
+      setSalesVersion((version) => version + 1);
     }
   }
 
@@ -262,7 +350,7 @@ export default function NewSalePage() {
   const warehouseName = warehouses.find((row) => row.id === warehouseId)?.name;
 
   return (
-    <main className="mx-auto w-full max-w-5xl space-y-5 p-5 pb-32 sm:p-8 sm:pb-32">
+    <main className="mx-auto w-full max-w-5xl space-y-5 p-5 sm:p-8">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Nueva venta</h1>
@@ -393,12 +481,15 @@ export default function NewSalePage() {
                     current.map((row) => (row === item ? { ...row, ...patch } : row)),
                   );
                 const quantity = Number(item.quantity) || 0;
+                const listPrice = Number(product.sale_price);
+                const unitPrice = draftUnitPrice(item, listPrice);
+                const difference = priceDifferencePercent(unitPrice, listPrice);
                 return (
                   <div
                     key={`${item.productId}:${item.variantId ?? ''}`}
-                    className="grid items-end gap-3 rounded-xl border p-3 sm:grid-cols-[1fr_auto_100px_auto]"
+                    className="grid grid-cols-2 items-end gap-3 rounded-xl border p-3 md:grid-cols-[1fr_auto_120px_90px_auto]"
                   >
-                    <div className="flex items-center gap-2">
+                    <div className="col-span-2 flex items-center gap-2 md:col-span-1">
                       <ProductImage
                         src={product.image_url}
                         alt={product.name}
@@ -407,7 +498,23 @@ export default function NewSalePage() {
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{product.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          {product.code} · {currency(product.sale_price)}
+                          {product.code} ·{' '}
+                          {difference === 0 ? (
+                            currency(product.sale_price)
+                          ) : (
+                            <>
+                              <s>{currency(product.sale_price)}</s>{' '}
+                              <span
+                                className={`font-semibold ${difference > 0 ? 'text-success' : 'text-foreground'}`}
+                              >
+                                {currency(String(unitPrice))} (
+                                {difference > 0
+                                  ? `${percent(difference)} de descuento`
+                                  : `${percent(-difference)} más`}
+                                )
+                              </span>
+                            </>
+                          )}
                         </p>
                         {product.product_variant.length > 0 ? (
                           <select
@@ -460,6 +567,19 @@ export default function NewSalePage() {
                         </Button>
                       </div>
                     </Field>
+                    <Field label="Precio">
+                      <Input
+                        type="number"
+                        inputMode="decimal"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        value={item.unitPrice ?? String(unitPrice)}
+                        onChange={(event) =>
+                          update(withUnitPrice(item, event.target.value, listPrice))
+                        }
+                      />
+                    </Field>
                     <Field label="Desc. %">
                       <Input
                         type="number"
@@ -467,7 +587,7 @@ export default function NewSalePage() {
                         max="100"
                         step="0.01"
                         value={item.discountPercent}
-                        onChange={(event) => update({ discountPercent: event.target.value })}
+                        onChange={(event) => update(withDiscount(item, event.target.value))}
                       />
                     </Field>
                     <Button
@@ -537,16 +657,24 @@ export default function NewSalePage() {
             ) : null}
           </CardContent>
         </Card>
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 backdrop-blur lg:left-64">
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+        {/* Sticky, not fixed: the form's entrance animation traps fixed children. */}
+        <div className="sticky bottom-2 z-20 rounded-2xl border border-border bg-background/95 shadow-md backdrop-blur">
+          <div className="flex w-full flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between sm:px-5">
             <div className="flex items-baseline gap-3">
               <span className="text-sm text-muted-foreground">Total</span>
               <span className="text-2xl font-semibold tabular-nums">
                 {currency(String(totals.total))}
               </span>
-              {totals.tax > 0 ? (
+              {totals.tax > 0 || totals.surcharge > 0 ? (
                 <span className="text-xs text-muted-foreground">
-                  IVA {currency(String(totals.tax))}
+                  {[
+                    totals.tax > 0 ? `IVA ${currency(String(totals.tax))}` : null,
+                    totals.surcharge > 0
+                      ? `Recargo ${currency(String(totals.surcharge))}`
+                      : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
                 </span>
               ) : null}
             </div>
@@ -571,6 +699,27 @@ export default function NewSalePage() {
                   ))}
                 </div>
               ) : null}
+              {canCollect && paymentMethod === 'CREDIT_CARD' ? (
+                <label className="flex items-center gap-1.5 text-xs font-medium">
+                  Recargo %
+                  <Input
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    className="h-8 w-20"
+                    value={creditSurcharge}
+                    onChange={(event) => {
+                      setCreditSurcharge(event.target.value);
+                      window.localStorage.setItem(
+                        CREDIT_SURCHARGE_KEY,
+                        event.target.value,
+                      );
+                    }}
+                  />
+                </label>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -592,9 +741,18 @@ export default function NewSalePage() {
           </div>
         </div>
       </form>
+      <RecentSales
+        refreshKey={salesVersion}
+        paymentMethods={PAYMENT_METHODS}
+        cartEmpty={items.length === 0}
+        prepareCorrection={prepareCorrection}
+      />
     </main>
   );
 }
+
+const DEFAULT_CREDIT_SURCHARGE = '15';
+const CREDIT_SURCHARGE_KEY = 'pampa.pos.creditSurcharge';
 
 const PAYMENT_METHODS = [
   { value: 'CASH', label: 'Efectivo' },
@@ -655,6 +813,10 @@ function Field({
       {children}
     </label>
   );
+}
+
+function percent(value: number) {
+  return `${value.toLocaleString('es-AR', { maximumFractionDigits: 2 })}%`;
 }
 
 function currency(value: string) {

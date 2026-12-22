@@ -3,6 +3,68 @@ export interface DraftItem {
   variantId?: string;
   quantity: string;
   discountPercent: string;
+  /** Unit price typed by hand; when set, the discount is derived from it. */
+  unitPrice?: string;
+}
+
+const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+/** Unit price the line is charged at, before tax. */
+export function draftUnitPrice(item: DraftItem, listPrice: number): number {
+  if (item.unitPrice !== undefined) return Number(item.unitPrice) || 0;
+  const discount = Math.min(Math.max(Number(item.discountPercent) || 0, 0), 100);
+  return round(listPrice * (1 - discount / 100));
+}
+
+/** Difference with the list price in %: positive is a discount. */
+export function priceDifferencePercent(price: number, listPrice: number): number {
+  return listPrice > 0 ? round(((listPrice - price) / listPrice) * 100) : 0;
+}
+
+/** Sets the price by hand and shows the discount it means. */
+export function withUnitPrice(
+  item: DraftItem,
+  unitPrice: string,
+  listPrice: number,
+): DraftItem {
+  const difference = priceDifferencePercent(Number(unitPrice) || 0, listPrice);
+  return {
+    ...item,
+    unitPrice,
+    discountPercent: unitPrice === '' ? '0' : String(Math.max(0, difference)),
+  };
+}
+
+/** Sets the discount, dropping any price typed by hand. */
+export function withDiscount(item: DraftItem, discountPercent: string): DraftItem {
+  return { ...item, unitPrice: undefined, discountPercent };
+}
+
+/** Net, tax, card surcharge and total, rounded line by line like the API. */
+export function draftTotals(
+  lines: Array<{ item: DraftItem; listPrice: number; taxRate: number }>,
+  surchargePercent = 0,
+) {
+  let net = 0;
+  let tax = 0;
+  for (const { item, listPrice, taxRate } of lines) {
+    const quantity = Number(item.quantity) || 0;
+    const discount = Math.min(Math.max(Number(item.discountPercent) || 0, 0), 100);
+    const gross = round(listPrice * quantity);
+    const lineNet =
+      item.unitPrice !== undefined
+        ? round(draftUnitPrice(item, listPrice) * quantity)
+        : round(gross - round((gross * discount) / 100));
+    net += lineNet;
+    tax += round((lineNet * taxRate) / 100);
+  }
+  const surcharge = round((round(net + tax) * surchargePercent) / 100);
+  return {
+    net: round(net),
+    tax: round(tax),
+    surcharge,
+    total: round(net + tax + surcharge),
+  };
 }
 
 /**

@@ -1,9 +1,11 @@
 import {
   Body,
   Controller,
+  DefaultValuePipe,
   Get,
   Optional,
   Param,
+  ParseIntPipe,
   ParseUUIDPipe,
   Post,
   Query,
@@ -35,8 +37,14 @@ export class SalesController {
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
     @Query('clientId') clientId?: string,
+    @Query('limit', new DefaultValuePipe(200), ParseIntPipe) limit = 200,
   ) {
-    return this.service.findAll(context, { status, branchId, clientId });
+    return this.service.findAll(context, {
+      status,
+      branchId,
+      clientId,
+      limit: Math.min(Math.max(limit, 1), 200),
+    });
   }
 
   @Get(':id')

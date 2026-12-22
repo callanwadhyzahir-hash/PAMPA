@@ -215,14 +215,8 @@ export class StorefrontRepository {
             quantity: item.quantity,
             unit_price: item.unitPrice,
             subtotal: item.subtotal,
-            product: {
-              connect: {
-                id_company_id: {
-                  id: item.productId,
-                  company_id: data.companyId,
-                },
-              },
-            },
+            // Raw ids on purpose: Prisma refuses mixing them with `connect`.
+            product_id: item.productId,
           })),
         },
       },

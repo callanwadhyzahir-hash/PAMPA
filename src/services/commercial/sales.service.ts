@@ -32,6 +32,8 @@ export interface SaleItem {
   unit_price: string;
   tax_rate: string;
   discount_percent: string;
+  /** Price agreed by hand at the point of sale. */
+  manual_price?: boolean;
   subtotal: string;
   total: string;
   product: { tracks_stock: boolean; unit: string };
@@ -124,8 +126,9 @@ export interface Sale {
 }
 
 export const salesService = {
-  async list() {
-    return (await apiFetch<ApiEnvelope<Sale[]>>('/sales')).data;
+  async list(filters?: { limit?: number }) {
+    const suffix = filters?.limit ? `?limit=${filters.limit}` : '';
+    return (await apiFetch<ApiEnvelope<Sale[]>>(`/sales${suffix}`)).data;
   },
   async get(id: string) {
     return (await apiFetch<ApiEnvelope<Sale>>(`/sales/${id}`)).data;
@@ -135,6 +138,8 @@ export const salesService = {
     warehouseId: string;
     clientId?: string;
     notes?: string;
+    /** Card surcharge over the total, added as its own line. */
+    surchargePercent?: number;
     items: Array<{
       productId?: string;
       deviceId?: string;
@@ -143,6 +148,8 @@ export const salesService = {
       variantId?: string;
       quantity?: number;
       discountPercent?: number;
+      /** Unit price agreed by hand; takes precedence over the discount. */
+      unitPrice?: number;
     }>;
   }) {
     return (

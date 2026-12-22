@@ -755,6 +755,8 @@ model sale_item {
   device        device? @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_device_company")
   /// Device lines only: warranty days chosen at the point of sale (NULL = default).
   warranty_days Int?
+  /// Price agreed by hand at the point of sale; confirming keeps it.
+  manual_price  Boolean @default(false)
 
   @@unique([sale_id, line_number], map: "uq_sale_item_line")
   @@index([product_id], map: "idx_sale_item_product")

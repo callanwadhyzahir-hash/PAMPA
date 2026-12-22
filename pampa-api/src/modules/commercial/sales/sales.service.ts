@@ -41,6 +41,8 @@ export type SaleLineInput = SaleItemInputDto & {
   unitPriceOverride?: Prisma.Decimal;
   nameOverride?: string;
   codeOverride?: string;
+  /** Re-confirming a hand-priced line: its net amount is kept as agreed. */
+  agreedSubtotal?: Prisma.Decimal;
 };
 
 export type SaleInput = Omit<CreateSaleDto, 'items'> & {
@@ -70,7 +72,12 @@ export class SalesService {
 
   findAll(
     context: SecurityContext,
-    filters?: { status?: string; branchId?: string; clientId?: string },
+    filters?: {
+      status?: string;
+      branchId?: string;
+      clientId?: string;
+      limit?: number;
+    },
   ) {
     return this.repository.findAll(context.companyId, filters);
   }
@@ -106,11 +113,24 @@ export class SalesService {
       input.warehouseId,
       input.clientId,
     );
-    const calculation = await this.calculate(
-      tx,
-      context.companyId,
-      input.items,
-    );
+    let calculation = await this.calculate(tx, context.companyId, input.items);
+    if (input.surchargePercent) {
+      calculation = await this.calculate(tx, context.companyId, [
+        ...input.items,
+        {
+          productId: await ensureInternalProduct(
+            tx,
+            context.companyId,
+            'SURCHARGE',
+          ),
+          quantity: 1,
+          unitPriceOverride: this.money(
+            calculation.total.mul(input.surchargePercent).div(100),
+          ),
+          nameOverride: `Recargo por tarjeta ${input.surchargePercent}%`,
+        },
+      ]);
+    }
     return this.repository.create(tx, {
       companyId: context.companyId,
       branchId: input.branchId,
@@ -142,7 +162,7 @@ export class SalesService {
         sale.sale_item.map((item): SaleLineInput => {
           // Device and internal-service lines keep the price agreed when the
           // draft was created (USD rate may have moved since).
-          const fixedPrice =
+          const internal =
             item.device_id !== null || isInternalProductCode(item.product.code);
           return {
             productId: item.product_id,
@@ -151,7 +171,13 @@ export class SalesService {
             warrantyDays: item.warranty_days ?? undefined,
             quantity: item.quantity.toNumber(),
             discountPercent: item.discount_percent.toNumber(),
-            ...(fixedPrice
+            ...(item.manual_price
+              ? {
+                  unitPriceOverride: item.unit_price,
+                  agreedSubtotal: item.subtotal,
+                }
+              : {}),
+            ...(internal
               ? {
                   unitPriceOverride: item.unit_price,
                   nameOverride: item.product_name,
@@ -425,20 +451,40 @@ export class SalesService {
       const productCode =
         input.codeOverride ?? (device ? deviceCode(device) : product.code);
       const quantity = new Prisma.Decimal(input.quantity);
-      const unitPrice =
+      const listPrice =
         input.unitPriceOverride ??
         (device
           ? devices.priceFor(device, input.priceList)
           : product.sale_price);
+      const agreedPrice =
+        input.unitPrice === undefined
+          ? undefined
+          : new Prisma.Decimal(input.unitPrice);
+      // Below the list price it reads as a discount; above it, it simply is
+      // the price of the line.
+      const discounted = agreedPrice?.lessThan(listPrice) ?? false;
+      const unitPrice = agreedPrice && !discounted ? agreedPrice : listPrice;
       if (unitPrice.lessThanOrEqualTo(0)) {
         throw new ConflictException(
           `${productName} no tiene un precio de venta válido.`,
         );
       }
-      const discountPercent = new Prisma.Decimal(input.discountPercent ?? 0);
+      const discountPercent = agreedPrice
+        ? discounted
+          ? this.money(listPrice.minus(agreedPrice).div(listPrice).mul(100))
+          : new Prisma.Decimal(0)
+        : new Prisma.Decimal(input.discountPercent ?? 0);
       const gross = this.money(unitPrice.mul(quantity));
-      const discount = this.money(gross.mul(discountPercent).div(100));
-      const subtotal = this.money(gross.minus(discount));
+      // The agreed amount is exact: the stored percentage is rounded.
+      const agreedSubtotal =
+        input.agreedSubtotal ??
+        (agreedPrice ? this.money(agreedPrice.mul(quantity)) : undefined);
+      const subtotal =
+        agreedSubtotal ??
+        this.money(
+          gross.minus(this.money(gross.mul(discountPercent).div(100))),
+        );
+      const discount = gross.minus(subtotal);
       const tax = this.money(subtotal.mul(product.tax_rate).div(100));
       return {
         id: existingIds?.[index],
@@ -454,6 +500,7 @@ export class SalesService {
         unitPrice,
         taxRate: product.tax_rate,
         discountPercent,
+        manualPrice: agreedSubtotal !== undefined,
         discount,
         subtotal,
         total: this.money(subtotal.plus(tax)),

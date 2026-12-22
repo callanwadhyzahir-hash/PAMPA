@@ -19,7 +19,13 @@ const context: SecurityContext = {
 };
 
 describe('SalesService', () => {
-  const tx = {};
+  const tx = {
+    product: {
+      findFirst: jest
+        .fn()
+        .mockResolvedValue({ id: 'surcharge', is_active: true }),
+    },
+  };
   const repository = {
     findAll: jest.fn(),
     findById: jest.fn(),
@@ -63,6 +69,7 @@ describe('SalesService', () => {
       { id: 'warehouse-a' },
       { id: 'client-a' },
     ]);
+    repository.findProducts.mockReset();
     repository.findProducts.mockResolvedValue([
       {
         id: 'product-a',
@@ -93,6 +100,122 @@ describe('SalesService', () => {
         taxTotal: new Prisma.Decimal(37.8),
         total: new Prisma.Decimal(217.8),
       }),
+    );
+  });
+
+  const createWith = async (input: {
+    unitPrice?: number;
+    quantity?: number;
+    surchargePercent?: number;
+  }) => {
+    repository.create.mockResolvedValue({ id: 'sale-a' });
+    await service.create(context, {
+      branchId: 'branch-a',
+      warehouseId: 'warehouse-a',
+      surchargePercent: input.surchargePercent,
+      items: [
+        {
+          productId: 'product-a',
+          quantity: input.quantity ?? 1,
+          unitPrice: input.unitPrice,
+        },
+      ],
+    });
+    const [[, saved]] = repository.create.mock.calls as Array<
+      [
+        unknown,
+        { total: Prisma.Decimal; items: Array<Record<string, unknown>> },
+      ]
+    >;
+    return saved;
+  };
+
+  it('charges a lower agreed price exactly and shows it as a discount', async () => {
+    const saved = await createWith({ unitPrice: 66.67, quantity: 3 });
+    expect(saved.items[0]).toMatchObject({
+      unitPrice: new Prisma.Decimal(100),
+      discountPercent: new Prisma.Decimal(33.33),
+      subtotal: new Prisma.Decimal(200.01),
+      manualPrice: true,
+    });
+  });
+
+  it('uses a higher agreed price without a discount', async () => {
+    const saved = await createWith({ unitPrice: 120 });
+    expect(saved.items[0]).toMatchObject({
+      unitPrice: new Prisma.Decimal(120),
+      discountPercent: new Prisma.Decimal(0),
+      subtotal: new Prisma.Decimal(120),
+    });
+  });
+
+  it('adds the card surcharge over the taxed total as its own line', async () => {
+    const product = {
+      id: 'product-a',
+      code: 'P-1',
+      name: 'Producto',
+      sale_price: new Prisma.Decimal(100),
+      tax_rate: new Prisma.Decimal(21),
+      tracks_stock: true,
+    };
+    repository.findProducts.mockResolvedValueOnce([product]);
+    repository.findProducts.mockResolvedValueOnce([
+      product,
+      {
+        ...product,
+        id: 'surcharge',
+        code: 'PAMPA-RECARGO',
+        sale_price: new Prisma.Decimal(0),
+        tax_rate: new Prisma.Decimal(0),
+        tracks_stock: false,
+      },
+    ]);
+    const saved = await createWith({ surchargePercent: 15 });
+    expect(saved.items[1]).toMatchObject({
+      productName: 'Recargo por tarjeta 15%',
+      total: new Prisma.Decimal(18.15),
+    });
+    expect(saved.total).toEqual(new Prisma.Decimal(139.15));
+  });
+
+  it('keeps the agreed price when the draft is confirmed', async () => {
+    repository.findByIdTx.mockResolvedValue({
+      id: 'sale-a',
+      status: 'DRAFT',
+      branch_id: 'branch-a',
+      warehouse_id: 'warehouse-a',
+      client_id: null,
+      sale_number: BigInt(1),
+      client: null,
+      sale_item: [
+        {
+          id: 'item-a',
+          product_id: 'product-a',
+          variant_id: null,
+          device_id: null,
+          warranty_days: null,
+          product: { code: 'P-1' },
+          quantity: new Prisma.Decimal(3),
+          // The list price was 90 when the draft was created.
+          unit_price: new Prisma.Decimal(90),
+          discount_percent: new Prisma.Decimal(25.92),
+          subtotal: new Prisma.Decimal(200.01),
+          manual_price: true,
+        },
+      ],
+    });
+    stock.upsertStock.mockResolvedValue({
+      id: 'stock-a',
+      quantity: new Prisma.Decimal(5),
+    });
+    repository.companySnapshot.mockResolvedValue({ name: 'Empresa' });
+    await service.confirm(context, 'sale-a');
+    expect(repository.confirm).toHaveBeenCalledWith(
+      tx,
+      context.companyId,
+      'sale-a',
+      expect.objectContaining({ subtotal: new Prisma.Decimal(200.01) }),
+      [expect.objectContaining({ unitPrice: new Prisma.Decimal(90) })],
     );
   });
 

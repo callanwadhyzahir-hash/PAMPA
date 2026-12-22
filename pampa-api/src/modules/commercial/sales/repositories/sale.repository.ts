@@ -52,6 +52,7 @@ export const saleDetailSelect = {
       unit_price: true,
       tax_rate: true,
       discount_percent: true,
+      manual_price: true,
       subtotal: true,
       total: true,
       product: { select: { tracks_stock: true, unit: true, code: true } },
@@ -75,7 +76,12 @@ export class SaleRepository {
 
   findAll(
     companyId: string,
-    filters?: { status?: string; branchId?: string; clientId?: string },
+    filters?: {
+      status?: string;
+      branchId?: string;
+      clientId?: string;
+      limit?: number;
+    },
   ) {
     return this.prisma.sale.findMany({
       where: {
@@ -86,7 +92,7 @@ export class SaleRepository {
       },
       select: saleDetailSelect,
       orderBy: { sale_date: 'desc' },
-      take: 200,
+      take: filters?.limit ?? 200,
     });
   }
 
@@ -178,6 +184,7 @@ export class SaleRepository {
         unitPrice: Prisma.Decimal;
         taxRate: Prisma.Decimal;
         discountPercent: Prisma.Decimal;
+        manualPrice: boolean;
         subtotal: Prisma.Decimal;
         total: Prisma.Decimal;
       }>;
@@ -201,12 +208,23 @@ export class SaleRepository {
             line_number: item.lineNumber,
             product_name: item.productName,
             product_code: item.productCode,
-            variant_id: item.variantId,
+            // The nested create uses relations, so the raw variant_id is refused.
+            product_variant: item.variantId
+              ? {
+                  connect: {
+                    id_company_id: {
+                      id: item.variantId,
+                      company_id: data.companyId,
+                    },
+                  },
+                }
+              : undefined,
             variant_label: item.variantLabel,
             quantity: item.quantity,
             unit_price: item.unitPrice,
             tax_rate: item.taxRate,
             discount_percent: item.discountPercent,
+            manual_price: item.manualPrice,
             subtotal: item.subtotal,
             total: item.total,
             product: {

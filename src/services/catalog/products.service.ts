@@ -116,6 +116,9 @@ export const productsService = {
       await apiFetch<ApiEnvelope<ProductPage>>(`/products?${query.toString()}`)
     ).data;
   },
+  async get(id: string) {
+    return (await apiFetch<ApiEnvelope<Product>>(`/products/${id}`)).data;
+  },
   async findByBarcode(barcode: string) {
     return (
       await apiFetch<ApiEnvelope<Product>>(

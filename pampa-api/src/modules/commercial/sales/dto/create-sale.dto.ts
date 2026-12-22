@@ -60,6 +60,16 @@ export class SaleItemInputDto {
   @Min(0)
   @Max(100)
   discountPercent?: number;
+
+  /**
+   * Unit price agreed at the point of sale (before tax). Below the list price
+   * it is stored as a discount. Takes precedence over discountPercent.
+   */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  unitPrice?: number;
 }
 
 export class CreateSaleDto {
@@ -84,4 +94,12 @@ export class CreateSaleDto {
   @IsString()
   @MaxLength(2000)
   notes?: string;
+
+  /** Card surcharge over the total, added to the sale as its own line. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100)
+  surchargePercent?: number;
 }

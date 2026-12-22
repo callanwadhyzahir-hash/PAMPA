@@ -1,8 +1,8 @@
 import type { TransactionClient } from '../../inventory/stock/repositories/stock.repository';
 
 /**
- * Sale lines must reference a product. Serialized devices and repair
- * services are priced per unit/order, so they hang from two hidden
+ * Sale lines must reference a product. Serialized devices, repair services
+ * and card surcharges are priced per unit/order, so they hang from hidden
  * per-company products (tax included in the price, no stock tracking).
  */
 export const INTERNAL_PRODUCTS = {
@@ -14,6 +14,11 @@ export const INTERNAL_PRODUCTS = {
   REPAIR: {
     code: 'PAMPA-SERVICIO-TECNICO',
     name: 'Servicio técnico',
+    productType: 'SERVICE',
+  },
+  SURCHARGE: {
+    code: 'PAMPA-RECARGO',
+    name: 'Recargo por tarjeta',
     productType: 'SERVICE',
   },
 } as const;
@@ -49,7 +54,7 @@ export async function ensureInternalProduct(
       code: definition.code,
       name: definition.name,
       description:
-        'Producto interno de PAMPA: agrupa equipos con IMEI y servicios técnicos en las ventas.',
+        'Producto interno de PAMPA: agrupa equipos con IMEI, servicios técnicos y recargos en las ventas.',
       product_type: definition.productType,
       tracks_stock: false,
       tax_rate: 0,

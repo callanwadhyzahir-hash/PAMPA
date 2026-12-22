@@ -52,7 +52,7 @@ export class ProductVariantRepository {
         label: { equals: label, mode: 'insensitive' },
         ...(excludeId ? { id: { not: excludeId } } : {}),
       },
-      select: { id: true },
+      select: { id: true, is_active: true },
     });
   }
 
@@ -119,21 +119,22 @@ export class ProductVariantRepository {
       });
       if (!variant) return { status: 'NOT_FOUND' as const };
 
-      const [stockWithQuantity, saleItemCount, catalogOrderItemCount] =
-        await Promise.all([
-          tx.stock.findFirst({
-            where: { company_id: companyId, variant_id: id, quantity: { gt: 0 } },
-            select: { id: true },
-          }),
-          tx.sale_item.count({
-            where: { company_id: companyId, variant_id: id },
-          }),
-          tx.catalog_order_item.count({
-            where: { company_id: companyId, variant_id: id },
-          }),
-        ]);
+      const where = { company_id: companyId, variant_id: id };
+      const [stockWithQuantity, ...referenceCounts] = await Promise.all([
+        tx.stock.findFirst({
+          where: { company_id: companyId, variant_id: id, quantity: { gt: 0 } },
+          select: { id: true },
+        }),
+        tx.sale_item.count({ where }),
+        tx.catalog_order_item.count({ where }),
+        tx.stock_movement.count({ where }),
+        tx.stock_receipt_item.count({ where }),
+        tx.purchase_order_item.count({ where }),
+        tx.repair_order_part.count({ where }),
+      ]);
       const inUse =
-        Boolean(stockWithQuantity) || saleItemCount > 0 || catalogOrderItemCount > 0;
+        Boolean(stockWithQuantity) ||
+        referenceCounts.some((count) => count > 0);
       if (inUse) {
         await tx.product_variant.update({
           where: { id: variant.id },
@@ -142,7 +143,9 @@ export class ProductVariantRepository {
         return { status: 'DEACTIVATED' as const };
       }
 
-      await tx.stock.deleteMany({ where: { company_id: companyId, variant_id: id } });
+      await tx.stock.deleteMany({
+        where: { company_id: companyId, variant_id: id },
+      });
       await tx.product_variant.delete({ where: { id: variant.id } });
       return { status: 'DELETED' as const };
     });

@@ -89,10 +89,15 @@ function buildBaseline(rows: StockRow[], warehouseId: string): StockBaseline {
 
 /**
  * Variants carry their own stock unless the product already keeps a
- * product-level balance in that warehouse (simple loads made before variants).
+ * product-level balance in that warehouse (simple loads made before variants)
+ * and the user has not chosen to split it.
  */
-function usesVariantStock(variantCount: number, baseline: StockBaseline) {
-  return variantCount > 0 && !((baseline[''] ?? 0) > 0);
+function usesVariantStock(
+  variantCount: number,
+  baseline: StockBaseline,
+  splitStock: boolean,
+) {
+  return variantCount > 0 && (splitStock || !((baseline[''] ?? 0) > 0));
 }
 
 /** Phone cases are loaded one row per model/color, each with its own stock. */
@@ -167,6 +172,8 @@ export default function ProductsPage() {
   // In edit mode stock fields only show once the current balances are known,
   // otherwise a save would compute adjustments against a wrong baseline.
   const [stockReady, setStockReady] = useState(true);
+  // Whether a product-level balance gets replaced by per-variant quantities.
+  const [splitStock, setSplitStock] = useState(true);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -263,6 +270,7 @@ export default function ProductsPage() {
     setForm({ ...emptyForm, warehouseId: defaultWarehouseId() });
     setStockRows([]);
     setStockReady(true);
+    setSplitStock(true);
     setStagedImageFile(null);
     setVariantDraft([]);
     setOriginalVariants([]);
@@ -293,6 +301,9 @@ export default function ProductsPage() {
     });
     setStockRows([]);
     setStockReady(false);
+    // Products that already had variants over a shared balance keep it until
+    // the user asks to split; adding the first variant splits right away.
+    setSplitStock(product.product_variant.length === 0);
     if (product.tracks_stock && canLoadStock) {
       const warehouseId = defaultWarehouseId();
       stockService
@@ -373,9 +384,14 @@ export default function ProductsPage() {
         }
       }
 
+      const syncsStock =
+        input.tracksStock && canLoadStock && stockReady && form.warehouseId;
       let variantError: string | null = null;
       let createdVariants: Array<{ row: VariantDraftRow; id: string }> = [];
       try {
+        if (syncsStock) {
+          await clearRemovedVariantStock(product.id, stockRows, originalVariants, variantDraft);
+        }
         createdVariants = await saveVariants(
           product.id,
           originalVariants,
@@ -386,14 +402,19 @@ export default function ProductsPage() {
       }
 
       let stockError: string | null = null;
-      if (input.tracksStock && canLoadStock && stockReady && form.warehouseId) {
+      // A half-saved variant list would turn the split into missing units.
+      if (syncsStock && !variantError) {
         try {
           await syncStock({
             productId: product.id,
             warehouseId: form.warehouseId,
             isNew: !editing,
             baseline: stockBaseline,
-            perVariant: usesVariantStock(variantDraft.length, stockBaseline),
+            perVariant: usesVariantStock(
+              variantDraft.filter((row) => row.label.trim()).length,
+              stockBaseline,
+              splitStock,
+            ),
             productQuantity: form.stockQuantity,
             variantRows: variantDraft,
             createdVariants,
@@ -700,6 +721,8 @@ export default function ProductsPage() {
         categories={categories}
         warehouses={canLoadStock && stockReady ? warehouses : []}
         stockBaseline={stockBaseline}
+        splitStock={splitStock}
+        onSplitStock={() => setSplitStock(true)}
         onWarehouseChange={(warehouseId) =>
           editing
             ? prefillStock(stockRows, warehouseId)
@@ -746,6 +769,9 @@ export default function ProductsPage() {
               <Detail label="Unidad" value={unitLabel(detail.unit)} />
               <Detail label="Stock total" value={detail.total_stock} />
               <Detail label="Stock mínimo" value={detail.minimum_stock} />
+              {detail.tracks_stock && detail.product_variant.length > 0 ? (
+                <VariantStockDetail key={detail.id} product={detail} />
+              ) : null}
               <div className="col-span-2">
                 <dt className="text-muted-foreground">Descripción</dt>
                 <dd>{detail.description ?? 'Sin descripción'}</dd>
@@ -792,6 +818,8 @@ function ProductDialog({
   categories,
   warehouses,
   stockBaseline,
+  splitStock,
+  onSplitStock,
   onWarehouseChange,
   saving,
   setForm,
@@ -811,6 +839,8 @@ function ProductDialog({
   categories: ProductCategory[];
   warehouses: Warehouse[];
   stockBaseline: StockBaseline;
+  splitStock: boolean;
+  onSplitStock: () => void;
   onWarehouseChange: (warehouseId: string) => void;
   saving: boolean;
   setForm: React.Dispatch<React.SetStateAction<ProductForm>>;
@@ -836,14 +866,17 @@ function ProductDialog({
     (category) => category.id === form.categoryId,
   );
   const caseCategory = isCaseCategory(selectedCategory);
+  const sizedCategory = Boolean(
+    selectedCategory && selectedCategory.attribute_kind !== 'NONE',
+  );
   const showVariants =
-    (selectedCategory && selectedCategory.attribute_kind !== 'NONE') ||
-    caseCategory ||
-    variantDraft.length > 0;
+    form.productType === 'PRODUCT' || variantDraft.length > 0;
   const stockEnabled =
     form.productType === 'PRODUCT' && form.tracksStock && warehouses.length > 0;
   const stockPerVariant =
-    stockEnabled && usesVariantStock(variantDraft.length, stockBaseline);
+    stockEnabled &&
+    usesVariantStock(variantDraft.length, stockBaseline, splitStock);
+  const unsplitStock = stockBaseline[''] ?? 0;
   const variantStockTotal = variantDraft.reduce(
     (sum, row) => sum + (row.label.trim() ? Number(row.stock) || 0 : 0),
     0,
@@ -1069,13 +1102,17 @@ function ProductDialog({
                 className="space-y-1.5 text-sm font-medium sm:col-span-2"
                 data-tour="product-variant-editor"
               >
-                <span>{caseCategory ? 'Modelos y stock' : 'Variantes'}</span>
+                <span>{caseCategory
+                    ? 'Modelos y stock'
+                    : sizedCategory
+                      ? 'Variantes'
+                      : 'Colores o tipos'}</span>
                 <span className="block text-xs font-normal text-muted-foreground">
                   {caseCategory
                     ? 'Una fila por modelo o color de funda, con las unidades que entran de cada una.'
-                    : selectedCategory && selectedCategory.attribute_kind !== 'NONE'
+                    : selectedCategory && sizedCategory
                       ? `Talles, ml o litros según la categoría "${selectedCategory.name}". El comprador va a ver cuál está disponible.`
-                      : 'El comprador va a ver cuál variante está disponible.'}
+                      : 'Si el producto viene en varios colores o tipos, agregá una fila por cada uno con su stock (ej. Negro 1, Rojo 17).'}
                 </span>
                 <div className="space-y-2">
                   {variantDraft.map((row, index) => (
@@ -1091,8 +1128,12 @@ function ProductDialog({
                         placeholder={
                           caseCategory
                             ? 'Modelo / color (ej. iPhone 15 negra)'
-                            : 'Etiqueta (ej. M, 500ml)'
+                            : sizedCategory
+                              ? 'Etiqueta (ej. M, 500ml)'
+                              : 'Color o tipo (ej. Rojo)'
                         }
+                        aria-label="Nombre de la variante"
+                        required={Boolean(row.id) || Number(row.stock) > 0}
                         maxLength={50}
                         value={row.label}
                         onChange={(event) =>
@@ -1122,9 +1163,9 @@ function ProductDialog({
                       {stockPerVariant ? (
                         <Input
                           type="number"
-                          inputMode="numeric"
+                          inputMode="decimal"
                           min="0"
-                          step="1"
+                          step="any"
                           placeholder="Stock"
                           aria-label={`Stock de ${row.label || 'la variante'}`}
                           value={row.stock}
@@ -1167,11 +1208,21 @@ function ProductDialog({
                   }
                 >
                   <Plus className="size-3.5" aria-hidden />
-                  {caseCategory ? 'Agregar modelo' : 'Agregar variante'}
+                  {caseCategory
+                    ? 'Agregar modelo'
+                    : sizedCategory
+                      ? 'Agregar variante'
+                      : 'Agregar color o tipo'}
                 </Button>
                 {stockPerVariant && variantDraft.length > 0 ? (
                   <p className="text-xs font-normal text-muted-foreground">
-                    Stock total: {variantStockTotal} u.
+                    Stock total: {formatQuantity(variantStockTotal, form.unit)}
+                    {unsplitStock > 0
+                      ? `. Había ${formatQuantity(unsplitStock, form.unit)} sin separar: al guardar, el stock pasa a ser la suma de las filas.`
+                      : ''}
+                    {editing
+                      ? ' Si quitás una fila, sus unidades salen del stock.'
+                      : ''}
                   </p>
                 ) : null}
               </div>
@@ -1188,9 +1239,17 @@ function ProductDialog({
                   onChange={(event) => field('stockQuantity', event.target.value)}
                 />
                 {editing && variantDraft.length > 0 ? (
-                  <p className="text-xs font-normal text-muted-foreground">
+                  <span className="flex flex-wrap items-center gap-2 text-xs font-normal text-muted-foreground">
                     Este producto lleva el stock sin separar por variante.
-                  </p>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={onSplitStock}
+                    >
+                      Separar stock
+                    </Button>
+                  </span>
                 ) : null}
               </Field>
             ) : null}
@@ -1379,6 +1438,82 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** Units per variant, added up across warehouses. */
+function VariantStockDetail({ product }: { product: Product }) {
+  const [rows, setRows] = useState<StockRow[] | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    stockService
+      .list({ productId: product.id })
+      .then((result) => active && setRows(result))
+      // Without stock access the breakdown stays hidden.
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [product.id]);
+
+  if (!rows?.some((row) => row.variant_id)) return null;
+  const quantityOf = (variantId: string | null) =>
+    rows
+      .filter((row) => row.variant_id === variantId)
+      .reduce((sum, row) => sum + Number(row.quantity), 0);
+  const unassigned = quantityOf(null);
+
+  return (
+    <div className="col-span-2">
+      <dt className="text-muted-foreground">Stock por tipo</dt>
+      <dd className="mt-1 flex flex-wrap gap-1.5">
+        {product.product_variant.map((variant) => (
+          <span
+            key={variant.id}
+            className="rounded-full border bg-muted/40 px-2.5 py-0.5 text-xs"
+          >
+            {variant.label}:{' '}
+            <strong>{formatQuantity(quantityOf(variant.id), product.unit)}</strong>
+          </span>
+        ))}
+        {unassigned > 0 ? (
+          <span className="rounded-full border border-dashed px-2.5 py-0.5 text-xs text-muted-foreground">
+            Sin separar: {formatQuantity(unassigned, product.unit)}
+          </span>
+        ) : null}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * Takes the units of the variants being removed out of stock, in every
+ * warehouse. It runs before the removal because the API only adjusts active
+ * variants, and a deactivated one would keep counting in the total.
+ */
+async function clearRemovedVariantStock(
+  productId: string,
+  stockRows: StockRow[],
+  original: Product['product_variant'],
+  draft: VariantDraftRow[],
+) {
+  const keptIds = new Set(draft.map((row) => row.id));
+  const removedIds = new Set(
+    original.map((variant) => variant.id).filter((id) => !keptIds.has(id)),
+  );
+  for (const row of stockRows) {
+    if (!row.variant_id || !removedIds.has(row.variant_id)) continue;
+    const quantity = Number(row.quantity);
+    if (!(quantity > 0)) continue;
+    await stockService.adjust({
+      productId,
+      variantId: row.variant_id,
+      warehouseId: row.warehouse_id,
+      movementType: 'ADJUSTMENT_OUT',
+      quantity,
+      reason: 'Variante quitada desde la ficha del producto',
+    });
+  }
+}
+
 async function saveVariants(
   productId: string,
   original: Product['product_variant'],
@@ -1460,6 +1595,15 @@ async function syncStock({
         }))
         .filter((target) => Boolean(target.variantId))
     : [{ desired: productQuantity }];
+  // Splitting: once quantities are given per variant they replace the
+  // product-level balance. It goes last so a failure never loses units.
+  if (
+    perVariant &&
+    (baseline[''] ?? 0) > 0 &&
+    targets.some((target) => target.desired.trim() !== '')
+  ) {
+    targets.push({ desired: '0' });
+  }
 
   // Sequential: each movement locks the same product stock rows.
   for (const target of targets) {

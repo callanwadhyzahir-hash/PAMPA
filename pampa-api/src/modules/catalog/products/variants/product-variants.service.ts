@@ -26,9 +26,34 @@ export class ProductVariantsService {
   ) {
     await this.assertProduct(context.companyId, productId);
     const label = this.normalize(input.label);
-    await this.assertUnique(context.companyId, productId, label);
+    const existing = await this.repository.findByLabel(
+      context.companyId,
+      productId,
+      label,
+    );
+    if (existing?.is_active) {
+      throw new ConflictException(
+        'Ya existe una variante con esa etiqueta en este producto.',
+      );
+    }
 
     try {
+      // Removed variants with history are only deactivated: adding the same
+      // label again brings that one back instead of clashing with it.
+      if (existing) {
+        const restored = await this.repository.update(
+          context.companyId,
+          existing.id,
+          {
+            label,
+            skuSuffix: this.normalizeOptional(input.skuSuffix) ?? null,
+            sortOrder: input.sortOrder,
+            isActive: true,
+          },
+        );
+        if (!restored) throw new NotFoundException('Variante no encontrada.');
+        return restored;
+      }
       return await this.repository.create(context.companyId, productId, {
         label,
         skuSuffix: this.normalizeOptional(input.skuSuffix),

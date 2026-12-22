@@ -32,6 +32,7 @@ import {
   saleStatusLabel,
   snapshotText,
 } from '@/lib/sales-presentation';
+import { saleBalance } from '@/lib/sales/sale-balance';
 import { ApiError } from '@/services/api';
 import {
   paymentsService,
@@ -299,7 +300,9 @@ export default function SaleDetailPage() {
                     {item.product_name}
                     {item.variant_label ? ` · ${item.variant_label}` : ''}
                     <span className="block text-xs text-muted-foreground">
-                      {item.product_code}
+                      {item.product_code === 'PAMPA-SIN-CARGAR'
+                        ? 'Sin cargar en el catálogo'
+                        : item.product_code}
                     </span>
                   </TableCell>
                   <TableCell>
@@ -651,6 +654,7 @@ function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
     ? clientBusinessName || clientPersonName || 'Cliente'
     : 'Consumidor final';
   const clientTaxId = snapshotText(invoice.client_snapshot, 'tax_id');
+  const balance = saleBalance(sale);
 
   if (typeof document === 'undefined') return null;
 
@@ -724,6 +728,18 @@ function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
         <dd className="pt-2 text-right text-base font-semibold">
           {currency(sale.total)}
         </dd>
+        {sale.is_wholesale && sale.status !== 'CANCELLED' ? (
+          <>
+            <dt className="text-gray-600">Pagado</dt>
+            <dd className="text-right">
+              {currency(String(Number(sale.total) - balance))}
+            </dd>
+            <dt className="font-semibold">Saldo pendiente</dt>
+            <dd className="text-right font-semibold">
+              {currency(String(balance))}
+            </dd>
+          </>
+        ) : null}
       </dl>
       <div className="mt-4 border-t border-gray-300 pt-4 text-sm">
         <p className="font-medium">

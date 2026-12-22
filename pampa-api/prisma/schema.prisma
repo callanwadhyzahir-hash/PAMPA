@@ -706,6 +706,8 @@ model sale {
   cancelled_by        String?        @db.Uuid
   cancellation_reason String?
   notes               String?
+  /// Sold wholesale: always to a known client, usually paid later.
+  is_wholesale        Boolean        @default(false)
   created_at          DateTime       @default(now()) @db.Timestamptz(6)
   updated_at          DateTime       @default(now()) @db.Timestamptz(6)
   invoice             invoice?
@@ -728,6 +730,7 @@ model sale {
   @@index([company_id], map: "idx_sale_company")
   @@index([sale_date], map: "idx_sale_date")
   @@index([company_id, status, sale_date], map: "idx_sale_company_status_date")
+  @@index([company_id, is_wholesale, sale_date], map: "idx_sale_company_wholesale_date")
 }
 
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments

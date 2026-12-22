@@ -25,6 +25,7 @@ describe('SalesService', () => {
         .fn()
         .mockResolvedValue({ id: 'surcharge', is_active: true }),
     },
+    $executeRaw: jest.fn(),
   };
   const repository = {
     findAll: jest.fn(),
@@ -217,6 +218,137 @@ describe('SalesService', () => {
       expect.objectContaining({ subtotal: new Prisma.Decimal(200.01) }),
       [expect.objectContaining({ unitPrice: new Prisma.Decimal(90) })],
     );
+  });
+
+  describe('wholesale', () => {
+    const unlisted = {
+      id: 'unlisted',
+      code: 'PAMPA-SIN-CARGAR',
+      name: 'Producto sin cargar',
+      sale_price: new Prisma.Decimal(0),
+      tax_rate: new Prisma.Decimal(0),
+      tracks_stock: false,
+    };
+    const listed = {
+      id: 'product-a',
+      code: 'P-1',
+      name: 'Producto',
+      sale_price: new Prisma.Decimal(100),
+      tax_rate: new Prisma.Decimal(0),
+      tracks_stock: true,
+    };
+    const input = {
+      branchId: 'branch-a',
+      warehouseId: 'warehouse-a',
+      clientId: 'client-a',
+      items: [
+        { productId: 'product-a', quantity: 2, unitPrice: 80 },
+        { customName: ' Funda  roja ', quantity: 3, unitPrice: 50 },
+        { customName: 'Funda azul', quantity: 1, unitPrice: 40 },
+      ] as never[],
+    };
+
+    beforeEach(() => {
+      tx.product.findFirst.mockResolvedValueOnce({
+        id: 'unlisted',
+        is_active: true,
+      });
+      repository.findProducts.mockResolvedValue([listed, unlisted]);
+      repository.companySnapshot.mockResolvedValue({ name: 'Empresa' });
+      // The draft is read back as the database would return it.
+      repository.create.mockImplementation(
+        (
+          _tx: unknown,
+          data: { items: Array<Record<string, unknown>>; total: unknown },
+        ) => {
+          repository.findByIdTx.mockResolvedValue({
+            id: 'sale-a',
+            status: 'DRAFT',
+            branch_id: 'branch-a',
+            warehouse_id: 'warehouse-a',
+            client_id: 'client-a',
+            sale_number: BigInt(1),
+            client: null,
+            sale_item: data.items.map((item, index) => ({
+              id: `item-${index}`,
+              product_id: item.productId,
+              variant_id: null,
+              device_id: null,
+              warranty_days: null,
+              product_name: item.productName,
+              product_code: item.productCode,
+              product: { code: item.productCode },
+              quantity: item.quantity,
+              unit_price: item.unitPrice,
+              discount_percent: item.discountPercent,
+              subtotal: item.subtotal,
+              manual_price: item.manualPrice,
+            })),
+          });
+          return Promise.resolve({ id: 'sale-a' });
+        },
+      );
+    });
+
+    afterEach(() => {
+      tx.product.findFirst.mockReset();
+      tx.product.findFirst.mockResolvedValue({
+        id: 'surcharge',
+        is_active: true,
+      });
+      repository.create.mockReset();
+      repository.findByIdTx.mockReset();
+    });
+
+    it('takes stock only for loaded products and charges the rest by hand', async () => {
+      stock.upsertStock.mockResolvedValue({
+        id: 'stock-a',
+        quantity: new Prisma.Decimal(5),
+      });
+      await service.createWholesale(context, input);
+
+      expect(repository.create).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({ isWholesale: true, clientId: 'client-a' }),
+      );
+      expect(stock.updateQuantity).toHaveBeenCalledTimes(1);
+      expect(stock.updateQuantity).toHaveBeenCalledWith(
+        tx,
+        'stock-a',
+        new Prisma.Decimal(3),
+      );
+      expect(repository.confirm).toHaveBeenCalledWith(
+        tx,
+        context.companyId,
+        'sale-a',
+        expect.objectContaining({ total: new Prisma.Decimal(350) }),
+        [
+          expect.objectContaining({ productName: 'Producto' }),
+          expect.objectContaining({ productName: 'Funda roja' }),
+          expect.objectContaining({ productName: 'Funda azul' }),
+        ],
+      );
+      // The debt shows on the client right away, not after the first payment.
+      expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not confirm without enough stock', async () => {
+      stock.upsertStock.mockResolvedValue({
+        id: 'stock-a',
+        quantity: new Prisma.Decimal(1),
+      });
+      await expect(service.createWholesale(context, input)).rejects.toThrow(
+        'Stock insuficiente para Producto.',
+      );
+      expect(repository.confirm).not.toHaveBeenCalled();
+    });
+
+    it('needs a client to charge later', () => {
+      expect(() =>
+        service.createWholesale(context, { ...input, clientId: undefined }),
+      ).toThrow('Elegí el cliente');
+      expect(repository.create).not.toHaveBeenCalled();
+    });
   });
 
   it('blocks creating a sale against a branch owned by another company and never persists it', async () => {

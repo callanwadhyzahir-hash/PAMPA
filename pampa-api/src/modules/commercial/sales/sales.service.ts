@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -28,6 +29,7 @@ import {
   voidSaleWarranties,
 } from '../../apple/shared/warranties';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
+import { recalculateClientBalance } from '../shared/client-balance';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { CreateSaleDto, SaleItemInputDto } from './dto/create-sale.dto';
 import { SaleRepository } from './repositories/sale.repository';
@@ -47,6 +49,7 @@ export type SaleLineInput = SaleItemInputDto & {
 
 export type SaleInput = Omit<CreateSaleDto, 'items'> & {
   items: SaleLineInput[];
+  isWholesale?: boolean;
 };
 
 interface SaleDevice {
@@ -76,6 +79,8 @@ export class SalesService {
       status?: string;
       branchId?: string;
       clientId?: string;
+      wholesale?: boolean;
+      pending?: boolean;
       limit?: number;
     },
   ) {
@@ -92,6 +97,26 @@ export class SalesService {
     return this.stockRepository.transaction((tx) =>
       this.createTx(tx, context, input),
     );
+  }
+
+  /**
+   * Wholesale sale: goods leave now and are usually paid later, so the client
+   * is mandatory. Created and confirmed in one transaction: without enough
+   * stock nothing is saved and the seller can fix the same form.
+   */
+  createWholesale(context: SecurityContext, input: CreateSaleDto) {
+    if (!input.clientId) {
+      throw new BadRequestException(
+        'Elegí el cliente: la venta mayorista queda a su cuenta.',
+      );
+    }
+    return this.stockRepository.transaction(async (tx) => {
+      const draft = await this.createTx(tx, context, {
+        ...input,
+        isWholesale: true,
+      });
+      return this.confirmTx(tx, context, draft.id);
+    });
   }
 
   /**
@@ -113,10 +138,15 @@ export class SalesService {
       input.warehouseId,
       input.clientId,
     );
-    let calculation = await this.calculate(tx, context.companyId, input.items);
+    const lines = await this.resolveUnlisted(
+      tx,
+      context.companyId,
+      input.items,
+    );
+    let calculation = await this.calculate(tx, context.companyId, lines);
     if (input.surchargePercent) {
       calculation = await this.calculate(tx, context.companyId, [
-        ...input.items,
+        ...lines,
         {
           productId: await ensureInternalProduct(
             tx,
@@ -138,160 +168,170 @@ export class SalesService {
       clientId: input.clientId,
       userId: context.userId,
       notes: this.optional(input.notes),
+      isWholesale: input.isWholesale,
       ...calculation,
     });
   }
 
-  async confirm(context: SecurityContext, id: string) {
-    return this.stockRepository.transaction(async (tx) => {
-      const sale = await this.repository.findByIdTx(tx, context.companyId, id);
-      if (!sale) throw new NotFoundException('Venta no encontrada.');
-      if (sale.status !== 'DRAFT') {
-        throw new ConflictException('La venta ya fue procesada.');
-      }
-      await this.assertResources(
+  confirm(context: SecurityContext, id: string) {
+    return this.stockRepository.transaction((tx) =>
+      this.confirmTx(tx, context, id),
+    );
+  }
+
+  private async confirmTx(
+    tx: Parameters<SaleRepository['findProducts']>[0],
+    context: SecurityContext,
+    id: string,
+  ) {
+    const sale = await this.repository.findByIdTx(tx, context.companyId, id);
+    if (!sale) throw new NotFoundException('Venta no encontrada.');
+    if (sale.status !== 'DRAFT') {
+      throw new ConflictException('La venta ya fue procesada.');
+    }
+    await this.assertResources(
+      tx,
+      context.companyId,
+      sale.branch_id,
+      sale.warehouse_id,
+      sale.client_id ?? undefined,
+    );
+    const calculation = await this.calculate(
+      tx,
+      context.companyId,
+      sale.sale_item.map((item): SaleLineInput => {
+        // Device and internal-service lines keep the price agreed when the
+        // draft was created (USD rate may have moved since).
+        const internal =
+          item.device_id !== null || isInternalProductCode(item.product.code);
+        return {
+          productId: item.product_id,
+          variantId: item.variant_id ?? undefined,
+          deviceId: item.device_id ?? undefined,
+          warrantyDays: item.warranty_days ?? undefined,
+          quantity: item.quantity.toNumber(),
+          discountPercent: item.discount_percent.toNumber(),
+          ...(item.manual_price
+            ? {
+                unitPriceOverride: item.unit_price,
+                agreedSubtotal: item.subtotal,
+              }
+            : {}),
+          ...(internal
+            ? {
+                unitPriceOverride: item.unit_price,
+                nameOverride: item.product_name,
+                codeOverride: item.product_code,
+              }
+            : {}),
+        };
+      }),
+      sale.sale_item.map((item) => item.id),
+    );
+
+    for (const item of calculation.items) {
+      if (!item.tracksStock) continue;
+      const stockVariantId = await this.stockRepository.resolveStockVariantId(
         tx,
         context.companyId,
-        sale.branch_id,
         sale.warehouse_id,
-        sale.client_id ?? undefined,
+        item.productId,
+        item.variantId,
       );
-      const calculation = await this.calculate(
+      await this.stockRepository.lockStock(
         tx,
         context.companyId,
-        sale.sale_item.map((item): SaleLineInput => {
-          // Device and internal-service lines keep the price agreed when the
-          // draft was created (USD rate may have moved since).
-          const internal =
-            item.device_id !== null || isInternalProductCode(item.product.code);
-          return {
-            productId: item.product_id,
-            variantId: item.variant_id ?? undefined,
-            deviceId: item.device_id ?? undefined,
-            warrantyDays: item.warranty_days ?? undefined,
-            quantity: item.quantity.toNumber(),
-            discountPercent: item.discount_percent.toNumber(),
-            ...(item.manual_price
-              ? {
-                  unitPriceOverride: item.unit_price,
-                  agreedSubtotal: item.subtotal,
-                }
-              : {}),
-            ...(internal
-              ? {
-                  unitPriceOverride: item.unit_price,
-                  nameOverride: item.product_name,
-                  codeOverride: item.product_code,
-                }
-              : {}),
-          };
-        }),
-        sale.sale_item.map((item) => item.id),
+        sale.warehouse_id,
+        item.productId,
+        stockVariantId,
       );
-
-      for (const item of calculation.items) {
-        if (!item.tracksStock) continue;
-        const stockVariantId = await this.stockRepository.resolveStockVariantId(
-          tx,
-          context.companyId,
-          sale.warehouse_id,
-          item.productId,
-          item.variantId,
+      const stock = await this.stockRepository.upsertStock(
+        tx,
+        context.companyId,
+        sale.warehouse_id,
+        item.productId,
+        stockVariantId,
+      );
+      const nextQuantity = stock.quantity.minus(item.quantity);
+      if (nextQuantity.isNegative()) {
+        throw new ConflictException(
+          `Stock insuficiente para ${item.productName}.`,
         );
-        await this.stockRepository.lockStock(
-          tx,
-          context.companyId,
-          sale.warehouse_id,
-          item.productId,
-          stockVariantId,
-        );
-        const stock = await this.stockRepository.upsertStock(
-          tx,
-          context.companyId,
-          sale.warehouse_id,
-          item.productId,
-          stockVariantId,
-        );
-        const nextQuantity = stock.quantity.minus(item.quantity);
-        if (nextQuantity.isNegative()) {
-          throw new ConflictException(
-            `Stock insuficiente para ${item.productName}.`,
-          );
-        }
-        await this.stockRepository.updateQuantity(tx, stock.id, nextQuantity);
-        await this.stockRepository.createMovement(tx, {
-          companyId: context.companyId,
-          productId: item.productId,
-          variantId: item.variantId,
-          warehouseId: sale.warehouse_id,
-          movementType: 'SALE',
-          quantity: item.quantity,
-          referenceCode: `SALE-${sale.id}`,
-          origin: 'SALE',
-          observations: `Confirmación de venta VTA-${sale.sale_number.toString().padStart(8, '0')}`,
-          actorUserId: context.userId,
-        });
       }
-
-      await this.markDevicesSold(tx, context, sale, calculation.items);
-
-      await this.repository.confirm(
-        tx,
-        context.companyId,
-        sale.id,
-        calculation,
-        calculation.items.map((item) => ({
-          id: item.id!,
-          productName: item.productName,
-          productCode: item.productCode,
-          variantLabel: item.variantLabel,
-          unitPrice: item.unitPrice,
-          taxRate: item.taxRate,
-          discountPercent: item.discountPercent,
-          subtotal: item.subtotal,
-          total: item.total,
-        })),
-      );
-      const company = await this.repository.companySnapshot(
-        tx,
-        context.companyId,
-      );
-      if (!company) throw new NotFoundException('Empresa no encontrada.');
-      const internalNumber = `INT-VTA-${sale.sale_number.toString().padStart(8, '0')}`;
-      await this.repository.createInvoice(tx, {
+      await this.stockRepository.updateQuantity(tx, stock.id, nextQuantity);
+      await this.stockRepository.createMovement(tx, {
         companyId: context.companyId,
-        saleId: sale.id,
-        internalNumber,
-        companySnapshot: this.json(company),
-        clientSnapshot: sale.client ? this.json(sale.client) : undefined,
-        itemsSnapshot: this.json(
-          calculation.items.map((item) => ({
-            productId: item.productId,
-            code: item.productCode,
-            name: item.productName,
-            quantity: item.quantity.toString(),
-            unitPrice: item.unitPrice.toString(),
-            taxRate: item.taxRate.toString(),
-            discountPercent: item.discountPercent.toString(),
-            subtotal: item.subtotal.toString(),
-            total: item.total.toString(),
-          })),
-        ),
-        totalsSnapshot: this.json({
-          subtotal: calculation.subtotal.toString(),
-          taxTotal: calculation.taxTotal.toString(),
-          discountTotal: calculation.discountTotal.toString(),
-          total: calculation.total.toString(),
-        }),
+        productId: item.productId,
+        variantId: item.variantId,
+        warehouseId: sale.warehouse_id,
+        movementType: 'SALE',
+        quantity: item.quantity,
+        referenceCode: `SALE-${sale.id}`,
+        origin: 'SALE',
+        observations: `Confirmación de venta VTA-${sale.sale_number.toString().padStart(8, '0')}`,
+        actorUserId: context.userId,
       });
-      const confirmed = await this.repository.findByIdTx(
-        tx,
-        context.companyId,
-        sale.id,
-      );
-      if (!confirmed) throw new NotFoundException('Venta no encontrada.');
-      return confirmed;
+    }
+
+    await this.markDevicesSold(tx, context, sale, calculation.items);
+
+    await this.repository.confirm(
+      tx,
+      context.companyId,
+      sale.id,
+      calculation,
+      calculation.items.map((item) => ({
+        id: item.id!,
+        productName: item.productName,
+        productCode: item.productCode,
+        variantLabel: item.variantLabel,
+        unitPrice: item.unitPrice,
+        taxRate: item.taxRate,
+        discountPercent: item.discountPercent,
+        subtotal: item.subtotal,
+        total: item.total,
+      })),
+    );
+    const company = await this.repository.companySnapshot(
+      tx,
+      context.companyId,
+    );
+    if (!company) throw new NotFoundException('Empresa no encontrada.');
+    const internalNumber = `INT-VTA-${sale.sale_number.toString().padStart(8, '0')}`;
+    await this.repository.createInvoice(tx, {
+      companyId: context.companyId,
+      saleId: sale.id,
+      internalNumber,
+      companySnapshot: this.json(company),
+      clientSnapshot: sale.client ? this.json(sale.client) : undefined,
+      itemsSnapshot: this.json(
+        calculation.items.map((item) => ({
+          productId: item.productId,
+          code: item.productCode,
+          name: item.productName,
+          quantity: item.quantity.toString(),
+          unitPrice: item.unitPrice.toString(),
+          taxRate: item.taxRate.toString(),
+          discountPercent: item.discountPercent.toString(),
+          subtotal: item.subtotal.toString(),
+          total: item.total.toString(),
+        })),
+      ),
+      totalsSnapshot: this.json({
+        subtotal: calculation.subtotal.toString(),
+        taxTotal: calculation.taxTotal.toString(),
+        discountTotal: calculation.discountTotal.toString(),
+        total: calculation.total.toString(),
+      }),
     });
+    await recalculateClientBalance(tx, context.companyId, sale.client_id);
+    const confirmed = await this.repository.findByIdTx(
+      tx,
+      context.companyId,
+      sale.id,
+    );
+    if (!confirmed) throw new NotFoundException('Venta no encontrada.');
+    return confirmed;
   }
 
   cancel(context: SecurityContext, id: string, input: CancelSaleDto) {
@@ -394,7 +434,36 @@ export class SalesService {
         context.userId,
         this.required(input.reason),
       );
+      await recalculateClientBalance(tx, context.companyId, sale.client_id);
       return this.repository.findByIdTx(tx, context.companyId, sale.id);
+    });
+  }
+
+  /** Goods described by hand hang from the hidden "not loaded" product. */
+  private async resolveUnlisted(
+    tx: Parameters<SaleRepository['findProducts']>[0],
+    companyId: string,
+    inputs: SaleLineInput[],
+  ): Promise<SaleLineInput[]> {
+    if (!inputs.some((item) => item.customName)) return inputs;
+    const unlistedId = await ensureInternalProduct(tx, companyId, 'UNLISTED');
+    return inputs.map((item) => {
+      if (!item.customName) return item;
+      const name = this.required(item.customName);
+      if (item.productId || item.deviceId || item.variantId) {
+        throw new BadRequestException(
+          `${name} no puede ser a la vez un producto cargado y uno sin cargar.`,
+        );
+      }
+      if (!item.unitPrice) {
+        throw new BadRequestException(`Indicá el precio de ${name}.`);
+      }
+      return {
+        productId: unlistedId,
+        quantity: item.quantity,
+        unitPriceOverride: new Prisma.Decimal(item.unitPrice),
+        nameOverride: name,
+      };
     });
   }
 
@@ -404,10 +473,13 @@ export class SalesService {
     inputs: SaleLineInput[],
     existingIds?: string[],
   ) {
-    const keys = inputs.map((item) =>
+    const keys = inputs.map((item, index) =>
       item.deviceId
         ? `device:${item.deviceId}`
-        : `${item.productId}:${item.variantId ?? ''}`,
+        : // Lines with their own name share an internal product.
+          item.nameOverride !== undefined
+          ? `line:${index}`
+          : `${item.productId}:${item.variantId ?? ''}`,
     );
     if (new Set(keys).size !== inputs.length) {
       throw new ConflictException(

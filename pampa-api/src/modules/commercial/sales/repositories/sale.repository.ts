@@ -19,6 +19,7 @@ export const saleDetailSelect = {
   total: true,
   status: true,
   notes: true,
+  is_wholesale: true,
   confirmed_at: true,
   cancelled_at: true,
   cancellation_reason: true,
@@ -80,6 +81,8 @@ export class SaleRepository {
       status?: string;
       branchId?: string;
       clientId?: string;
+      wholesale?: boolean;
+      pending?: boolean;
       limit?: number;
     },
   ) {
@@ -89,6 +92,10 @@ export class SaleRepository {
         ...(filters?.status ? { status: filters.status } : {}),
         ...(filters?.branchId ? { branch_id: filters.branchId } : {}),
         ...(filters?.clientId ? { client_id: filters.clientId } : {}),
+        ...(filters?.wholesale ? { is_wholesale: true } : {}),
+        ...(filters?.pending
+          ? { status: { in: ['CONFIRMED', 'PARTIALLY_PAID'] } }
+          : {}),
       },
       select: saleDetailSelect,
       orderBy: { sale_date: 'desc' },
@@ -167,6 +174,7 @@ export class SaleRepository {
       clientId?: string;
       userId: string;
       notes?: string;
+      isWholesale?: boolean;
       subtotal: Prisma.Decimal;
       taxTotal: Prisma.Decimal;
       discountTotal: Prisma.Decimal;
@@ -198,6 +206,7 @@ export class SaleRepository {
         client_id: data.clientId,
         user_id: data.userId,
         notes: data.notes,
+        is_wholesale: data.isWholesale ?? false,
         subtotal: data.subtotal,
         tax_total: data.taxTotal,
         discount_total: data.discountTotal,

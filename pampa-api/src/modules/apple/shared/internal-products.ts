@@ -2,8 +2,8 @@ import type { TransactionClient } from '../../inventory/stock/repositories/stock
 
 /**
  * Sale lines must reference a product. Serialized devices, repair services
- * and card surcharges are priced per unit/order, so they hang from hidden
- * per-company products (tax included in the price, no stock tracking).
+ * card surcharges and goods not loaded in the catalog yet are priced per
+ * unit/order, so they hang from hidden per-company products (tax included in the price, no stock tracking).
  */
 export const INTERNAL_PRODUCTS = {
   DEVICE: {
@@ -20,6 +20,11 @@ export const INTERNAL_PRODUCTS = {
     code: 'PAMPA-RECARGO',
     name: 'Recargo por tarjeta',
     productType: 'SERVICE',
+  },
+  UNLISTED: {
+    code: 'PAMPA-SIN-CARGAR',
+    name: 'Producto sin cargar',
+    productType: 'PRODUCT',
   },
 } as const;
 

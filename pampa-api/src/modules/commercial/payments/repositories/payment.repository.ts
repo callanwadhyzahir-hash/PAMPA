@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../../../database/prisma.service';
 import type { TransactionClient } from '../../../inventory/stock/repositories/stock.repository';
+import { recalculateClientBalance } from '../../shared/client-balance';
 
 const paymentSelect = {
   id: true,
@@ -152,30 +153,11 @@ export class PaymentRepository {
     });
   }
 
-  async recalculateClientBalance(
+  recalculateClientBalance(
     tx: TransactionClient,
     companyId: string,
     clientId?: string | null,
   ) {
-    if (!clientId) return;
-    await tx.$executeRaw`
-      UPDATE "client" c
-      SET "current_balance" = (
-        SELECT COALESCE(SUM(s."total"), 0)
-        FROM "sale" s
-        WHERE s."company_id" = ${companyId}::uuid
-          AND s."client_id" = ${clientId}::uuid
-          AND s."status" IN ('CONFIRMED', 'PARTIALLY_PAID', 'PAID')
-      ) - (
-        SELECT COALESCE(SUM(p."total"), 0)
-        FROM "payment" p
-        JOIN "sale" s ON s."id" = p."sale_id"
-        WHERE p."company_id" = ${companyId}::uuid
-          AND s."client_id" = ${clientId}::uuid
-          AND p."status" = 'COMPLETED'
-      )
-      WHERE c."id" = ${clientId}::uuid
-        AND c."company_id" = ${companyId}::uuid
-    `;
+    return recalculateClientBalance(tx, companyId, clientId);
   }
 }

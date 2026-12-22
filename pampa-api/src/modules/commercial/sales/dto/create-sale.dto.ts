@@ -9,6 +9,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -17,10 +18,20 @@ import {
 } from 'class-validator';
 
 export class SaleItemInputDto {
-  /** Not needed for serialized device lines (deviceId). */
-  @ValidateIf((item: SaleItemInputDto) => !item.deviceId)
+  /** Not needed for serialized device lines or goods not loaded yet. */
+  @ValidateIf((item: SaleItemInputDto) => !item.deviceId && !item.customName)
   @IsUUID()
   productId!: string;
+
+  /**
+   * Goods not loaded in the catalog yet, described by hand: they need a
+   * unitPrice (final, no tax added) and never touch the stock.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  @Matches(/\S/, { message: 'Escribí el nombre del producto sin cargar.' })
+  customName?: string;
 
   /** A serialized unit (IMEI) from the Apple vertical: quantity is always 1. */
   @IsOptional()

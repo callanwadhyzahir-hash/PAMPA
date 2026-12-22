@@ -37,12 +37,16 @@ export class SalesController {
     @Query('status') status?: string,
     @Query('branchId') branchId?: string,
     @Query('clientId') clientId?: string,
+    @Query('wholesale') wholesale?: string,
+    @Query('pending') pending?: string,
     @Query('limit', new DefaultValuePipe(200), ParseIntPipe) limit = 200,
   ) {
     return this.service.findAll(context, {
       status,
       branchId,
       clientId,
+      wholesale: wholesale === 'true',
+      pending: pending === 'true',
       limit: Math.min(Math.max(limit, 1), 200),
     });
   }
@@ -82,6 +86,18 @@ export class SalesController {
   ) {
     const sale = await this.service.create(context, input);
     await this.record(context, 'SALE_DRAFT_CREATED', sale.id);
+    return sale;
+  }
+
+  /** Wholesale: created and confirmed at once, to be paid later. */
+  @Post('wholesale')
+  @RequirePermissions(SALE_PERMISSIONS.create)
+  async createWholesale(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Body() input: CreateSaleDto,
+  ) {
+    const sale = await this.service.createWholesale(context, input);
+    await this.record(context, 'SALE_CONFIRMED', sale.id);
     return sale;
   }
 

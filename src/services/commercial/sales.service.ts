@@ -109,6 +109,8 @@ export interface Sale {
   total: string;
   status: string;
   notes: string | null;
+  /** Handed over to a client's account, usually paid later. */
+  is_wholesale?: boolean;
   branch: { id: string; name: string; code: string };
   warehouse: { id: string; name: string; code: string };
   client: {
@@ -125,9 +127,33 @@ export interface Sale {
   invoice: InternalInvoice | null;
 }
 
+export interface WholesaleSaleInput {
+  branchId: string;
+  warehouseId: string;
+  clientId: string;
+  notes?: string;
+  items: Array<{
+    productId?: string;
+    variantId?: string;
+    /** Goods not loaded in the catalog: described by hand, no stock. */
+    customName?: string;
+    quantity: number;
+    unitPrice: number;
+  }>;
+}
+
 export const salesService = {
-  async list(filters?: { limit?: number }) {
-    const suffix = filters?.limit ? `?limit=${filters.limit}` : '';
+  async list(filters?: {
+    limit?: number;
+    wholesale?: boolean;
+    /** Confirmed sales with something left to collect. */
+    pending?: boolean;
+  }) {
+    const query = new URLSearchParams();
+    if (filters?.limit) query.set('limit', String(filters.limit));
+    if (filters?.wholesale) query.set('wholesale', 'true');
+    if (filters?.pending) query.set('pending', 'true');
+    const suffix = query.size ? `?${query.toString()}` : '';
     return (await apiFetch<ApiEnvelope<Sale[]>>(`/sales${suffix}`)).data;
   },
   async get(id: string) {
@@ -154,6 +180,16 @@ export const salesService = {
   }) {
     return (
       await apiFetch<ApiEnvelope<Sale>>('/sales', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+  /** Creates and confirms at once: without enough stock nothing is saved. */
+  async createWholesale(input: WholesaleSaleInput) {
+    return (
+      await apiFetch<ApiEnvelope<Sale>>('/sales/wholesale', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),

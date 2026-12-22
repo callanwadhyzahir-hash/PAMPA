@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
+import { completedPayments, saleBalance } from '@/lib/sales/sale-balance';
 import { paymentMethodLabel, saleStatusLabel } from '@/lib/sales-presentation';
 import {
   paymentsService,
@@ -29,19 +30,9 @@ const SURCHARGE_CODE = 'PAMPA-RECARGO';
 
 type Action = { kind: 'void' | 'payment' | 'collect'; sale: Sale };
 
-const completedPayments = (sale: Sale) =>
-  sale.payment.filter((payment) => payment.status === 'COMPLETED');
-
-const balanceOf = (sale: Sale) =>
-  Number(
-    (
-      Number(sale.total) -
-      completedPayments(sale).reduce((sum, row) => sum + Number(row.total), 0)
-    ).toFixed(2),
-  );
-
-/** Units with IMEI and repair charges are sold from their own screens. */
+/** Units with IMEI, repairs and wholesale are sold from their own screens. */
 const isCorrectable = (sale: Sale) =>
+  !sale.is_wholesale &&
   sale.sale_item.every(
     (item) =>
       !item.device_id &&
@@ -108,7 +99,7 @@ export function RecentSales({
     try {
       if (kind === 'collect') {
         await paymentsService.create(sale.id, {
-          items: [{ method, amount: balanceOf(sale) }],
+          items: [{ method, amount: saleBalance(sale) }],
         });
         setNotice(`${saleLabel(sale)} cobrada.`);
       } else {
@@ -295,7 +286,7 @@ export function RecentSales({
                     ? `Se anulan la venta y sus cobros por ${currency(action.sale.total)}, y los productos vuelven al stock. Queda registrada como cancelada.`
                     : action.kind === 'payment'
                       ? 'Se anula el cobro y la venta queda sin pagar, para volver a cobrarla. El stock no cambia.'
-                      : `Saldo a cobrar: ${currency(balanceOf(action.sale))}. No se agrega recargo: si pasa a crédito, anulá la venta y cobrala de nuevo.`}
+                      : `Saldo a cobrar: ${currency(saleBalance(action.sale))}. No se agrega recargo: si pasa a crédito, anulá la venta y cobrala de nuevo.`}
                 </DialogDescription>
               </DialogHeader>
               {action.kind === 'collect' ? (

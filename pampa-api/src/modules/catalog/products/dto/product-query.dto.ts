@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -8,6 +9,8 @@ import {
   Max,
   Min,
 } from 'class-validator';
+
+import { PRODUCT_INSIGHTS, type ProductInsight } from '../product-insights';
 
 export class ProductQueryDto {
   @IsOptional()
@@ -26,6 +29,11 @@ export class ProductQueryDto {
   })
   @IsBoolean()
   isActive?: boolean;
+
+  /** Only the products behind one of the figures of the products page. */
+  @IsOptional()
+  @IsIn(PRODUCT_INSIGHTS)
+  insight?: ProductInsight;
 
   @IsOptional()
   @Type(() => Number)

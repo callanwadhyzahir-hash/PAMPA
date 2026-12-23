@@ -25,6 +25,10 @@ import {
   ProductImage,
   ProductImageUpload,
 } from '@/components/pampa-ui';
+import {
+  INSIGHT_LABELS,
+  ProductInsightsPanel,
+} from '@/components/products/product-insights';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -55,6 +59,7 @@ import {
   productsService,
   type Product,
   type ProductInput,
+  type ProductInsight,
 } from '@/services/catalog/products.service';
 import {
   stockService,
@@ -179,6 +184,10 @@ export default function ProductsPage() {
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
+  const [insight, setInsight] = useState<ProductInsight | null>(null);
+  // Bumped when products or stock change, so the figures reload.
+  const [insightsVersion, setInsightsVersion] = useState(0);
+  const catalogRef = useRef<HTMLDivElement>(null);
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -226,7 +235,7 @@ export default function ProductsPage() {
     );
   }
 
-  async function load(nextPage = page) {
+  async function load(nextPage = page, nextInsight = insight) {
     setLoading(true);
     setError(null);
     try {
@@ -234,6 +243,7 @@ export default function ProductsPage() {
         productsService.list({
           search: search.trim() || undefined,
           categoryId: categoryId || undefined,
+          insight: nextInsight ?? undefined,
           page: nextPage,
         }),
         productCategoriesService.list(),
@@ -424,6 +434,7 @@ export default function ProductsPage() {
         }
       }
 
+      setInsightsVersion((version) => version + 1);
       setOpen(false);
       setEditing(null);
       setStagedImageFile(null);
@@ -442,6 +453,24 @@ export default function ProductsPage() {
     }
   }
 
+  /** Shows in the catalog the products behind a figure; again to undo it. */
+  function filterByInsight(next: ProductInsight | null) {
+    setInsight(next);
+    void load(1, next);
+    if (next) {
+      catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  async function openDetail(id: string) {
+    setError(null);
+    try {
+      setDetail(await productsService.get(id));
+    } catch (reason) {
+      setError(errorMessage(reason));
+    }
+  }
+
   async function toggleActive(product: Product) {
     setError(null);
     try {
@@ -451,6 +480,7 @@ export default function ProductsPage() {
       } else {
         await productsService.update(product.id, { isActive: true });
       }
+      setInsightsVersion((version) => version + 1);
       await load(page);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -465,6 +495,7 @@ export default function ProductsPage() {
     if (!confirmed) return;
     try {
       await productsService.deletePermanently(product.id);
+      setInsightsVersion((version) => version + 1);
       await load(products.length === 1 && page > 1 ? page - 1 : page);
     } catch (reason) {
       setError(errorMessage(reason));
@@ -478,7 +509,7 @@ export default function ProductsPage() {
     }).format(Number(amount));
   }
 
-  if (loading && products.length === 0) {
+  if (loading && products.length === 0 && !insight) {
     return <LoadingState label="Cargando productos" />;
   }
 
@@ -488,7 +519,7 @@ export default function ProductsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Productos</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Catálogo, precios y estado de inventario. {total} registros.
+            Catálogo, precios y estado de inventario.
           </p>
         </div>
         {canCreate ? (
@@ -505,9 +536,37 @@ export default function ProductsPage() {
         </div>
       ) : null}
 
-      <Card>
+      <ProductInsightsPanel
+        refreshKey={insightsVersion}
+        active={insight}
+        onFilter={filterByInsight}
+        onOpen={(id) => void openDetail(id)}
+      />
+
+      <Card ref={catalogRef} className="scroll-mt-20">
         <CardHeader className="border-b">
-          <CardTitle>Catálogo</CardTitle>
+          <CardTitle>
+            Catálogo{' '}
+            <span className="text-sm font-normal text-muted-foreground">
+              {total} {total === 1 ? 'producto' : 'productos'}
+            </span>
+          </CardTitle>
+          {insight ? (
+            <div className="flex flex-wrap items-center gap-2 text-sm">
+              <span>
+                Mostrando solo: <strong>{INSIGHT_LABELS[insight]}</strong>
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => filterByInsight(null)}
+              >
+                <X className="size-3.5" aria-hidden />
+                Ver todos
+              </Button>
+            </div>
+          ) : null}
           <CardDescription>
             La búsqueda acepta nombre, SKU o código de barras.
           </CardDescription>

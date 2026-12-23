@@ -53,6 +53,12 @@ export class ProductsController {
     return this.service.findAll(context, query);
   }
 
+  @Get('insights')
+  @RequirePermissions(PRODUCT_PERMISSIONS.read)
+  insights(@CurrentSecurityContext() context: SecurityContext) {
+    return this.service.insights(context);
+  }
+
   @Get('barcode/:barcode')
   @RequirePermissions(PRODUCT_PERMISSIONS.read)
   findByBarcode(

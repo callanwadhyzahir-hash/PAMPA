@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma, type PrismaClient } from '@prisma/client';
 
 import { PrismaService } from '../../../../database/prisma.service';
+import { isLowStock } from '../low-stock';
 
 export type TransactionClient = Omit<
   PrismaClient,
@@ -140,12 +141,8 @@ export class StockRepository {
         (total, row) => total.plus(row.quantity),
         new Prisma.Decimal(0),
       ),
-      lowStock: totals.filter(
-        (item) =>
-          item.quantity.greaterThan(0) &&
-          item.minimum.greaterThan(0) &&
-          item.quantity.lessThanOrEqualTo(item.minimum),
-      ).length,
+      lowStock: totals.filter((item) => isLowStock(item.quantity, item.minimum))
+        .length,
       outOfStock: totals.filter((item) => item.quantity.lessThanOrEqualTo(0))
         .length,
     };

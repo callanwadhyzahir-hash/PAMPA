@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,9 +10,16 @@ import { Prisma } from '@prisma/client';
 
 import { canSeeCosts } from '../../../common/interceptors/cost-visibility.interceptor';
 import type { SecurityContext } from '../../auth/types/security-context';
+import { isLowStock } from '../../inventory/stock/low-stock';
 import { CreateProductDto } from './dto/create-product.dto';
 import { ProductQueryDto } from './dto/product-query.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
+import {
+  INSIGHTS_PERIOD_DAYS,
+  buildProductInsights,
+  matchInsight,
+  type ProductInsight,
+} from './product-insights';
 import { ProductRepository } from './repositories/product.repository';
 
 // Code 128-safe alphabet without visually ambiguous characters (0/O, 1/I).
@@ -31,6 +39,9 @@ export class ProductsService {
       search: this.normalizeOptional(query.search),
       categoryId: query.categoryId,
       isActive: query.isActive,
+      ids: query.insight
+        ? await this.insightIds(context, query.insight)
+        : undefined,
       page,
       limit,
     });
@@ -43,6 +54,30 @@ export class ProductsService {
         pages: Math.ceil(result.total / limit),
       },
     };
+  }
+
+  /** Figures shown on top of the products page. */
+  async insights(context: SecurityContext) {
+    return buildProductInsights(
+      await this.insightRows(context),
+      canSeeCosts(context),
+    );
+  }
+
+  private async insightIds(context: SecurityContext, insight: ProductInsight) {
+    if (insight === 'BELOW_COST' && !canSeeCosts(context)) {
+      throw new ForbiddenException('No tenés permiso para ver costos.');
+    }
+    return matchInsight(await this.insightRows(context), insight).map(
+      (row) => row.id,
+    );
+  }
+
+  private insightRows(context: SecurityContext) {
+    return this.repository.insightRows(
+      context.companyId,
+      new Date(Date.now() - INSIGHTS_PERIOD_DAYS * 24 * 60 * 60 * 1000),
+    );
   }
 
   async findOne(context: SecurityContext, id: string) {
@@ -407,12 +442,9 @@ export class ProductsService {
       minimum_stock: minimumStock,
       // Same rule as the dashboard and stock summary: "out of stock" covers
       // products never loaded into a warehouse, and "low stock" only applies
-      // while there is stock left and a minimum was actually configured.
+      // while there is stock left.
       out_of_stock: totalStock.lessThanOrEqualTo(0),
-      low_stock:
-        totalStock.greaterThan(0) &&
-        minimumStock.greaterThan(0) &&
-        totalStock.lessThanOrEqualTo(minimumStock),
+      low_stock: isLowStock(totalStock, minimumStock),
     };
   }
 

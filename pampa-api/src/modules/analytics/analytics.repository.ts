@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 
 import { PrismaService } from '../../database/prisma.service';
+import { DEFAULT_LOW_STOCK_UNITS } from '../inventory/stock/low-stock';
 
 @Injectable()
 export class AnalyticsRepository {
@@ -64,7 +65,10 @@ export class AnalyticsRepository {
         SELECT
           COUNT(*) FILTER (WHERE t."qty" <= 0)::int AS "outOfStock",
           COUNT(*) FILTER (
-            WHERE t."qty" > 0 AND t."minimum" > 0 AND t."qty" <= t."minimum"
+            WHERE t."qty" > 0 AND t."qty" <= CASE
+              WHEN t."minimum" > 0 THEN t."minimum"
+              ELSE ${DEFAULT_LOW_STOCK_UNITS}::int
+            END
           )::int AS "lowStock"
         FROM (
           SELECT p."id",

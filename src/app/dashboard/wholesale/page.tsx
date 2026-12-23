@@ -160,7 +160,7 @@ export default function WholesalePage() {
                 type="button"
                 size="sm"
                 aria-pressed={view === option.value}
-                variant={view === option.value ? 'default' : 'outline'}
+                variant={view === option.value ? 'lime' : 'outline'}
                 onClick={() => setView(option.value)}
               >
                 {option.label}
@@ -297,7 +297,7 @@ export default function WholesalePage() {
                     size="sm"
                     role="radio"
                     aria-checked={method === option.value}
-                    variant={method === option.value ? 'default' : 'outline'}
+                    variant={method === option.value ? 'lime' : 'outline'}
                     onClick={() => setMethod(option.value)}
                   >
                     {option.label}

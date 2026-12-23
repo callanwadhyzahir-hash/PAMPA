@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client';
 
 import { INTERNAL_PRODUCTS } from '../../../apple/shared/internal-products';
 import { PrismaService } from '../../../../database/prisma.service';
+import type { ProductInsightRow } from '../product-insights';
 
 const productSelect = {
   id: true,
@@ -66,6 +67,7 @@ interface ProductFilters {
   search?: string;
   categoryId?: string;
   isActive?: boolean;
+  ids?: string[];
   page: number;
   limit: number;
 }
@@ -83,6 +85,7 @@ export class ProductRepository {
       company_id: companyId,
       // Hidden helper products for IMEI devices and repair services.
       code: { notIn: INTERNAL_PRODUCT_CODES },
+      ...(filters.ids ? { id: { in: filters.ids } } : {}),
       ...(filters.categoryId ? { category_id: filters.categoryId } : {}),
       ...(filters.isActive === undefined
         ? {}
@@ -115,6 +118,47 @@ export class ProductRepository {
       this.prisma.product.count({ where }),
     ]);
     return { items, total };
+  }
+
+  /** Every active product with its stock and what it sold since `since`. */
+  insightRows(companyId: string, since: Date) {
+    return this.prisma.$queryRaw<ProductInsightRow[]>`
+      SELECT p."id", p."name", p."unit",
+             p."image_url" AS "imageUrl",
+             p."tracks_stock" AS "tracksStock",
+             p."sale_price" AS "salePrice",
+             p."cost",
+             COALESCE(st."quantity", 0) AS "quantity",
+             COALESCE(st."minimum", 0) AS "minimum",
+             COALESCE(sl."sold", 0) AS "sold",
+             COALESCE(sl."revenue", 0) AS "revenue",
+             p."created_at" < ${since} AS "established",
+             EXISTS (
+               SELECT 1 FROM "stock_movement" sm
+               WHERE sm."product_id" = p."id" AND sm."company_id" = p."company_id"
+                 AND sm."origin" = 'REPAIR' AND sm."created_at" >= ${since}
+             ) AS "usedInRepairs"
+      FROM "product" p
+      LEFT JOIN (
+        SELECT "product_id", SUM("quantity") AS "quantity",
+               SUM("minimum_quantity") AS "minimum"
+        FROM "stock" WHERE "company_id" = ${companyId}::uuid
+        GROUP BY "product_id"
+      ) st ON st."product_id" = p."id"
+      LEFT JOIN (
+        SELECT si."product_id", SUM(si."quantity") AS "sold",
+               SUM(si."total") AS "revenue"
+        FROM "sale_item" si JOIN "sale" s ON s."id" = si."sale_id"
+        WHERE s."company_id" = ${companyId}::uuid
+          AND s."status" NOT IN ('DRAFT', 'CANCELLED')
+          AND s."sale_date" >= ${since}
+        GROUP BY si."product_id"
+      ) sl ON sl."product_id" = p."id"
+      WHERE p."company_id" = ${companyId}::uuid
+        AND p."is_active" = true
+        AND p."code" NOT IN (${Prisma.join(INTERNAL_PRODUCT_CODES)})
+      ORDER BY p."name"
+    `;
   }
 
   findById(companyId: string, id: string) {

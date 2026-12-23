@@ -86,6 +86,43 @@ export interface ProductVariantInput {
   sortOrder?: number;
 }
 
+/** Figures of the products page that can filter the catalog. */
+export type ProductInsight =
+  | 'LOW_STOCK'
+  | 'OUT_OF_STOCK'
+  | 'UNSOLD'
+  | 'BELOW_COST';
+
+export interface ProductInsightItem {
+  id: string;
+  name: string;
+  unit: string;
+  imageUrl: string | null;
+  tracksStock: boolean;
+  stock: string;
+  sold: string;
+  /** Owner-only. */
+  revenue?: string;
+}
+
+export interface ProductInsights {
+  periodDays: number;
+  activeProducts: number;
+  lowStock: number;
+  outOfStock: number;
+  unsold: number;
+  /** Null for whoever cannot see costs. */
+  owner: {
+    invested: string;
+    saleValue: string;
+    withoutCost: number;
+    belowCost: number;
+  } | null;
+  topSellers: ProductInsightItem[];
+  restock: ProductInsightItem[];
+  unsoldProducts: ProductInsightItem[];
+}
+
 interface ProductPage {
   items: Product[];
   pagination: {
@@ -101,6 +138,7 @@ export const productsService = {
     search?: string;
     categoryId?: string;
     isActive?: boolean;
+    insight?: ProductInsight;
     page?: number;
     limit?: number;
   }) {
@@ -110,11 +148,16 @@ export const productsService = {
     if (params?.isActive !== undefined) {
       query.set('isActive', String(params.isActive));
     }
+    if (params?.insight) query.set('insight', params.insight);
     query.set('page', String(params?.page ?? 1));
     query.set('limit', String(params?.limit ?? 20));
     return (
       await apiFetch<ApiEnvelope<ProductPage>>(`/products?${query.toString()}`)
     ).data;
+  },
+  async insights() {
+    return (await apiFetch<ApiEnvelope<ProductInsights>>('/products/insights'))
+      .data;
   },
   async get(id: string) {
     return (await apiFetch<ApiEnvelope<Product>>(`/products/${id}`)).data;

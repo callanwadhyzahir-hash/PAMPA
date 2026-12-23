@@ -302,7 +302,7 @@ export function RecentSales({
                       size="sm"
                       role="radio"
                       aria-checked={method === option.value}
-                      variant={method === option.value ? 'default' : 'outline'}
+                      variant={method === option.value ? 'lime' : 'outline'}
                       onClick={() => setMethod(option.value)}
                     >
                       {option.label}

@@ -32,6 +32,7 @@ import { StockRepository } from '../../inventory/stock/repositories/stock.reposi
 import { recalculateClientBalance } from '../shared/client-balance';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { CreateSaleDto, SaleItemInputDto } from './dto/create-sale.dto';
+import { UpdateWholesaleDto } from './dto/update-wholesale.dto';
 import { SaleRepository } from './repositories/sale.repository';
 
 /**
@@ -116,6 +117,129 @@ export class SalesService {
         isWholesale: true,
       });
       return this.confirmTx(tx, context, draft.id);
+    });
+  }
+
+  /**
+   * Wholesale orders keep changing until they are paid: goods are added,
+   * removed or repriced. Only the difference moves stock.
+   */
+  updateWholesale(
+    context: SecurityContext,
+    id: string,
+    input: UpdateWholesaleDto,
+  ) {
+    return this.stockRepository.transaction(async (tx) => {
+      await this.repository.lockSale(tx, context.companyId, id);
+      const sale = await this.repository.findByIdTx(tx, context.companyId, id);
+      if (!sale) throw new NotFoundException('Venta no encontrada.');
+      if (
+        !sale.is_wholesale ||
+        !['CONFIRMED', 'PARTIALLY_PAID'].includes(sale.status)
+      ) {
+        throw new ConflictException(
+          'Solo se modifican ventas mayoristas que todavía no están cobradas.',
+        );
+      }
+      if (
+        sale.invoice &&
+        ['PENDING', 'APPROVED'].includes(sale.invoice.fiscal_status)
+      ) {
+        throw new ConflictException(
+          'La venta ya tiene factura fiscal: no se puede modificar.',
+        );
+      }
+      if (input.items.some((item) => item.deviceId)) {
+        throw new BadRequestException(
+          'Los equipos con IMEI no se agregan a una venta mayorista.',
+        );
+      }
+      const calculation = await this.calculate(
+        tx,
+        context.companyId,
+        await this.resolveUnlisted(tx, context.companyId, input.items),
+      );
+      const paid = sale.payment
+        .filter((payment) => payment.status === 'COMPLETED')
+        .reduce((sum, row) => sum.plus(row.total), new Prisma.Decimal(0));
+      if (calculation.total.lessThan(paid)) {
+        throw new ConflictException(
+          `El cliente ya pagó $ ${paid.toFixed(2)}: el total no puede quedar por debajo.`,
+        );
+      }
+
+      const changes = new Map<
+        string,
+        {
+          productId: string;
+          variantId?: string;
+          productName: string;
+          quantity: Prisma.Decimal;
+        }
+      >();
+      const add = (
+        productId: string,
+        variantId: string | undefined,
+        productName: string,
+        quantity: Prisma.Decimal,
+      ) => {
+        const key = `${productId}:${variantId ?? ''}`;
+        const current = changes.get(key);
+        changes.set(key, {
+          productId,
+          variantId,
+          productName,
+          quantity: quantity.plus(current?.quantity ?? 0),
+        });
+      };
+      for (const item of sale.sale_item) {
+        if (!item.product.tracks_stock) continue;
+        add(
+          item.product_id,
+          item.variant_id ?? undefined,
+          item.product_name,
+          item.quantity.negated(),
+        );
+      }
+      for (const item of calculation.items) {
+        if (!item.tracksStock) continue;
+        add(item.productId, item.variantId, item.productName, item.quantity);
+      }
+      // Returns first: variants may share one product-level balance.
+      const moves = [...changes.values()].sort((a, b) =>
+        a.quantity.comparedTo(b.quantity),
+      );
+      for (const move of moves) {
+        await this.moveStock(
+          tx,
+          context,
+          sale,
+          move,
+          move.quantity,
+          `Modificación de venta VTA-${this.saleNumber(sale.sale_number)}`,
+        );
+      }
+
+      await this.repository.replaceItems(tx, {
+        companyId: context.companyId,
+        saleId: sale.id,
+        notes: this.optional(input.notes),
+        status: paid.isZero()
+          ? 'CONFIRMED'
+          : paid.equals(calculation.total)
+            ? 'PAID'
+            : 'PARTIALLY_PAID',
+        ...calculation,
+        ...this.receiptSnapshots(calculation),
+      });
+      await recalculateClientBalance(tx, context.companyId, sale.client_id);
+      const updated = await this.repository.findByIdTx(
+        tx,
+        context.companyId,
+        sale.id,
+      );
+      if (!updated) throw new NotFoundException('Venta no encontrada.');
+      return updated;
     });
   }
 
@@ -211,6 +335,7 @@ export class SalesService {
           warrantyDays: item.warranty_days ?? undefined,
           quantity: item.quantity.toNumber(),
           discountPercent: item.discount_percent.toNumber(),
+          resalePrice: item.resale_price?.toNumber(),
           ...(item.manual_price
             ? {
                 unitPriceOverride: item.unit_price,
@@ -231,46 +356,14 @@ export class SalesService {
 
     for (const item of calculation.items) {
       if (!item.tracksStock) continue;
-      const stockVariantId = await this.stockRepository.resolveStockVariantId(
+      await this.moveStock(
         tx,
-        context.companyId,
-        sale.warehouse_id,
-        item.productId,
-        item.variantId,
+        context,
+        sale,
+        item,
+        item.quantity,
+        `Confirmación de venta VTA-${this.saleNumber(sale.sale_number)}`,
       );
-      await this.stockRepository.lockStock(
-        tx,
-        context.companyId,
-        sale.warehouse_id,
-        item.productId,
-        stockVariantId,
-      );
-      const stock = await this.stockRepository.upsertStock(
-        tx,
-        context.companyId,
-        sale.warehouse_id,
-        item.productId,
-        stockVariantId,
-      );
-      const nextQuantity = stock.quantity.minus(item.quantity);
-      if (nextQuantity.isNegative()) {
-        throw new ConflictException(
-          `Stock insuficiente para ${item.productName}.`,
-        );
-      }
-      await this.stockRepository.updateQuantity(tx, stock.id, nextQuantity);
-      await this.stockRepository.createMovement(tx, {
-        companyId: context.companyId,
-        productId: item.productId,
-        variantId: item.variantId,
-        warehouseId: sale.warehouse_id,
-        movementType: 'SALE',
-        quantity: item.quantity,
-        referenceCode: `SALE-${sale.id}`,
-        origin: 'SALE',
-        observations: `Confirmación de venta VTA-${sale.sale_number.toString().padStart(8, '0')}`,
-        actorUserId: context.userId,
-      });
     }
 
     await this.markDevicesSold(tx, context, sale, calculation.items);
@@ -304,25 +397,7 @@ export class SalesService {
       internalNumber,
       companySnapshot: this.json(company),
       clientSnapshot: sale.client ? this.json(sale.client) : undefined,
-      itemsSnapshot: this.json(
-        calculation.items.map((item) => ({
-          productId: item.productId,
-          code: item.productCode,
-          name: item.productName,
-          quantity: item.quantity.toString(),
-          unitPrice: item.unitPrice.toString(),
-          taxRate: item.taxRate.toString(),
-          discountPercent: item.discountPercent.toString(),
-          subtotal: item.subtotal.toString(),
-          total: item.total.toString(),
-        })),
-      ),
-      totalsSnapshot: this.json({
-        subtotal: calculation.subtotal.toString(),
-        taxTotal: calculation.taxTotal.toString(),
-        discountTotal: calculation.discountTotal.toString(),
-        total: calculation.total.toString(),
-      }),
+      ...this.receiptSnapshots(calculation),
     });
     await recalculateClientBalance(tx, context.companyId, sale.client_id);
     const confirmed = await this.repository.findByIdTx(
@@ -439,6 +514,89 @@ export class SalesService {
     });
   }
 
+  /**
+   * Takes stock out of the sale's warehouse, or brings it back when the
+   * quantity is negative.
+   */
+  private async moveStock(
+    tx: Parameters<SaleRepository['findProducts']>[0],
+    context: SecurityContext,
+    sale: { id: string; warehouse_id: string },
+    line: { productId: string; variantId?: string; productName: string },
+    quantity: Prisma.Decimal,
+    observations: string,
+  ) {
+    if (quantity.isZero()) return;
+    const stockVariantId = await this.stockRepository.resolveStockVariantId(
+      tx,
+      context.companyId,
+      sale.warehouse_id,
+      line.productId,
+      line.variantId,
+    );
+    await this.stockRepository.lockStock(
+      tx,
+      context.companyId,
+      sale.warehouse_id,
+      line.productId,
+      stockVariantId,
+    );
+    const stock = await this.stockRepository.upsertStock(
+      tx,
+      context.companyId,
+      sale.warehouse_id,
+      line.productId,
+      stockVariantId,
+    );
+    const nextQuantity = stock.quantity.minus(quantity);
+    if (quantity.isPositive() && nextQuantity.isNegative()) {
+      throw new ConflictException(
+        `Stock insuficiente para ${line.productName}.`,
+      );
+    }
+    await this.stockRepository.updateQuantity(tx, stock.id, nextQuantity);
+    const movement = quantity.isPositive() ? 'SALE' : 'SALE_CANCEL';
+    await this.stockRepository.createMovement(tx, {
+      companyId: context.companyId,
+      productId: line.productId,
+      variantId: line.variantId,
+      warehouseId: sale.warehouse_id,
+      movementType: movement,
+      quantity: quantity.abs(),
+      referenceCode: `${movement === 'SALE' ? 'SALE' : 'SALE-CANCEL'}-${sale.id}`,
+      origin: movement,
+      observations,
+      actorUserId: context.userId,
+    });
+  }
+
+  private receiptSnapshots(
+    calculation: Awaited<ReturnType<SalesService['calculate']>>,
+  ) {
+    return {
+      itemsSnapshot: this.json(
+        calculation.items.map((item) => ({
+          productId: item.productId,
+          code: item.productCode,
+          name: item.productName,
+          quantity: item.quantity.toString(),
+          unitPrice: item.unitPrice.toString(),
+          taxRate: item.taxRate.toString(),
+          discountPercent: item.discountPercent.toString(),
+          subtotal: item.subtotal.toString(),
+          total: item.total.toString(),
+          resalePrice: item.resalePrice?.toString(),
+        })),
+      ),
+      totalsSnapshot: this.json({
+        subtotal: calculation.subtotal.toString(),
+        taxTotal: calculation.taxTotal.toString(),
+        discountTotal: calculation.discountTotal.toString(),
+        total: calculation.total.toString(),
+      }),
+    };
+  }
+
   /** Goods described by hand hang from the hidden "not loaded" product. */
   private async resolveUnlisted(
     tx: Parameters<SaleRepository['findProducts']>[0],
@@ -463,6 +621,7 @@ export class SalesService {
         quantity: item.quantity,
         unitPriceOverride: new Prisma.Decimal(item.unitPrice),
         nameOverride: name,
+        resalePrice: item.resalePrice,
       };
     });
   }
@@ -573,6 +732,9 @@ export class SalesService {
         taxRate: product.tax_rate,
         discountPercent,
         manualPrice: agreedSubtotal !== undefined,
+        resalePrice: input.resalePrice
+          ? new Prisma.Decimal(input.resalePrice)
+          : undefined,
         discount,
         subtotal,
         total: this.money(subtotal.plus(tax)),

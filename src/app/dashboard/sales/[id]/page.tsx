@@ -4,11 +4,12 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Banknote, Printer } from 'lucide-react';
+import { ArrowLeft, Banknote, Pencil, Printer } from 'lucide-react';
 
 import { ErrorState, LoadingState } from '@/components/pampa-ui';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { WholesaleReceipt } from '@/components/wholesale/wholesale-receipt';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
@@ -32,7 +33,7 @@ import {
   saleStatusLabel,
   snapshotText,
 } from '@/lib/sales-presentation';
-import { saleBalance } from '@/lib/sales/sale-balance';
+import { isEditableWholesale } from '@/lib/sales/sale-balance';
 import { ApiError } from '@/services/api';
 import {
   paymentsService,
@@ -202,11 +203,11 @@ export default function SaleDetailPage() {
       <div className="flex flex-col justify-between gap-4 sm:flex-row">
         <div>
           <Link
-            href="/dashboard/sales"
+            href={sale.is_wholesale ? '/dashboard/wholesale' : '/dashboard/sales'}
             className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
           >
             <ArrowLeft className="size-4" aria-hidden />
-            Ventas
+            {sale.is_wholesale ? 'Venta mayorista' : 'Ventas'}
           </Link>
           <p className="text-sm text-muted-foreground">
             VTA-{sale.sale_number.toString().padStart(8, '0')}
@@ -242,6 +243,16 @@ export default function SaleDetailPage() {
               <Banknote className="size-4" />
               Registrar pago
             </Button>
+          ) : null}
+          {isEditableWholesale(sale) &&
+          user?.permissions.includes('sales.update') ? (
+            <Link
+              href={`/dashboard/wholesale/${sale.id}/edit`}
+              className={buttonVariants({ variant: 'outline' })}
+            >
+              <Pencil className="size-4" aria-hidden />
+              Modificar pedido
+            </Link>
           ) : null}
           {sale.invoice ? (
             <Button variant="outline" onClick={() => window.print()}>
@@ -288,8 +299,17 @@ export default function SaleDetailPage() {
               <TableRow>
                 <TableHead>Producto</TableHead>
                 <TableHead>Cantidad</TableHead>
-                <TableHead>Precio (sin IVA)</TableHead>
-                <TableHead>Descuento</TableHead>
+                {sale.is_wholesale ? (
+                  <>
+                    <TableHead>Precio mayorista</TableHead>
+                    <TableHead>Venta al público</TableHead>
+                  </>
+                ) : (
+                  <>
+                    <TableHead>Precio (sin IVA)</TableHead>
+                    <TableHead>Descuento</TableHead>
+                  </>
+                )}
                 <TableHead>Total</TableHead>
               </TableRow>
             </TableHeader>
@@ -308,9 +328,25 @@ export default function SaleDetailPage() {
                   <TableCell>
                     {formatQuantity(item.quantity, item.product.unit)}
                   </TableCell>
-                  <TableCell>{currency(item.unit_price)}</TableCell>
-                  <TableCell>{item.discount_percent}%</TableCell>
-                  <TableCell>{currency(item.total)}</TableCell>
+                  {sale.is_wholesale ? (
+                    <>
+                      <TableCell>
+                        {currency(
+                          String(Number(item.subtotal) / Number(item.quantity)),
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        {item.resale_price ? currency(item.resale_price) : '—'}
+                      </TableCell>
+                      <TableCell>{currency(item.subtotal)}</TableCell>
+                    </>
+                  ) : (
+                    <>
+                      <TableCell>{currency(item.unit_price)}</TableCell>
+                      <TableCell>{item.discount_percent}%</TableCell>
+                      <TableCell>{currency(item.total)}</TableCell>
+                    </>
+                  )}
                 </TableRow>
               ))}
             </TableBody>
@@ -320,7 +356,7 @@ export default function SaleDetailPage() {
               <span>Subtotal</span>
               <span>{currency(sale.subtotal)}</span>
             </div>
-            {Number(sale.discount_total) > 0 ? (
+            {!sale.is_wholesale && Number(sale.discount_total) > 0 ? (
               <div className="flex justify-between text-muted-foreground">
                 <span>Descuentos</span>
                 <span>-{currency(sale.discount_total)}</span>
@@ -654,9 +690,20 @@ function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
     ? clientBusinessName || clientPersonName || 'Cliente'
     : 'Consumidor final';
   const clientTaxId = snapshotText(invoice.client_snapshot, 'tax_id');
-  const balance = saleBalance(sale);
 
   if (typeof document === 'undefined') return null;
+
+  if (sale.is_wholesale) {
+    return createPortal(
+      <div
+        id="sale-receipt-print"
+        className="hidden bg-white p-6 text-gray-900 print:block"
+      >
+        <WholesaleReceipt sale={sale} />
+      </div>,
+      document.body,
+    );
+  }
 
   return createPortal(
     <div
@@ -728,18 +775,6 @@ function SaleReceiptPrintSheet({ sale }: { sale: Sale }) {
         <dd className="pt-2 text-right text-base font-semibold">
           {currency(sale.total)}
         </dd>
-        {sale.is_wholesale && sale.status !== 'CANCELLED' ? (
-          <>
-            <dt className="text-gray-600">Pagado</dt>
-            <dd className="text-right">
-              {currency(String(Number(sale.total) - balance))}
-            </dd>
-            <dt className="font-semibold">Saldo pendiente</dt>
-            <dd className="text-right font-semibold">
-              {currency(String(balance))}
-            </dd>
-          </>
-        ) : null}
       </dl>
       <div className="mt-4 border-t border-gray-300 pt-4 text-sm">
         <p className="font-medium">

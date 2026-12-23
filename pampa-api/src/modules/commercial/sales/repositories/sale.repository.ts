@@ -23,6 +23,7 @@ export const saleDetailSelect = {
   confirmed_at: true,
   cancelled_at: true,
   cancellation_reason: true,
+  company: { select: { name: true, logo_url: true } },
   branch: { select: { id: true, name: true, code: true } },
   warehouse: { select: { id: true, name: true, code: true } },
   client: {
@@ -54,6 +55,7 @@ export const saleDetailSelect = {
       tax_rate: true,
       discount_percent: true,
       manual_price: true,
+      resale_price: true,
       subtotal: true,
       total: true,
       product: { select: { tracks_stock: true, unit: true, code: true } },
@@ -70,6 +72,32 @@ export const saleDetailSelect = {
   },
   invoice: true,
 } satisfies Prisma.saleSelect;
+
+interface SaleTotals {
+  subtotal: Prisma.Decimal;
+  taxTotal: Prisma.Decimal;
+  discountTotal: Prisma.Decimal;
+  total: Prisma.Decimal;
+}
+
+interface NewSaleItem {
+  productId: string;
+  variantId?: string;
+  variantLabel?: string;
+  deviceId?: string;
+  warrantyDays?: number;
+  lineNumber: number;
+  productName: string;
+  productCode: string;
+  quantity: Prisma.Decimal;
+  unitPrice: Prisma.Decimal;
+  taxRate: Prisma.Decimal;
+  discountPercent: Prisma.Decimal;
+  manualPrice: boolean;
+  resalePrice?: Prisma.Decimal;
+  subtotal: Prisma.Decimal;
+  total: Prisma.Decimal;
+}
 
 @Injectable()
 export class SaleRepository {
@@ -179,23 +207,7 @@ export class SaleRepository {
       taxTotal: Prisma.Decimal;
       discountTotal: Prisma.Decimal;
       total: Prisma.Decimal;
-      items: Array<{
-        productId: string;
-        variantId?: string;
-        variantLabel?: string;
-        deviceId?: string;
-        warrantyDays?: number;
-        lineNumber: number;
-        productName: string;
-        productCode: string;
-        quantity: Prisma.Decimal;
-        unitPrice: Prisma.Decimal;
-        taxRate: Prisma.Decimal;
-        discountPercent: Prisma.Decimal;
-        manualPrice: boolean;
-        subtotal: Prisma.Decimal;
-        total: Prisma.Decimal;
-      }>;
+      items: NewSaleItem[];
     },
   ) {
     return tx.sale.create({
@@ -213,52 +225,102 @@ export class SaleRepository {
         total: data.total,
         status: 'DRAFT',
         sale_item: {
-          create: data.items.map((item) => ({
-            line_number: item.lineNumber,
-            product_name: item.productName,
-            product_code: item.productCode,
-            // The nested create uses relations, so the raw variant_id is refused.
-            product_variant: item.variantId
-              ? {
-                  connect: {
-                    id_company_id: {
-                      id: item.variantId,
-                      company_id: data.companyId,
-                    },
-                  },
-                }
-              : undefined,
-            variant_label: item.variantLabel,
-            quantity: item.quantity,
-            unit_price: item.unitPrice,
-            tax_rate: item.taxRate,
-            discount_percent: item.discountPercent,
-            manual_price: item.manualPrice,
-            subtotal: item.subtotal,
-            total: item.total,
-            product: {
-              connect: {
-                id_company_id: {
-                  id: item.productId,
-                  company_id: data.companyId,
-                },
-              },
-            },
-            warranty_days: item.deviceId ? (item.warrantyDays ?? null) : null,
-            device: item.deviceId
-              ? {
-                  connect: {
-                    id_company_id: {
-                      id: item.deviceId,
-                      company_id: data.companyId,
-                    },
-                  },
-                }
-              : undefined,
-          })),
+          create: this.itemRows(data.companyId, data.items),
         },
       },
       select: saleDetailSelect,
+    });
+  }
+
+  private itemRows(companyId: string, items: NewSaleItem[]) {
+    return items.map((item) => ({
+      line_number: item.lineNumber,
+      product_name: item.productName,
+      product_code: item.productCode,
+      // The nested create uses relations, so the raw variant_id is refused.
+      product_variant: item.variantId
+        ? {
+            connect: {
+              id_company_id: {
+                id: item.variantId,
+                company_id: companyId,
+              },
+            },
+          }
+        : undefined,
+      variant_label: item.variantLabel,
+      quantity: item.quantity,
+      unit_price: item.unitPrice,
+      tax_rate: item.taxRate,
+      discount_percent: item.discountPercent,
+      manual_price: item.manualPrice,
+      resale_price: item.resalePrice,
+      subtotal: item.subtotal,
+      total: item.total,
+      product: {
+        connect: {
+          id_company_id: {
+            id: item.productId,
+            company_id: companyId,
+          },
+        },
+      },
+      warranty_days: item.deviceId ? (item.warrantyDays ?? null) : null,
+      device: item.deviceId
+        ? {
+            connect: {
+              id_company_id: {
+                id: item.deviceId,
+                company_id: companyId,
+              },
+            },
+          }
+        : undefined,
+    }));
+  }
+
+  /** Serializes with payments of the same sale (same key as PaymentRepository). */
+  lockSale(tx: TransactionClient, companyId: string, saleId: string) {
+    const key = `${companyId}:payment:${saleId}`;
+    return tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
+  }
+
+  /** Rewrites the lines of a confirmed sale and its internal receipt. */
+  async replaceItems(
+    tx: TransactionClient,
+    data: SaleTotals & {
+      companyId: string;
+      saleId: string;
+      notes?: string;
+      status: 'CONFIRMED' | 'PARTIALLY_PAID' | 'PAID';
+      items: NewSaleItem[];
+      itemsSnapshot: Prisma.InputJsonValue;
+      totalsSnapshot: Prisma.InputJsonValue;
+    },
+  ) {
+    await tx.sale_item.deleteMany({
+      where: { sale_id: data.saleId, company_id: data.companyId },
+    });
+    await tx.sale.update({
+      where: { id: data.saleId },
+      data: {
+        notes: data.notes ?? null,
+        subtotal: data.subtotal,
+        tax_total: data.taxTotal,
+        discount_total: data.discountTotal,
+        total: data.total,
+        status: data.status,
+        updated_at: new Date(),
+        sale_item: { create: this.itemRows(data.companyId, data.items) },
+      },
+    });
+    await tx.invoice.updateMany({
+      where: { sale_id: data.saleId, company_id: data.companyId },
+      data: {
+        items_snapshot: data.itemsSnapshot,
+        totals_snapshot: data.totalsSnapshot,
+        updated_at: new Date(),
+      },
     });
   }
 

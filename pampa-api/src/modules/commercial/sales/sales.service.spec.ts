@@ -38,6 +38,8 @@ describe('SalesService', () => {
     companySnapshot: jest.fn(),
     createInvoice: jest.fn(),
     cancel: jest.fn(),
+    lockSale: jest.fn(),
+    replaceItems: jest.fn(),
   };
   const stock = {
     transaction: jest.fn(),
@@ -341,6 +343,99 @@ describe('SalesService', () => {
         'Stock insuficiente para Producto.',
       );
       expect(repository.confirm).not.toHaveBeenCalled();
+    });
+
+    describe('changing an unpaid order', () => {
+      const order = (over: Record<string, unknown> = {}) => ({
+        id: 'sale-a',
+        status: 'CONFIRMED',
+        is_wholesale: true,
+        warehouse_id: 'warehouse-a',
+        client_id: 'client-a',
+        sale_number: BigInt(1),
+        invoice: { fiscal_status: 'NOT_REQUESTED' },
+        payment: [],
+        sale_item: [
+          {
+            product_id: 'product-a',
+            variant_id: null,
+            product_name: 'Producto',
+            quantity: new Prisma.Decimal(2),
+            product: { tracks_stock: true },
+          },
+        ],
+        ...over,
+      });
+      const change = (quantity: number) => ({
+        items: [
+          { productId: 'product-a', quantity, unitPrice: 80, resalePrice: 120 },
+          { customName: 'Funda', quantity: 1, unitPrice: 50 },
+        ] as never[],
+      });
+
+      beforeEach(() => {
+        stock.upsertStock.mockResolvedValue({
+          id: 'stock-a',
+          quantity: new Prisma.Decimal(3),
+        });
+      });
+
+      it.each([
+        [5, 0, 'SALE', 3],
+        [1, 4, 'SALE_CANCEL', 1],
+      ])(
+        'moves only the difference when 2 units become %i',
+        async (quantity, left, movementType, moved) => {
+          repository.findByIdTx.mockResolvedValue(order());
+          await service.updateWholesale(context, 'sale-a', change(quantity));
+          expect(stock.updateQuantity).toHaveBeenCalledWith(
+            tx,
+            'stock-a',
+            new Prisma.Decimal(left),
+          );
+          expect(stock.createMovement).toHaveBeenCalledWith(
+            tx,
+            expect.objectContaining({
+              movementType,
+              quantity: new Prisma.Decimal(moved),
+            }),
+          );
+          expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+        },
+      );
+
+      it('leaves stock alone when only prices or unloaded goods change', async () => {
+        repository.findByIdTx.mockResolvedValue(order());
+        await service.updateWholesale(context, 'sale-a', change(2));
+        expect(stock.updateQuantity).not.toHaveBeenCalled();
+        const [[, saved]] = repository.replaceItems.mock.calls as Array<
+          [unknown, { items: unknown[]; status: string }]
+        >;
+        expect(saved.status).toBe('CONFIRMED');
+        expect(saved.items[0]).toMatchObject({
+          resalePrice: new Prisma.Decimal(120),
+        });
+      });
+
+      it.each([
+        ['already paid', { status: 'PAID' }],
+        ['not wholesale', { is_wholesale: false }],
+        ['fiscally invoiced', { invoice: { fiscal_status: 'APPROVED' } }],
+        [
+          'worth less than what was paid',
+          {
+            status: 'PARTIALLY_PAID',
+            payment: [{ status: 'COMPLETED', total: new Prisma.Decimal(1000) }],
+          },
+        ],
+      ])('refuses an order %s', async (_name, over) => {
+        repository.findByIdTx.mockResolvedValue(order(over));
+        await expect(
+          service.updateWholesale(context, 'sale-a', change(3)),
+        ).rejects.toBeInstanceOf(ConflictException);
+        expect(stock.updateQuantity).not.toHaveBeenCalled();
+        expect(repository.replaceItems).not.toHaveBeenCalled();
+      });
     });
 
     it('needs a client to charge later', () => {

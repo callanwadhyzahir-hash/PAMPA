@@ -5,6 +5,7 @@ import {
   Get,
   Optional,
   Param,
+  Patch,
   ParseIntPipe,
   ParseUUIDPipe,
   Post,
@@ -18,6 +19,7 @@ import { RequirePermissions } from '../../auth/decorators/require-permissions.de
 import type { SecurityContext } from '../../auth/types/security-context';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
 import { CreateSaleDto } from './dto/create-sale.dto';
+import { UpdateWholesaleDto } from './dto/update-wholesale.dto';
 import { SALE_PERMISSIONS } from './sale.permissions';
 import { SalesService } from './sales.service';
 
@@ -98,6 +100,19 @@ export class SalesController {
   ) {
     const sale = await this.service.createWholesale(context, input);
     await this.record(context, 'SALE_CONFIRMED', sale.id);
+    return sale;
+  }
+
+  /** Changes the lines of a wholesale sale that is not fully paid yet. */
+  @Patch(':id/wholesale')
+  @RequirePermissions(SALE_PERMISSIONS.update)
+  async updateWholesale(
+    @CurrentSecurityContext() context: SecurityContext,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: UpdateWholesaleDto,
+  ) {
+    const sale = await this.service.updateWholesale(context, id, input);
+    await this.record(context, 'SALE_UPDATED', id);
     return sale;
   }
 

@@ -754,12 +754,14 @@ model sale_item {
   sale             sale             @relation(fields: [sale_id, company_id], references: [id, company_id], onDelete: Cascade, onUpdate: NoAction, map: "fk_sale_item_sale_company")
   product_variant  product_variant? @relation(fields: [variant_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_variant_company")
 
-  device_id     String? @db.Uuid
-  device        device? @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_device_company")
+  device_id     String?  @db.Uuid
+  device        device?  @relation(fields: [device_id, company_id], references: [id, company_id], onDelete: NoAction, onUpdate: NoAction, map: "fk_sale_item_device_company")
   /// Device lines only: warranty days chosen at the point of sale (NULL = default).
   warranty_days Int?
   /// Price agreed by hand at the point of sale; confirming keeps it.
-  manual_price  Boolean @default(false)
+  manual_price  Boolean  @default(false)
+  /// Wholesale lines: price the buyer is meant to resell at.
+  resale_price  Decimal? @db.Decimal(15, 2)
 
   @@unique([sale_id, line_number], map: "uq_sale_item_line")
   @@index([product_id], map: "idx_sale_item_product")

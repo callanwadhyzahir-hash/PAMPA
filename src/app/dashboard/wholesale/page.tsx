@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { Banknote, Plus } from 'lucide-react';
+import { Banknote, Pencil, Plus } from 'lucide-react';
 
 import { LoadingState } from '@/components/pampa-ui';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +18,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
-import { saleBalance } from '@/lib/sales/sale-balance';
+import { isEditableWholesale, saleBalance } from '@/lib/sales/sale-balance';
 import { saleStatusLabel } from '@/lib/sales-presentation';
 import {
   paymentsService,
@@ -213,7 +213,7 @@ export default function WholesalePage() {
                       </p>
                     ) : null}
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex flex-wrap gap-1.5">
                     {open && can('payments.create') ? (
                       <Button
                         type="button"
@@ -229,6 +229,18 @@ export default function WholesalePage() {
                         <Banknote className="size-3.5" aria-hidden />
                         Cobrar
                       </Button>
+                    ) : null}
+                    {isEditableWholesale(sale) && can('sales.update') ? (
+                      <Link
+                        href={`/dashboard/wholesale/${sale.id}/edit`}
+                        className={buttonVariants({
+                          variant: 'outline',
+                          size: 'sm',
+                        })}
+                      >
+                        <Pencil className="size-3.5" aria-hidden />
+                        Modificar
+                      </Link>
                     ) : null}
                     <Link
                       href={`/dashboard/sales/${sale.id}`}

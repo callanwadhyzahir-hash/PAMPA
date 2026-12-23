@@ -81,6 +81,13 @@ export class SaleItemInputDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   unitPrice?: number;
+
+  /** Wholesale: price the buyer is meant to resell at. Informative only. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0.01)
+  resalePrice?: number;
 }
 
 export class CreateSaleDto {

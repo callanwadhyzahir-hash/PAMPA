@@ -34,6 +34,8 @@ export interface SaleItem {
   discount_percent: string;
   /** Price agreed by hand at the point of sale. */
   manual_price?: boolean;
+  /** Wholesale: price the buyer is meant to resell at. */
+  resale_price?: string | null;
   subtotal: string;
   total: string;
   product: { tracks_stock: boolean; unit: string };
@@ -111,6 +113,7 @@ export interface Sale {
   notes: string | null;
   /** Handed over to a client's account, usually paid later. */
   is_wholesale?: boolean;
+  company?: { name: string; logo_url: string | null };
   branch: { id: string; name: string; code: string };
   warehouse: { id: string; name: string; code: string };
   client: {
@@ -139,6 +142,8 @@ export interface WholesaleSaleInput {
     customName?: string;
     quantity: number;
     unitPrice: number;
+    /** Price the buyer is meant to resell at (informative). */
+    resalePrice?: number;
   }>;
 }
 
@@ -191,6 +196,19 @@ export const salesService = {
     return (
       await apiFetch<ApiEnvelope<Sale>>('/sales/wholesale', {
         method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      })
+    ).data;
+  },
+  /** Only while it is not fully paid; stock moves by the difference. */
+  async updateWholesale(
+    id: string,
+    input: Pick<WholesaleSaleInput, 'items' | 'notes'>,
+  ) {
+    return (
+      await apiFetch<ApiEnvelope<Sale>>(`/sales/${id}/wholesale`, {
+        method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
       })

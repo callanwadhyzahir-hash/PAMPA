@@ -20,6 +20,11 @@ import {
   matchInsight,
   type ProductInsight,
 } from './product-insights';
+import {
+  groupCases,
+  searchProducts,
+  type ProductSearch,
+} from './product-search';
 import { ProductRepository } from './repositories/product.repository';
 
 // Code 128-safe alphabet without visually ambiguous characters (0/O, 1/I).
@@ -35,16 +40,25 @@ export class ProductsService {
   async findAll(context: SecurityContext, query: ProductQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
-    const result = await this.repository.findAll(context.companyId, {
-      search: this.normalizeOptional(query.search),
+    const filters = {
       categoryId: query.categoryId,
       isActive: query.isActive,
       ids: query.insight
         ? await this.insightIds(context, query.insight)
         : undefined,
-      page,
-      limit,
-    });
+    };
+    const search = this.normalizeOptional(query.search);
+    const result =
+      search || query.caseBrand || query.caseModel
+        ? await this.searchPage(context, { ...query, search }, filters, {
+            page,
+            limit,
+          })
+        : await this.repository.findAll(context.companyId, {
+            ...filters,
+            page,
+            limit,
+          });
     return {
       items: result.items.map((product) => this.withStockSummary(product)),
       pagination: {
@@ -54,6 +68,39 @@ export class ProductsService {
         pages: Math.ceil(result.total / limit),
       },
     };
+  }
+
+  /** One page of the ranked matches, in ranking order. */
+  private async searchPage(
+    context: SecurityContext,
+    search: ProductSearch,
+    filters: { categoryId?: string; isActive?: boolean; ids?: string[] },
+    { page, limit }: { page: number; limit: number },
+  ) {
+    const matches = searchProducts(
+      await this.repository.searchRows(context.companyId, filters),
+      search,
+    );
+    const ids = matches
+      .slice((page - 1) * limit, page * limit)
+      .map((row) => row.id);
+    if (ids.length === 0) return { items: [], total: matches.length };
+    const { items } = await this.repository.findAll(context.companyId, {
+      ids,
+      page: 1,
+      limit,
+    });
+    return {
+      items: items.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)),
+      total: matches.length,
+    };
+  }
+
+  /** Active phone cases grouped by brand and model. */
+  async caseModels(context: SecurityContext) {
+    return groupCases(
+      await this.repository.searchRows(context.companyId, { isActive: true }),
+    );
   }
 
   /** Figures shown on top of the products page. */

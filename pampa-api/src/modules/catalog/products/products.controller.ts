@@ -59,6 +59,12 @@ export class ProductsController {
     return this.service.insights(context);
   }
 
+  @Get('case-models')
+  @RequirePermissions(PRODUCT_PERMISSIONS.read)
+  caseModels(@CurrentSecurityContext() context: SecurityContext) {
+    return this.service.caseModels(context);
+  }
+
   @Get('barcode/:barcode')
   @RequirePermissions(PRODUCT_PERMISSIONS.read)
   findByBarcode(

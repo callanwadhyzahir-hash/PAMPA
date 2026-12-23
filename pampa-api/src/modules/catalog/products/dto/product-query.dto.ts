@@ -17,6 +17,15 @@ export class ProductQueryDto {
   @IsString()
   search?: string;
 
+  /** Phone cases only: brand and model read from the product name. */
+  @IsOptional()
+  @IsString()
+  caseBrand?: string;
+
+  @IsOptional()
+  @IsString()
+  caseModel?: string;
+
   @IsOptional()
   @IsUUID()
   categoryId?: string;

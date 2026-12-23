@@ -25,6 +25,7 @@ import {
   ProductImage,
   ProductImageUpload,
 } from '@/components/pampa-ui';
+import { CaseModelPicker } from '@/components/products/case-model-picker';
 import {
   INSIGHT_LABELS,
   ProductInsightsPanel,
@@ -57,6 +58,7 @@ import {
 } from '@/services/catalog/product-categories.service';
 import {
   productsService,
+  type CaseFilter,
   type Product,
   type ProductInput,
   type ProductInsight,
@@ -185,6 +187,11 @@ export default function ProductsPage() {
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [insight, setInsight] = useState<ProductInsight | null>(null);
+  const [caseFilter, setCaseFilter] = useState<CaseFilter | null>(null);
+  // Only the first load replaces the whole page: later ones must not unmount
+  // the search box while the user is typing.
+  const [loadedOnce, setLoadedOnce] = useState(false);
+  const latestLoad = useRef(0);
   // Bumped when products or stock change, so the figures reload.
   const [insightsVersion, setInsightsVersion] = useState(0);
   const catalogRef = useRef<HTMLDivElement>(null);
@@ -235,7 +242,8 @@ export default function ProductsPage() {
     );
   }
 
-  async function load(nextPage = page, nextInsight = insight) {
+  async function load(nextPage = page) {
+    const request = ++latestLoad.current;
     setLoading(true);
     setError(null);
     try {
@@ -243,20 +251,26 @@ export default function ProductsPage() {
         productsService.list({
           search: search.trim() || undefined,
           categoryId: categoryId || undefined,
-          insight: nextInsight ?? undefined,
+          insight: insight ?? undefined,
+          caseFilter: caseFilter ?? undefined,
           page: nextPage,
         }),
         productCategoriesService.list(),
       ]);
+      // A slower answer to an older search must not replace a newer one.
+      if (request !== latestLoad.current) return;
       setProducts(productPage.items);
       setPage(productPage.pagination.page);
       setPages(Math.max(productPage.pagination.pages, 1));
       setTotal(productPage.pagination.total);
       setCategories(categoryRows.filter((category) => category.is_active));
     } catch (reason) {
-      setError(errorMessage(reason));
+      if (request === latestLoad.current) setError(errorMessage(reason));
     } finally {
-      setLoading(false);
+      if (request === latestLoad.current) {
+        setLoading(false);
+        setLoadedOnce(true);
+      }
     }
   }
 
@@ -269,11 +283,12 @@ export default function ProductsPage() {
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void load(1), 0);
+    // The pause lets a barcode scanner finish typing the whole code.
+    const timer = window.setTimeout(() => void load(1), loadedOnce ? 250 : 0);
     return () => window.clearTimeout(timer);
-    // Filters are submitted explicitly to support barcode scanners.
+    // Reloads when a filter changes, not on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [search, categoryId, insight, caseFilter]);
 
   function openCreate() {
     setEditing(null);
@@ -456,7 +471,6 @@ export default function ProductsPage() {
   /** Shows in the catalog the products behind a figure; again to undo it. */
   function filterByInsight(next: ProductInsight | null) {
     setInsight(next);
-    void load(1, next);
     if (next) {
       catalogRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -509,7 +523,7 @@ export default function ProductsPage() {
     }).format(Number(amount));
   }
 
-  if (loading && products.length === 0 && !insight) {
+  if (loading && !loadedOnce) {
     return <LoadingState label="Cargando productos" />;
   }
 
@@ -568,7 +582,8 @@ export default function ProductsPage() {
             </div>
           ) : null}
           <CardDescription>
-            La búsqueda acepta nombre, SKU o código de barras.
+            Buscá por marca, modelo, color, SKU o código de barras. Por ejemplo:
+            «16 pro max negra».
           </CardDescription>
           <form
             className="mt-3 flex flex-col gap-2 sm:flex-row"
@@ -584,7 +599,7 @@ export default function ProductsPage() {
               />
               <Input
                 className="pl-9"
-                placeholder="Nombre, SKU o escanear código"
+                placeholder="Nombre, modelo, color, SKU o escanear código"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
@@ -592,7 +607,10 @@ export default function ProductsPage() {
             <select
               className="h-10 rounded-xl border border-input bg-card px-3 text-base md:h-9 md:text-sm"
               value={categoryId}
-              onChange={(event) => setCategoryId(event.target.value)}
+              onChange={(event) => {
+                setCategoryId(event.target.value);
+                setCaseFilter(null);
+              }}
             >
               <option value="">Todas las categorías</option>
               {categories.map((category) => (
@@ -605,6 +623,16 @@ export default function ProductsPage() {
               Buscar
             </Button>
           </form>
+          <div className="mt-2">
+            <CaseModelPicker
+              value={caseFilter}
+              onChange={(next) => {
+                setCaseFilter(next);
+                if (next) setCategoryId('');
+              }}
+              refreshKey={insightsVersion}
+            />
+          </div>
         </CardHeader>
         <CardContent>
           {products.length === 0 ? (
@@ -673,6 +701,13 @@ export default function ProductsPage() {
                         <h3 className="line-clamp-2 text-sm font-semibold leading-snug">
                           {product.name}
                         </h3>
+                        {product.product_variant.length > 0 ? (
+                          <p className="line-clamp-2 text-xs">
+                            {product.product_variant
+                              .map((variant) => variant.label)
+                              .join(' · ')}
+                          </p>
+                        ) : null}
                         <p className="text-xs text-muted-foreground">
                           SKU {product.code}
                           {product.barcode ? ` · ${product.barcode}` : ''}

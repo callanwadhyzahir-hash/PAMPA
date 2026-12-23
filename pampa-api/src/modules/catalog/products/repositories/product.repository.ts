@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client';
 import { INTERNAL_PRODUCTS } from '../../../apple/shared/internal-products';
 import { PrismaService } from '../../../../database/prisma.service';
 import type { ProductInsightRow } from '../product-insights';
+import type { ProductSearchRow } from '../product-search';
 
 const productSelect = {
   id: true,
@@ -37,6 +38,7 @@ const productSelect = {
     select: {
       id: true,
       warehouse_id: true,
+      variant_id: true,
       quantity: true,
       minimum_quantity: true,
       maximum_quantity: true,
@@ -64,7 +66,6 @@ function barcodeWhere(barcode: string): Prisma.productWhereInput {
 }
 
 interface ProductFilters {
-  search?: string;
   categoryId?: string;
   isActive?: boolean;
   ids?: string[];
@@ -90,22 +91,6 @@ export class ProductRepository {
       ...(filters.isActive === undefined
         ? {}
         : { is_active: filters.isActive }),
-      ...(filters.search
-        ? {
-            OR: [
-              { name: { contains: filters.search, mode: 'insensitive' } },
-              { code: { contains: filters.search, mode: 'insensitive' } },
-              { barcode: { contains: filters.search, mode: 'insensitive' } },
-              {
-                product_barcode: {
-                  some: {
-                    barcode: { contains: filters.search, mode: 'insensitive' },
-                  },
-                },
-              },
-            ],
-          }
-        : {}),
     };
     const [items, total] = await this.prisma.$transaction([
       this.prisma.product.findMany({
@@ -118,6 +103,51 @@ export class ProductRepository {
       this.prisma.product.count({ where }),
     ]);
     return { items, total };
+  }
+
+  /** Light rows of the whole catalog, matched and ranked in memory. */
+  async searchRows(
+    companyId: string,
+    filters: Pick<ProductFilters, 'categoryId' | 'isActive' | 'ids'>,
+  ): Promise<ProductSearchRow[]> {
+    const rows = await this.prisma.product.findMany({
+      where: {
+        company_id: companyId,
+        code: { notIn: INTERNAL_PRODUCT_CODES },
+        ...(filters.ids ? { id: { in: filters.ids } } : {}),
+        ...(filters.categoryId ? { category_id: filters.categoryId } : {}),
+        ...(filters.isActive === undefined
+          ? {}
+          : { is_active: filters.isActive }),
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        barcode: true,
+        is_active: true,
+        product_category: { select: { name: true } },
+        product_barcode: { select: { barcode: true } },
+        product_variant: {
+          where: { is_active: true },
+          select: { label: true },
+        },
+        stock: { select: { quantity: true } },
+      },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      code: row.code,
+      isActive: row.is_active,
+      category: row.product_category?.name ?? null,
+      barcodes: [
+        ...(row.barcode ? [row.barcode] : []),
+        ...row.product_barcode.map((item) => item.barcode),
+      ],
+      variants: row.product_variant.map((item) => item.label),
+      units: row.stock.reduce((sum, item) => sum + Number(item.quantity), 0),
+    }));
   }
 
   /** Every active product with its stock and what it sold since `since`. */

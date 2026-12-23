@@ -6,14 +6,15 @@ import { useRouter } from 'next/navigation';
 import { Banknote, Camera, CheckCircle2, Minus, Plus, Trash2 } from 'lucide-react';
 
 import { BarcodeCameraDialog } from '@/components/barcode';
-import { LoadingState, ProductImage, ProductPickerRow } from '@/components/pampa-ui';
+import { LoadingState, ProductImage } from '@/components/pampa-ui';
+import { CaseModelPicker } from '@/components/products/case-model-picker';
+import { ProductResult } from '@/components/sales/product-result';
 import { RecentSales } from '@/components/sales/recent-sales';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuthSession } from '@/hooks/use-auth-session';
 import { useBarcodeEntry } from '@/hooks/use-barcode-entry';
-import { formatQuantity } from '@/lib/format';
 import {
   addProductToDraft,
   draftTotals,
@@ -37,6 +38,7 @@ import {
 } from '@/services/commercial/sales.service';
 import {
   productsService,
+  type CaseFilter,
   type Product,
 } from '@/services/catalog/products.service';
 import {
@@ -49,7 +51,10 @@ export default function NewSalePage() {
   const [branches, setBranches] = useState<BranchDetail[]>([]);
   const [warehouses, setWarehouses] = useState<Warehouse[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
+  // Products of the cart; search results come from the API on every search.
   const [products, setProducts] = useState<Product[]>([]);
+  const [results, setResults] = useState<Product[] | null>(null);
+  const [caseFilter, setCaseFilter] = useState<CaseFilter | null>(null);
   const [branchId, setBranchId] = useState('');
   const [warehouseId, setWarehouseId] = useState('');
   const [clientId, setClientId] = useState('');
@@ -91,9 +96,8 @@ export default function NewSalePage() {
       branchesService.list(),
       warehousesService.list(),
       clientsService.list(),
-      productsService.list({ isActive: true, limit: 100 }),
     ])
-      .then(([branchRows, warehouseRows, clientRows, productPage]) => {
+      .then(([branchRows, warehouseRows, clientRows]) => {
         if (!active) return;
         const activeBranches = branchRows.filter((row) => row.is_active);
         const activeWarehouses = warehouseRows.filter((row) => row.is_active);
@@ -117,7 +121,6 @@ export default function NewSalePage() {
           setWarehouseId(defaultWarehouse?.id ?? '');
         }
         setClients(clientRows.filter((row) => row.is_active));
-        setProducts(productPage.items.filter((row) => row.is_active));
       })
       .catch((reason: unknown) => setError(message(reason)))
       .finally(() => active && setLoading(false));
@@ -129,17 +132,30 @@ export default function NewSalePage() {
   const availableWarehouses = warehouses.filter(
     (warehouse) => warehouse.branch_id === branchId,
   );
-  const matchingProducts = useMemo(() => {
-    const term = productSearch.trim().toLocaleLowerCase('es');
-    if (!term) return products.slice(0, 20);
-    return products
-      .filter((product) =>
-        `${product.name} ${product.code} ${product.barcode ?? ''}`
-          .toLocaleLowerCase('es')
-          .includes(term),
-      )
-      .slice(0, 20);
-  }, [productSearch, products]);
+  const searchTerm = productSearch.trim();
+  const searching = Boolean(searchTerm || caseFilter);
+
+  useEffect(() => {
+    if (!searchTerm && !caseFilter) return;
+    let active = true;
+    // The pause lets a barcode scanner finish typing the whole code.
+    const timer = window.setTimeout(() => {
+      productsService
+        .list({
+          search: searchTerm || undefined,
+          caseFilter: caseFilter ?? undefined,
+          isActive: true,
+          limit: SEARCH_LIMIT,
+        })
+        .then((page) => active && setResults(page.items))
+        .catch((reason: unknown) => active && setError(message(reason)));
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+    // salesVersion: the stock shown changes after each sale.
+  }, [searchTerm, caseFilter, salesVersion]);
 
   const surchargePercent =
     canCollect && paymentMethod === 'CREDIT_CARD'
@@ -165,26 +181,30 @@ export default function NewSalePage() {
     [items, products, surchargePercent],
   );
 
-  function addProduct(product: Product) {
-    setItems((current) => addProductToDraft(current, product.id));
+  function addProduct(product: Product, variantId?: string) {
+    setProducts((current) =>
+      current.some((row) => row.id === product.id)
+        ? current
+        : [...current, product],
+    );
+    setItems((current) => addProductToDraft(current, product.id, variantId));
     setProductSearch('');
   }
 
   async function resolveBarcode(term: string) {
-    // Barcode always resolves via the backend exact-match lookup first: the
-    // local `products` list is capped to the first 100 active products and
-    // matches by substring, so it can miss or mismatch in larger catalogs.
+    // An exact barcode always wins over a text match.
     try {
-      const product = await productsService.findByBarcode(term);
-      setProducts((current) =>
-        current.some((row) => row.id === product.id) ? current : [...current, product],
-      );
-      addProduct(product);
+      addProduct(await productsService.findByBarcode(term));
     } catch (reason) {
-      // Typed a name/SKU and pressed Enter: take the first visible match.
-      const [first] = matchingProducts;
-      if (!first) throw reason;
-      addProduct(first);
+      // Typed a name/SKU and pressed Enter: take the best match.
+      const page = await productsService.list({
+        search: term,
+        caseFilter: caseFilter ?? undefined,
+        isActive: true,
+        limit: 1,
+      });
+      if (!page.items[0]) throw reason;
+      addProduct(page.items[0]);
     }
   }
 
@@ -400,10 +420,11 @@ export default function NewSalePage() {
                 ref={productSearchRef}
                 autoFocus
                 className="h-11 text-base"
-                placeholder="Escaneá el código o escribí nombre / SKU y Enter"
+                placeholder="Escaneá el código o escribí modelo, color, nombre o SKU"
                 value={productSearch}
                 onChange={(event) => {
                   setProductSearch(event.target.value);
+                  if (!searching) setResults(null);
                   setBarcodeError(null);
                 }}
                 onKeyDown={(event) => {
@@ -437,36 +458,44 @@ export default function NewSalePage() {
                 );
               }}
             />
-            {productSearch ? (
-              <div className="max-h-60 overflow-y-auto rounded-lg border">
-                {matchingProducts.length === 0 ? (
+            <CaseModelPicker
+              value={caseFilter}
+              onChange={(next) => {
+                setCaseFilter(next);
+                setResults(null);
+              }}
+              refreshKey={salesVersion}
+            />
+            {searching ? (
+              <div className="max-h-[28rem] overflow-y-auto rounded-lg border">
+                {results === null ? (
+                  <p className="px-3 py-2 text-sm text-muted-foreground">
+                    Buscando…
+                  </p>
+                ) : results.length === 0 ? (
                   <p className="px-3 py-2 text-sm text-muted-foreground">
                     Sin coincidencias.
                   </p>
-                ) : null}
-                {matchingProducts.map((product) => (
-                  <button
-                    type="button"
-                    key={product.id}
-                    className="flex w-full items-center border-b px-3 py-2 text-left text-sm last:border-0 hover:bg-muted"
-                    onClick={() => addProduct(product)}
-                  >
-                    <ProductPickerRow
-                      imageUrl={product.image_url}
-                      name={product.name}
-                      code={product.code}
-                      barcode={product.barcode}
-                      meta={
-                        product.tracks_stock
-                          ? `${currency(product.sale_price)} · Stock ${formatQuantity(product.total_stock, product.unit)}`
-                          : currency(product.sale_price)
-                      }
+                ) : (
+                  results.map((product) => (
+                    <ProductResult
+                      key={product.id}
+                      product={product}
+                      warehouseId={warehouseId}
+                      items={items}
+                      price={currency(product.sale_price)}
+                      onAdd={(variantId) => addProduct(product, variantId)}
                     />
-                  </button>
-                ))}
+                  ))
+                )}
+                {results?.length === SEARCH_LIMIT ? (
+                  <p className="px-3 py-2 text-xs text-muted-foreground">
+                    Hay más resultados: elegí el modelo o escribí otra palabra.
+                  </p>
+                ) : null}
               </div>
             ) : null}
-            {items.length === 0 && !productSearch ? (
+            {items.length === 0 && !searching ? (
               <p className="rounded-xl border border-dashed p-6 text-center text-sm text-muted-foreground">
                 Todavía no agregaste productos.
               </p>
@@ -751,6 +780,7 @@ export default function NewSalePage() {
   );
 }
 
+const SEARCH_LIMIT = 50;
 const DEFAULT_CREDIT_SURCHARGE = '15';
 const CREDIT_SURCHARGE_KEY = 'pampa.pos.creditSurcharge';
 

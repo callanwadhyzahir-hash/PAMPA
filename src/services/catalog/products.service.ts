@@ -29,6 +29,12 @@ export interface Product {
   minimum_stock: string;
   low_stock: boolean;
   out_of_stock: boolean;
+  /** One row per warehouse and variant (null = product-level balance). */
+  stock?: Array<{
+    warehouse_id: string;
+    variant_id: string | null;
+    quantity: string;
+  }>;
   product_category: {
     id: string;
     name: string;
@@ -123,6 +129,19 @@ export interface ProductInsights {
   unsoldProducts: ProductInsightItem[];
 }
 
+/** Phone cases of one brand, optionally of one model. */
+export interface CaseFilter {
+  brand: string;
+  model?: string;
+}
+
+export interface CaseBrand {
+  brand: string;
+  products: number;
+  units: number;
+  models: Array<{ model: string; products: number; units: number }>;
+}
+
 interface ProductPage {
   items: Product[];
   pagination: {
@@ -139,6 +158,7 @@ export const productsService = {
     categoryId?: string;
     isActive?: boolean;
     insight?: ProductInsight;
+    caseFilter?: CaseFilter;
     page?: number;
     limit?: number;
   }) {
@@ -149,6 +169,12 @@ export const productsService = {
       query.set('isActive', String(params.isActive));
     }
     if (params?.insight) query.set('insight', params.insight);
+    if (params?.caseFilter) {
+      query.set('caseBrand', params.caseFilter.brand);
+      if (params.caseFilter.model) {
+        query.set('caseModel', params.caseFilter.model);
+      }
+    }
     query.set('page', String(params?.page ?? 1));
     query.set('limit', String(params?.limit ?? 20));
     return (
@@ -157,6 +183,10 @@ export const productsService = {
   },
   async insights() {
     return (await apiFetch<ApiEnvelope<ProductInsights>>('/products/insights'))
+      .data;
+  },
+  async caseModels() {
+    return (await apiFetch<ApiEnvelope<CaseBrand[]>>('/products/case-models'))
       .data;
   },
   async get(id: string) {

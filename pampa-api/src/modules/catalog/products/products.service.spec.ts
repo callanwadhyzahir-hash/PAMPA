@@ -62,6 +62,7 @@ const product = {
 describe('ProductsService', () => {
   const repository = {
     findAll: jest.fn(),
+    searchRows: jest.fn(),
     findById: jest.fn(),
     findByBarcode: jest.fn(),
     existsByBarcode: jest.fn(),
@@ -139,7 +140,21 @@ describe('ProductsService', () => {
   });
 
   it('lists only the authenticated tenant and returns pagination', async () => {
-    repository.findAll.mockResolvedValue({ items: [product], total: 1 });
+    const other = { ...product, id: 'product-b', name: 'Mecha de taladro' };
+    repository.searchRows.mockResolvedValue(
+      [product, other].map((item) => ({
+        id: item.id,
+        name: item.name,
+        code: item.code,
+        isActive: true,
+        category: null,
+        barcodes: [],
+        variants: [],
+        units: 3,
+      })),
+    );
+    // The database returns its own order; the ranking must win.
+    repository.findAll.mockResolvedValue({ items: [product, other], total: 2 });
 
     const result = await service.findAll(context, {
       search: ' taladro ',
@@ -148,13 +163,19 @@ describe('ProductsService', () => {
     });
 
     expect(repository.findAll).toHaveBeenCalledWith(context.companyId, {
-      search: 'taladro',
-      categoryId: undefined,
-      isActive: undefined,
+      ids: ['product-b', 'product-a'],
       page: 1,
       limit: 20,
     });
-    expect(result.pagination.total).toBe(1);
+    expect(repository.searchRows).toHaveBeenCalledWith(
+      context.companyId,
+      expect.anything(),
+    );
+    expect(result.pagination.total).toBe(2);
+    expect(result.items.map((item) => item.id)).toEqual([
+      'product-b',
+      'product-a',
+    ]);
     expect(result.items[0].low_stock).toBe(true);
   });
 

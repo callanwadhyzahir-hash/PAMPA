@@ -28,6 +28,7 @@ import {
   resolveWarrantyDays,
   voidSaleWarranties,
 } from '../../apple/shared/warranties';
+import { isPhoneCase } from '../../catalog/products/product-search';
 import { StockRepository } from '../../inventory/stock/repositories/stock.repository';
 import { recalculateClientBalance } from '../shared/client-balance';
 import { CancelSaleDto } from './dto/cancel-sale.dto';
@@ -360,7 +361,8 @@ export class SalesService {
         tx,
         context,
         sale,
-        item,
+        // At the counter a case is charged even when its stock is not loaded.
+        { ...item, allowShortage: item.phoneCase && !sale.is_wholesale },
         item.quantity,
         `Confirmación de venta VTA-${this.saleNumber(sale.sale_number)}`,
       );
@@ -428,6 +430,15 @@ export class SalesService {
       }
       for (const item of sale.sale_item) {
         if (!item.product.tracks_stock) continue;
+        // Units charged without stock never left the warehouse.
+        const taken = await this.stockRepository.quantityTakenBySale(
+          tx,
+          context.companyId,
+          sale.id,
+          item.product_id,
+          item.variant_id,
+        );
+        if (taken.lessThanOrEqualTo(0)) continue;
         const stockVariantId = await this.stockRepository.resolveStockVariantId(
           tx,
           context.companyId,
@@ -452,7 +463,7 @@ export class SalesService {
         await this.stockRepository.updateQuantity(
           tx,
           stock.id,
-          stock.quantity.plus(item.quantity),
+          stock.quantity.plus(taken),
         );
         await this.stockRepository.createMovement(tx, {
           companyId: context.companyId,
@@ -460,7 +471,7 @@ export class SalesService {
           variantId: item.variant_id ?? undefined,
           warehouseId: sale.warehouse_id,
           movementType: 'SALE_CANCEL',
-          quantity: item.quantity,
+          quantity: taken,
           referenceCode: `SALE-CANCEL-${sale.id}`,
           origin: 'SALE_CANCEL',
           observations: this.required(input.reason),
@@ -516,13 +527,19 @@ export class SalesService {
 
   /**
    * Takes stock out of the sale's warehouse, or brings it back when the
-   * quantity is negative.
+   * quantity is negative. With allowShortage only the units in stock are
+   * taken, so the balance never goes below zero.
    */
   private async moveStock(
     tx: Parameters<SaleRepository['findProducts']>[0],
     context: SecurityContext,
     sale: { id: string; warehouse_id: string },
-    line: { productId: string; variantId?: string; productName: string },
+    line: {
+      productId: string;
+      variantId?: string;
+      productName: string;
+      allowShortage?: boolean;
+    },
     quantity: Prisma.Decimal,
     observations: string,
   ) {
@@ -548,7 +565,12 @@ export class SalesService {
       line.productId,
       stockVariantId,
     );
-    const nextQuantity = stock.quantity.minus(quantity);
+    const moved =
+      line.allowShortage && quantity.greaterThan(stock.quantity)
+        ? stock.quantity
+        : quantity;
+    if (moved.isZero()) return;
+    const nextQuantity = stock.quantity.minus(moved);
     if (quantity.isPositive() && nextQuantity.isNegative()) {
       throw new ConflictException(
         `Stock insuficiente para ${line.productName}.`,
@@ -562,7 +584,7 @@ export class SalesService {
       variantId: line.variantId,
       warehouseId: sale.warehouse_id,
       movementType: movement,
-      quantity: quantity.abs(),
+      quantity: moved.abs(),
       referenceCode: `${movement === 'SALE' ? 'SALE' : 'SALE-CANCEL'}-${sale.id}`,
       origin: movement,
       observations,
@@ -740,6 +762,10 @@ export class SalesService {
         total: this.money(subtotal.plus(tax)),
         tax,
         tracksStock: product.tracks_stock,
+        phoneCase: isPhoneCase({
+          name: product.name,
+          category: product.product_category?.name ?? null,
+        }),
       };
     });
     return {

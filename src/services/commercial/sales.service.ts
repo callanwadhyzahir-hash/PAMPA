@@ -173,6 +173,8 @@ export const salesService = {
     surchargePercent?: number;
     items: Array<{
       productId?: string;
+      /** Goods not loaded in the catalog: described by hand, no stock. */
+      customName?: string;
       deviceId?: string;
       priceList?: 'RETAIL' | 'WHOLESALE';
       warrantyDays?: number;

@@ -337,6 +337,32 @@ export class StockRepository {
     });
   }
 
+  /** Units of a product a sale took out of stock and did not bring back. */
+  async quantityTakenBySale(
+    tx: TransactionClient,
+    companyId: string,
+    saleId: string,
+    productId: string,
+    variantId: string | null,
+  ) {
+    const rows = await tx.stock_movement.groupBy({
+      by: ['movement_type'],
+      where: {
+        company_id: companyId,
+        product_id: productId,
+        variant_id: variantId,
+        reference_code: { in: [`SALE-${saleId}`, `SALE-CANCEL-${saleId}`] },
+      },
+      _sum: { quantity: true },
+    });
+    return rows.reduce((total, row) => {
+      const quantity = row._sum.quantity ?? 0;
+      return row.movement_type === 'SALE'
+        ? total.plus(quantity)
+        : total.minus(quantity);
+    }, new Prisma.Decimal(0));
+  }
+
   createMovement(
     tx: TransactionClient,
     data: {

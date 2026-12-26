@@ -55,6 +55,7 @@ describe('SalesService', () => {
     lockStock: jest.fn(),
     upsertStock: jest.fn(),
     updateQuantity: jest.fn(),
+    quantityTakenBySale: jest.fn(),
     createMovement: jest.fn(),
   };
   const service = new SalesService(
@@ -536,5 +537,87 @@ describe('SalesService', () => {
     );
     expect(stock.updateQuantity).not.toHaveBeenCalled();
     expect(repository.confirm).not.toHaveBeenCalled();
+  });
+
+  describe('phone cases without stock', () => {
+    const phoneCase = {
+      id: 'case-a',
+      code: 'FUNDA-IP16',
+      name: 'Funda iPhone 16',
+      sale_price: new Prisma.Decimal(15000),
+      tax_rate: new Prisma.Decimal(0),
+      tracks_stock: true,
+      product_category: { name: 'Fundas' },
+    };
+    const sale = {
+      id: 'sale-a',
+      status: 'DRAFT',
+      is_wholesale: false,
+      branch_id: 'branch-a',
+      warehouse_id: 'warehouse-a',
+      client_id: null,
+      sale_number: BigInt(1),
+      client: null,
+      payment: [],
+      sale_item: [
+        {
+          id: 'item-a',
+          product_id: 'case-a',
+          variant_id: null,
+          device_id: null,
+          product: { code: 'FUNDA-IP16', tracks_stock: true },
+          quantity: new Prisma.Decimal(3),
+          discount_percent: new Prisma.Decimal(0),
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      repository.findProducts.mockResolvedValue([phoneCase]);
+      repository.companySnapshot.mockResolvedValue({ name: 'Empresa' });
+      repository.findByIdTx.mockResolvedValue(sale);
+    });
+
+    const withStock = (quantity: number) =>
+      stock.upsertStock.mockResolvedValue({
+        id: 'stock-a',
+        quantity: new Prisma.Decimal(quantity),
+      });
+
+    it('charges all units and takes only the ones in stock', async () => {
+      withStock(1);
+      await service.confirm(context, 'sale-a');
+      expect(stock.updateQuantity).toHaveBeenCalledWith(
+        tx,
+        'stock-a',
+        new Prisma.Decimal(0),
+      );
+      expect(stock.createMovement).toHaveBeenCalledWith(
+        tx,
+        expect.objectContaining({ quantity: new Prisma.Decimal(1) }),
+      );
+      expect(repository.confirm).toHaveBeenCalledWith(
+        tx,
+        context.companyId,
+        'sale-a',
+        expect.objectContaining({ total: new Prisma.Decimal(45000) }),
+        expect.anything(),
+      );
+    });
+
+    it('charges a case with no stock at all without moving anything', async () => {
+      withStock(0);
+      await service.confirm(context, 'sale-a');
+      expect(stock.createMovement).not.toHaveBeenCalled();
+      expect(repository.confirm).toHaveBeenCalled();
+    });
+
+    it('keeps requiring stock in wholesale sales', async () => {
+      withStock(1);
+      repository.findByIdTx.mockResolvedValue({ ...sale, is_wholesale: true });
+      await expect(service.confirm(context, 'sale-a')).rejects.toBeInstanceOf(
+        ConflictException,
+      );
+    });
   });
 });

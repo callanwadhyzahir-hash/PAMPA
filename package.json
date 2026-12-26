@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "node --experimental-strip-types --test tests/barcode-format.test.ts tests/barcode-camera-detector.test.ts tests/draft-items.test.ts tests/use-barcode-entry.test.ts"
+    "test": "node --experimental-strip-types --test tests/barcode-format.test.ts tests/barcode-camera-detector.test.ts tests/draft-items.test.ts tests/custom-items.test.ts tests/use-barcode-entry.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

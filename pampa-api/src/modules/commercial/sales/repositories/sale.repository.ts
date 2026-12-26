@@ -185,6 +185,7 @@ export class SaleRepository {
         sale_price: true,
         tax_rate: true,
         tracks_stock: true,
+        product_category: { select: { name: true } },
         product_variant: {
           where: { is_active: true },
           select: { id: true, label: true },
